@@ -1,0 +1,1 @@
+run_id,timestamp_utc,git_commit,git_dirty,member,phase,method,seed,rho,eval_mode,split,ade,fde,ds,sr,rc,is_score,comfort_jerk,stopping_dist_m,ms_per_frame,t_vit_ms,t_prefill_ms,t_decode_ms,peak_vram_gb,kv_cache_mb,budget_error,shortcut_ratio,injection_ade,notes

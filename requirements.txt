@@ -1,0 +1,23 @@
+# Core (required for all members)
+pyyaml>=6.0,<7.0
+numpy>=1.24.0,<2.0.0
+scipy>=1.10.0
+pandas>=2.0.0
+matplotlib>=3.7.0
+tqdm>=4.66.0
+
+# PyTorch & VLA stack (install torch matching workstation CUDA version via scripts/setup_env.sh)
+# torch>=2.2.0
+# torchvision>=0.17.0
+# flash-attn>=2.5.8  # Optional/recommended for Member 2 packed variable-length sequences
+transformers>=4.40.0,<4.47.0
+peft>=0.10.0
+timm>=0.9.16
+einops>=0.7.0
+huggingface_hub>=0.23.0
+pillow>=10.0.0
+opencv-python-headless>=4.8.0
+
+# Testing & linting
+pytest>=7.4.0
+ruff>=0.4.0

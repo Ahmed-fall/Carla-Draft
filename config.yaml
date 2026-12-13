@@ -1,0 +1,140 @@
+# ==============================================================================
+# DriveSPLIT Unified Configuration
+# Shared across all 6 members. Swap vision modules via `vision.method` without
+# touching CARLA (M1) or Causal Harness (M5) evaluation code.
+# ==============================================================================
+
+experiment:
+  run_id: "baseline_vanilla_dev10"
+  member: "M1"                         # M1..M6
+  phase: "phase0"                      # phase0 | phase1 | phase2 | phase3
+  seeds: [42, 43, 44]                  # Fixed seeds per repo rules
+  default_seed: 42
+  log_csv: "results/experiment_log.csv"
+  output_dir: "outputs"
+
+paths:
+  carla_root: "${CARLA_ROOT:-third_party/CARLA_0.9.15}"
+  bench2drive_root: "${BENCH2DRIVE_ROOT:-third_party/Bench2Drive}"
+  simlingo_root: "${SIMLINGO_ROOT:-third_party/simlingo}"
+  simlingo_checkpoint: "${SIMLINGO_CKPT:-checkpoints/simlingo}"
+  offline_data_dir: "${OFFLINE_DATA_DIR:-data/simlingo_10k}"
+  route_splits_dir: "configs/routes"
+
+# Upstream pinned commits (updated once cloned via scripts/setup_carla_bench2drive.sh)
+upstream_pins:
+  simlingo_repo: "https://github.com/RenzKa/simlingo.git"
+  simlingo_commit: "main"
+  bench2drive_repo: "https://github.com/Thinklab-SJTU/Bench2Drive.git"
+  bench2drive_commit: "main"
+  hf_model_repo: "RenzKa/simlingo"
+  carla_version: "0.9.15"
+
+# Shared Vision Interface (Integration Rule 1)
+# forward(images, ego_state, target_points, rho) -> (tokens, area_k, aux_timing)
+vision:
+  method: "vanilla"                    # vanilla | split | drivesplit | apt | lofi | tome
+  rho: 1.0                             # Active token fraction relative to 512 dense tokens (0.35..0.85 when compressed)
+  rho_range: [0.35, 0.85]
+  rho_eval_grid: [0.70, 0.50, 0.35]
+  base_num_tokens: 512                 # Dense SimLingo visual token baseline
+  image_size: [448, 448]               # InternViT-300M tile resolution
+  num_tiles: 2                         # Front camera tile layout matching 512 tokens after pixel-unshuffle
+  embed_dim: 1024                      # InternViT-300M hidden dim
+  patch_scales:
+    fine: 14                           # k = 1
+    medium: 28                         # k = 4
+    coarse: 56                         # k = 16
+  use_flash_attention: true
+  use_area_log_bias: false             # Set true for DriveSPLIT + Log-Bias (M4)
+  checkpoint_path: null                # Optional M2/M3/M4 trained module weights
+
+# Member 2: Multi-Scale Patchifier & Warm-Start SPLIT
+patchifier:
+  decision_head_dim: 192               # Targets ~1.1M-parameter cross-attention decision head
+  decision_head_heads: 4
+  decision_head_layers: 2
+  warmstart_epochs: 1
+  warmstart_lr: 3.0e-4
+  warmstart_rho: 0.70
+  pack_variable_length: true
+
+# Member 3: Dynamic Budget Policy (PPO + Kinematic Corridor)
+policy:
+  enabled: false
+  ppo_clip_eps: 0.2
+  ppo_epochs: 4
+  gamma: 0.99
+  gae_lambda: 0.95
+  lr_policy: 1.0e-4
+  entropy_coef: 0.01
+  lagrangian_init: 1.0
+  lagrangian_eta: 0.05                 # Dual step size eta_lambda
+  freeze_vit: true
+  freeze_llm: true
+  corridor:
+    camera_width: 1024
+    camera_height: 512
+    fov_deg: 110.0
+    cam_pos_xyz: [1.3, 0.0, 2.3]       # Ego-frame front camera mount (m)
+    lane_half_width_m: 1.75
+    reaction_time_s: 1.5
+    max_decel_mps2: 6.0
+
+# Member 4: Attention Calibration & Matched-Budget Baselines
+calibration:
+  enable_area_log_bias: true           # +log(k) on visual attention logits in Qwen2-0.5B
+  lora_alignment:
+    enabled: false                     # Triggered if offline L2 drift > 8% at rho=0.50
+    rank: 8
+    alpha: 16
+    epochs: 2
+    lr: 1.0e-4
+    target_modules: ["mlp1"]
+  baselines:
+    apt_entropy_bins: 16
+    lofi_svd_rank: 16
+    tome_merge_layers: [6, 12, 18]
+
+# Member 1: CARLA Simulation, Closed-Loop Evaluation, & Latency Wrapper
+carla:
+  host: "127.0.0.1"
+  port: 2000
+  traffic_manager_port: 8000
+  fixed_delta_seconds: 0.05            # Deterministic 50 ms sync tick (20 Hz)
+  tick_ms: 50.0
+  split: "dev10"                       # dev10 | stratified44
+  eval_mode: "standard"                # standard | latency_injected
+  latency_wrapper:
+    enabled: false                     # True when eval_mode == "latency_injected"
+    delay_mode: "fifo"                 # fifo | blocking
+    cuda_sync: true
+    synthetic_delay_ms: null           # Set e.g. 500.0 for synthetic 500 ms delay verification
+    warmup_ticks: 0
+    log_step_telemetry: true
+  timeout_s: 300.0
+  fps_render: 20
+
+# Member 5: Causal Interventions & Shortcut Audit
+causal:
+  injection_ade_threshold_m: 1.0e-3    # Must pass (< 1e-3 m) before causal tests
+  deterministic_decoding: true
+  interventions:
+    - "cam_blank"
+    - "e_swap"
+    - "paraphrase"
+    - "swap"
+    - "negate"
+  weather_conditions: ["clean", "rainy_noisy"]
+  num_audit_frames: 500
+
+# Member 6: Data Loader, GPU Profiling & Statistical Reporting
+profiling:
+  num_offline_shards: 2                # 2-3 shards (~10K frames, 15-20 GB); NEVER full 600 GB
+  max_frames: 10000
+  batch_size: 8
+  num_workers: 4
+  warmup_iters: 20
+  measure_iters: 100
+  bootstrap_resamples: 10000
+  confidence_level: 0.95

@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environments
+.venv/
+venv/
+env/
+conda-meta/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+*.swp
+
+# Large external assets, checkpoints, datasets, CARLA binaries
+third_party/
+external/
+carla_0.9.15/
+data/
+database/
+checkpoints/
+weights/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.bin
+*.tar.gz
+*.zip
+*.mp4
+*.avi
+
+# Run outputs (keep the shared CSV log tracked!)
+outputs/
+logs/
+runs/
+results/*
+!results/experiment_log.csv
+!results/README.md
