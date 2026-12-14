@@ -278,3 +278,30 @@ def test_prepare_from_record_uses_frame_source_fields(tiny, tmp_path: Path) -> N
     assert prep.pixel_values.shape == (1, 1, 2, 3, 448, 448)
     assert "Current speed: 5.0 m/s." in prep.query
     assert prep.query.count("<IMG_CONTEXT>") == 512
+
+
+def test_prepare_applies_image_fn_after_crop_before_tiling(tiny, tmp_path: Path) -> None:
+    from drivesplit.causal.data import FrameRecord
+
+    model, tok = tiny
+    ad = SimLingoAdapter(model, tok, F.get_conv_template, device="cpu", dtype=torch.float32, num_image_tokens=512)
+    img = np.random.default_rng(0).integers(0, 256, size=(512, 1024, 3), dtype=np.uint8)
+    p = tmp_path / "0018.png"
+    cv2.imwrite(str(p), img)
+    rec = FrameRecord(
+        frame_id="S/R/0018", scenario="S", route="R", frame=18, rgb_path=p, speed=5.0,
+        target_point=TP, target_point_next=TPN, command=4, commentary="c", commentary_template="t",
+        decision_lon="accel", decision_lat="straight",
+    )
+    seen = {}
+
+    def fn(rgb: np.ndarray) -> np.ndarray:
+        seen["shape"] = rgb.shape
+        return np.zeros_like(rgb)
+
+    blank = ad.prepare(rec, image_fn=fn)
+    assert seen["shape"] == (359, 1024, 3)  # cropped, not yet resized
+    ref = ad.prepare_tiles("x", tile_image(np.zeros((359, 1024, 3), np.uint8)), speed=5.0,
+                           target_point=TP, target_point_next=TPN)
+    assert torch.equal(blank.pixel_values, ref.pixel_values)
+    assert not torch.equal(blank.pixel_values, ad.prepare(rec).pixel_values)

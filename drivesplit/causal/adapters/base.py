@@ -7,7 +7,7 @@ so every intervened input goes through the identical model path.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Protocol, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Protocol, Sequence, Tuple
 
 import numpy as np
 
@@ -47,7 +47,8 @@ class AuditModel(Protocol):
 
     name: str
 
-    def prepare(self, sample: Any) -> Prepared:
+    def prepare(self, sample: Any, *, image_fn: Optional[Callable[[np.ndarray], np.ndarray]] = None) -> Prepared:
+        """``image_fn`` edits the cropped uint8 RGB image before resize/tiling/normalise."""
         ...
 
     def generate(self, prep: Prepared, *, rho: Optional[float] = None, split_mask: Any = None) -> Rollout:

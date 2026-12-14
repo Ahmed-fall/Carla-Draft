@@ -136,9 +136,16 @@ class SimLingoAdapter:
         self.max_new_tokens = int(max_new_tokens)
 
     # ------------------------------------------------------------------ prepare
-    def prepare(self, sample: Any) -> Prepared:
-        """FrameRecord (drivesplit.causal.data) -> Prepared."""
-        tiles = tile_image(load_rgb_cropped(sample.rgb_path))
+    def prepare(self, sample: Any, *, image_fn: Optional[Callable[[np.ndarray], np.ndarray]] = None) -> Prepared:
+        """FrameRecord (drivesplit.causal.data) -> Prepared.
+
+        ``image_fn`` (e.g. a NOISE/FOG/DARK corruption) is applied to the cropped uint8 RGB image
+        (359x1024x3), before SimLingo's resize, tiling and normalisation.
+        """
+        rgb = load_rgb_cropped(sample.rgb_path)
+        if image_fn is not None:
+            rgb = image_fn(rgb)
+        tiles = tile_image(rgb)
         return self.prepare_tiles(
             sample.frame_id, tiles, speed=sample.speed,
             target_point=sample.target_point, target_point_next=sample.target_point_next,
