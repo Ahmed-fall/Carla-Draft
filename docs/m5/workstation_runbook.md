@@ -58,4 +58,9 @@ Each run writes `results/<run_id>/frames.parquet` and `results/<run_id>/summary.
 writes nothing to `experiment_log.csv` yet (see metrics.md C.4). SWAP, ES_SWAP_SPEED and
 ES_SWAP_TP are refused until the donor rule is decided.
 
-Send back: `summary.json` and `frames.parquet` of each run.
+Tables and figures for a run (written to `results/<run_id>/report/`):
+```bash
+python scripts/m5_phase1_report.py results/<run_id>
+```
+
+Send back: the `report/` folder, `summary.json` and `frames.parquet` of each run.
