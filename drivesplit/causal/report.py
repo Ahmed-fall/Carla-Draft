@@ -15,7 +15,7 @@ import math
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple, Union
 
-from drivesplit.causal.phase1 import DISTANCES, PHASE1_OPS
+from drivesplit.causal.phase1 import ALL_OPS, DISTANCES
 
 # reference palette (dataviz skill): sequential blue ramp, inks, gridline
 BLUE = "#257de0"
@@ -35,7 +35,7 @@ def load_run(run_dir: Union[str, Path]) -> Tuple[Any, Dict[str, Any]]:
 
 
 def _order_key(intervention: str, mode: str) -> Tuple[int, int]:
-    i = PHASE1_OPS.index(intervention) if intervention in PHASE1_OPS else len(PHASE1_OPS)
+    i = ALL_OPS.index(intervention) if intervention in ALL_OPS else len(ALL_OPS)
     return i, _MODE_ORDER.get(mode, 2)
 
 
@@ -86,6 +86,10 @@ def ratio_table(summary: Dict[str, Any]) -> Any:
         if key.startswith("rho_"):
             op, dist, den = key[4:].split("__")
             rows.append({"metric": "rho", "op": op, "distance": dist, "denominator": den[4:], **val})
+        elif key.startswith("sr__"):
+            dist, mode = key[4:].split("__")
+            rows.append({"metric": "SR", "op": "ES_SWAP_SPEED", "distance": dist,
+                         "denominator": f"CAM_BLANK_{mode}", **val})
         elif key.startswith("ms__"):
             rows.append({"metric": "MS", "op": "CAM_BLANK", "distance": key[4:],
                          "denominator": "CAM_BLANK_regen", **val})
@@ -95,6 +99,31 @@ def ratio_table(summary: Dict[str, Any]) -> Any:
     if t.empty:
         return pd.DataFrame(columns=cols)
     return t.sort_values(["metric", "op", "distance", "denominator"]).reset_index(drop=True)
+
+
+def follow_through_table(summary: Dict[str, Any]) -> Any:
+    import pandas as pd
+
+    rows = [{"intervention/mode": k, "rate": v["rate"], "n": v["n"]}
+            for k, v in (summary.get("follow_through") or {}).items()]
+    rows.sort(key=lambda r: _order_key(*r["intervention/mode"].split("/", 1)))
+    return pd.DataFrame(rows, columns=["intervention/mode", "rate", "n"])
+
+
+def label_ratio_table(summary: Dict[str, Any]) -> Any:
+    """summary["by_label"] as rows: one per label x ratio (point values, no CIs)."""
+    import pandas as pd
+
+    frames = []
+    for lab, sub in (summary.get("by_label") or {}).items():
+        t = ratio_table(sub)
+        if len(t):
+            t.insert(0, "n_frames", sub.get("n_frames"))
+            t.insert(0, "label", lab)
+            frames.append(t)
+    if not frames:
+        return pd.DataFrame(columns=["label", "n_frames", "metric", "op", "distance", "denominator", "value"])
+    return pd.concat(frames, ignore_index=True)
 
 
 def _fmt(v: Any) -> str:
@@ -195,6 +224,9 @@ def write_report(run_dir: Union[str, Path], out_dir: Optional[Union[str, Path]] 
     ops = op_table(df)
     ratios = ratio_table(summary)
     labels = label_table(df, "ade_p")
+    lr = label_ratio_table(summary)
+    ft = follow_through_table(summary)
+    lr.to_csv(out / "label_ratio_table.csv", index=False)
     ops.to_csv(out / "op_table.csv", index=False)
     ratios.to_csv(out / "ratio_table.csv", index=False)
     fig_d_by_op(ops, out / "fig_d_by_op.png")
@@ -227,6 +259,19 @@ def write_report(run_dir: Union[str, Path], out_dir: Optional[Union[str, Path]] 
            f"{summary['bootstrap']['confidence']:.0%}." if summary.get("bootstrap") else "No confidence intervals in this run."),
         "",
         markdown_table(ratios[rcols]) if len(ratios) else "_no ratios (missing PARAPHRASE or CAM_BLANK rows)_",
+        "",
+        "## Follow-through",
+        "",
+        (f"Rule: {summary.get('follow_through_rule')}. Rate over rows whose commentary has a committed decision."
+         + "\n\n" + markdown_table(ft)) if len(ft) else "_not computed (causal.phase1.follow_through not set)_",
+        "",
+        "## Ratios by decision label",
+        "",
+        "Point values only, ADE on q_p and q_w; the label is that of the model's own commentary.",
+        "",
+        markdown_table(lr[lr.distance.isin(["ade_p", "ade_w"])][["label", "n_frames", "metric", "op", "distance",
+                                                                 "denominator", "value", "flagged"]])
+        if len(lr) else "_no ratios_",
         "",
         "## Median path ADE by decision label",
         "",

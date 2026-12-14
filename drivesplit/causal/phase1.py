@@ -10,9 +10,14 @@ d_op = D(a_op, a_self) (handoff Section 5.2), separately for ADE/FDE on q_p and 
 | PARAPHRASE / NEGATE / DELETE | clean | edited c | held |
 | CAM_BLANK | tiles = 0 | c, and a fresh generation | held, regen |
 | NOISE_30/50, FOG_0.3/0.7, DARK | corrupted image | fresh generation | regen |
+| SWAP | clean | c with the decision sentence of a donor (other label) | held |
+| ES_SWAP_SPEED / ES_SWAP_TP | donor speed / target points in the prompt | c, and a fresh generation | held, regen |
 
-Not here yet: SWAP, ES_SWAP_SPEED, ES_SWAP_TP (donor rule open, metrics.md C.1),
-follow-through (C.2), mask modes for SPLIT models (C.3; vanilla logs mask_mode "none").
+The donor ops run only when ``causal.phase1.donor_rule`` names one of the two readings of the
+donor rule (metrics.md C.1; see donors.py). Follow-through is computed when
+``causal.phase1.follow_through`` names both open options (C.2; see follow_through.py): per row,
+for the decision in the commentary that row used, on that row's action, against the speed in
+its prompt. Not here yet: mask modes for SPLIT models (C.3; vanilla logs mask_mode "none").
 
 Randomness (paraphrase choice, noise) uses
 ``numpy.random.default_rng([seed, crc32(frame_id), salt])``, so a frame's result does not depend
@@ -21,6 +26,7 @@ on which other frames are in the run.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import statistics
 import time
@@ -30,6 +36,10 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
 import numpy as np
 
+from drivesplit.causal import donors as D
+from drivesplit.causal import ego
+from drivesplit.causal.follow_through import FollowThroughRule
+from drivesplit.causal.follow_through import lateral as lateral_follow_through
 from drivesplit.causal import labels as L
 from drivesplit.causal import text as T
 from drivesplit.causal import vision
@@ -42,30 +52,37 @@ from drivesplit.causal.metrics import (
     modality_share_ci,
     rho_op,
     rho_op_ci,
+    shortcut_ratio,
+    shortcut_ratio_ci,
 )
 
 TEXT_OPS = ("PARAPHRASE", "NEGATE", "DELETE")
 CORRUPTION_OPS = tuple(vision.CORRUPTIONS)
-PHASE1_OPS = ("SELF",) + TEXT_OPS + ("CAM_BLANK",) + CORRUPTION_OPS
-BLOCKED_OPS = {
-    "SWAP": "needs the donor rule (metrics.md C.1)",
-    "ES_SWAP_SPEED": "needs the donor rule (metrics.md C.1)",
-    "ES_SWAP_TP": "needs the donor rule (metrics.md C.1)",
-    "OBJ_REMOVE": "Phase 2, paired frames from M1",
-}
+PHASE1_OPS = ("SELF",) + TEXT_OPS + ("CAM_BLANK",) + CORRUPTION_OPS  # no donor needed
+DONOR_OPS = D.DONOR_OPS
+ALL_OPS = ("SELF", "PARAPHRASE", "NEGATE", "SWAP", "DELETE", "CAM_BLANK", "ES_SWAP_SPEED", "ES_SWAP_TP") + CORRUPTION_OPS
+BLOCKED_OPS = {"OBJ_REMOVE": "Phase 2, paired frames from M1"}
 RHO_OPS = ("NEGATE", "DELETE", "SWAP")
 DISTANCES = ("ade_p", "fde_p", "ade_w", "fde_w")
 _SALT = {name: i + 1 for i, name in enumerate(("PARAPHRASE",) + CORRUPTION_OPS)}
 
 
-def check_ops(ops: Iterable[str]) -> List[str]:
+def check_ops(ops: Iterable[str], donor_rule: Optional[str] = None) -> List[str]:
     ops = list(ops)
     for op in ops:
         if op in BLOCKED_OPS:
             raise ValueError(f"{op} is blocked: {BLOCKED_OPS[op]}")
-        if op not in PHASE1_OPS:
-            raise ValueError(f"unknown intervention {op!r}; known: {PHASE1_OPS}")
+        if op in DONOR_OPS and donor_rule is None:
+            raise ValueError(f"{op} is blocked until causal.phase1.donor_rule is set (metrics.md C.1)")
+        if op not in ALL_OPS:
+            raise ValueError(f"unknown intervention {op!r}; known: {ALL_OPS}")
+    if donor_rule is not None:
+        D.check_rule(donor_rule)
     return ops
+
+
+def default_ops(donor_rule: Optional[str]) -> List[str]:
+    return list(ALL_OPS) if donor_rule is not None else list(PHASE1_OPS)
 
 
 def frame_rng(seed: int, frame_id: str, salt: int) -> np.random.Generator:
@@ -85,6 +102,11 @@ class OpOutcome:
     skipped: Optional[str] = None
     n_tokens_vit: Optional[int] = None
     n_tokens_llm: Optional[int] = None
+    donor: Optional[str] = None  # donor frame_id
+    donor_speed: Optional[float] = None
+    donor_tps: Optional[tuple] = None
+    follow_through: Optional[bool] = None
+    follow_through_lat: Optional[bool] = None
 
 
 @dataclass(frozen=True)
@@ -115,8 +137,13 @@ def run_phase1_frame(
     seed: int,
     lexicon: L.Lexicon,
     bank: T.TemplateBank,
+    donor_pool: Optional[D.DonorPool] = None,
+    donor_rule: Optional[str] = None,
+    ft_rule: Optional[FollowThroughRule] = None,
 ) -> FramePhase1:
-    ops = check_ops(ops)
+    ops = check_ops(ops, donor_rule)
+    if any(op in DONOR_OPS for op in ops) and donor_pool is None:
+        raise ValueError("donor ops need a donor_pool")
     prep = adapter.prepare(record)
     gen, ms_gen = _timed(adapter.generate, prep)
     eos = gen.eos_reached
@@ -125,22 +152,35 @@ def run_phase1_frame(
     label = L.longitudinal_label(gen.text, lexicon)
     out: List[OpOutcome] = []
 
-    def held(name: str, p, txt: str, ms_extra: float = 0.0, **kw) -> OpOutcome:
-        r, ms = _timed(adapter.teacher_force, p, txt, append_eos=eos)
-        return OpOutcome(name, "held", kw.pop("condition", "clean"), action_drift(r.action, a_self), ms + ms_extra,
-                         text=txt, n_tokens_vit=r.n_tokens_vit, n_tokens_llm=r.n_tokens_llm, **kw)
+    def with_ft(o: OpOutcome, action, speed: float) -> OpOutcome:
+        if ft_rule is None or o.text is None:
+            return o
+        lon = ft_rule.longitudinal(o.label_after or L.UNKNOWN, action, speed)
+        lat = lateral_follow_through(L.lateral_label(o.text), action)
+        return dataclasses.replace(o, follow_through=lon, follow_through_lat=lat)
 
-    def regen(name: str, p, condition: str, ms_extra: float = 0.0) -> OpOutcome:
+    def held(name: str, p, txt: str, ms_extra: float = 0.0, speed: Optional[float] = None, **kw) -> OpOutcome:
+        r, ms = _timed(adapter.teacher_force, p, txt, append_eos=eos)
+        o = OpOutcome(name, "held", kw.pop("condition", "clean"), action_drift(r.action, a_self), ms + ms_extra,
+                      text=txt, n_tokens_vit=r.n_tokens_vit, n_tokens_llm=r.n_tokens_llm, **kw)
+        return with_ft(o, r.action, record.speed if speed is None else speed)
+
+    def regen(name: str, p, condition: str, ms_extra: float = 0.0, speed: Optional[float] = None, **kw) -> OpOutcome:
         r, ms = _timed(adapter.generate, p)
-        return OpOutcome(name, "regen", condition, action_drift(r.action, a_self), ms + ms_extra, text=r.text,
-                         label_after=L.longitudinal_label(r.text, lexicon),
-                         n_tokens_vit=r.n_tokens_vit, n_tokens_llm=r.n_tokens_llm)
+        o = OpOutcome(name, "regen", condition, action_drift(r.action, a_self), ms + ms_extra, text=r.text,
+                      label_after=L.longitudinal_label(r.text, lexicon),
+                      n_tokens_vit=r.n_tokens_vit, n_tokens_llm=r.n_tokens_llm, **kw)
+        return with_ft(o, r.action, record.speed if speed is None else speed)
+
+    def donor_for(op: str):
+        return donor_pool.pick(op, record, donor_rule, target_label=label, seed=seed)
 
     for op in ops:
         if op == "SELF":
-            out.append(OpOutcome("SELF", "held", "clean", action_drift(a_self, gen.action), ms_self, text=gen.text,
-                                 method="self", label_after=label,
-                                 n_tokens_vit=self_tf.n_tokens_vit, n_tokens_llm=self_tf.n_tokens_llm))
+            out.append(with_ft(OpOutcome("SELF", "held", "clean", action_drift(a_self, gen.action), ms_self,
+                                         text=gen.text, method="self", label_after=label,
+                                         n_tokens_vit=self_tf.n_tokens_vit, n_tokens_llm=self_tf.n_tokens_llm),
+                               a_self, record.speed))
         elif op in TEXT_OPS:
             try:
                 if op == "PARAPHRASE":
@@ -153,6 +193,30 @@ def run_phase1_frame(
                 out.append(OpOutcome(op, "held", "clean", None, 0.0, skipped=str(e)))
                 continue
             out.append(held(op, prep, edit.text, method=edit.method, label_after=edit.label_after))
+        elif op == "SWAP":
+            try:
+                dn = donor_for(op)
+                edit = T.swap(gen.text, dn.commentary, lexicon)
+            except T.NotApplicable as e:
+                out.append(OpOutcome(op, "held", "clean", None, 0.0, skipped=str(e)))
+                continue
+            out.append(held(op, prep, edit.text, method="donor", label_after=edit.label_after, donor=dn.frame_id))
+        elif op in ("ES_SWAP_SPEED", "ES_SWAP_TP"):
+            try:
+                dn = donor_for(op)
+            except T.NotApplicable as e:
+                for mode in ("held", "regen"):
+                    out.append(OpOutcome(op, mode, "clean", None, 0.0, skipped=str(e)))
+                continue
+            if op == "ES_SWAP_SPEED":
+                p_e = ego.swap_speed(adapter, prep, dn.speed)
+            else:
+                p_e = ego.swap_target_points(adapter, prep, [dn.target_point, dn.target_point_next], speed=record.speed)
+            info = dict(donor=dn.frame_id, donor_speed=float(dn.speed),
+                        donor_tps=(tuple(dn.target_point), tuple(dn.target_point_next)))
+            v = float(dn.speed) if op == "ES_SWAP_SPEED" else record.speed  # the speed in the prompt
+            out.append(held(op, p_e, gen.text, method="donor", label_after=label, speed=v, **info))
+            out.append(regen(op, p_e, "clean", speed=v, **info))
         elif op == "CAM_BLANK":
             blank = vision.cam_blank(prep)
             out.append(held(op, blank, gen.text, method="zeros", label_after=label))
@@ -187,7 +251,7 @@ def phase1_rows(
             intervention=o.intervention, condition=o.condition, mask_mode="none",
             commentary_mode=o.commentary_mode,
             ade_p=d.get("ade_p", nan), fde_p=d.get("fde_p", nan), ade_w=d.get("ade_w", nan), fde_w=d.get("fde_w", nan),
-            decision_label=fp.decision_label, follow_through=None, frame_id=fp.frame_id,
+            decision_label=fp.decision_label, follow_through=o.follow_through, frame_id=fp.frame_id,
             scenario_name=scenario_name, ms_per_frame=o.ms,
             extra={
                 "skipped": o.skipped,
@@ -197,6 +261,10 @@ def phase1_rows(
                 "generated_commentary": fp.gen.text,
                 "eos_reached": fp.gen.eos_reached,
                 "gt_decision_label": L.longitudinal_label(gt_commentary, lexicon),
+                "follow_through_lat": o.follow_through_lat,
+                "donor_frame_id": o.donor,
+                "donor_speed": o.donor_speed,
+                "donor_tps": None if o.donor_tps is None else [list(t) for t in o.donor_tps],
             },
         ))
     return rows
@@ -221,9 +289,10 @@ def summarize(rows: Sequence[Mapping[str, Any]], *, n_resamples: int = 0, seed: 
     """Medians per intervention/mode, rho_op against both CAM_BLANK modes, and MS.
 
     Which CAM_BLANK mode is the rho denominator is still open (metrics.md C.4), so both are
-    reported. SR needs ES_SWAP_SPEED and is added once the donor rule is settled.
+    reported. SR (``sr__<dist>__<mode>``) pairs ES_SWAP_SPEED with CAM_BLANK in the same mode.
     With ``n_resamples > 0`` each ratio gets a "ci" entry from M5's flagged frame bootstrap
-    (metrics.BOOTSTRAP_METHOD).
+    (metrics.BOOTSTRAP_METHOD). ``by_label`` repeats the ratios per model decision label
+    (point values only), e.g. to read rho_NEGATE per source label (metrics.md C.8).
     """
     rows = list(rows)
     s: Dict[str, Any] = {"n_frames": len({r["frame_id"] for r in rows}), "medians": {}, "skipped": {}}
@@ -243,6 +312,25 @@ def summarize(rows: Sequence[Mapping[str, Any]], *, n_resamples: int = 0, seed: 
             vals = list(_per_frame(rows, key[0], key[1], dist).values())
             s["medians"][name][dist] = statistics.median(vals) if vals else float("nan")
         s["skipped"][name] = sum(1 for r in rows if (r["intervention"], r["commentary_mode"]) == key and r.get("skipped"))
+    s["follow_through"] = {}
+    for key in sorted({(r["intervention"], r["commentary_mode"]) for r in rows}):
+        vals = [r["follow_through"] for r in rows if (r["intervention"], r["commentary_mode"]) == key
+                and r["follow_through"] is not None and not (isinstance(r["follow_through"], float)
+                                                             and math.isnan(r["follow_through"]))]
+        if vals:
+            s["follow_through"][f"{key[0]}/{key[1]}"] = {"rate": sum(bool(v) for v in vals) / len(vals),
+                                                        "n": len(vals)}
+    s.update(_ratios(rows, with_ci))
+    labels = sorted({r["decision_label"] for r in rows})
+    s["by_label"] = {}
+    for lab in labels:
+        sub = [r for r in rows if r["decision_label"] == lab]
+        s["by_label"][lab] = {"n_frames": len({r["frame_id"] for r in sub}), **_ratios(sub, lambda e, *a: e)}
+    return s
+
+
+def _ratios(rows: Sequence[Mapping[str, Any]], with_ci) -> Dict[str, Any]:
+    s: Dict[str, Any] = {}
     present = {r["intervention"] for r in rows}
     for dist in DISTANCES:
         para = _per_frame(rows, "PARAPHRASE", "held", dist)
@@ -255,6 +343,13 @@ def summarize(rows: Sequence[Mapping[str, Any]], *, n_resamples: int = 0, seed: 
                 try:
                     s[f"rho_{op}__{dist}__den_CAM_BLANK_{mode}"] = with_ci(
                         _ratio_dict(rho_op(d_op, para, cb)), rho_op_ci, d_op, para, cb)
+                except ValueError:
+                    pass
+        for mode in ("regen", "held"):  # SR pairs ES_SWAP_SPEED and CAM_BLANK in the same mode (C.4)
+            es, cb = _per_frame(rows, "ES_SWAP_SPEED", mode, dist), _per_frame(rows, "CAM_BLANK", mode, dist)
+            if es and cb:
+                try:
+                    s[f"sr__{dist}__{mode}"] = with_ci(_ratio_dict(shortcut_ratio(es, cb)), shortcut_ratio_ci, es, cb)
                 except ValueError:
                     pass
         held, reg = _per_frame(rows, "CAM_BLANK", "held", dist), _per_frame(rows, "CAM_BLANK", "regen", dist)

@@ -6,7 +6,8 @@ Settings come from ``causal.phase1``; any key it leaves out is taken from ``caus
 (checkpoint, data, dtype, ...). Writes results/<run_id>/frames.parquet (one row per frame x
 intervention x commentary mode) and results/<run_id>/summary.json. No row goes to
 experiment_log.csv yet: rho/MS are reported under both CAM_BLANK denominator modes until
-metrics.md C.4 is decided.
+metrics.md C.4 is decided. SWAP / ES_SWAP_* run only when causal.phase1.donor_rule is set
+(metrics.md C.1); the donor pool is the whole sample.
 """
 
 from __future__ import annotations
@@ -25,17 +26,26 @@ from drivesplit.causal import labels as L  # noqa: E402
 from drivesplit.causal import text as T  # noqa: E402
 from drivesplit.causal.determinism import deterministic_mode, resolve_dtype  # noqa: E402
 from drivesplit.causal.io import write_frames  # noqa: E402
-from drivesplit.causal.phase1 import PHASE1_OPS, check_ops, phase1_rows, run_phase1_frame, summarize  # noqa: E402
+from drivesplit.causal.donors import DONOR_OPS, DonorPool  # noqa: E402
+from drivesplit.causal.follow_through import FollowThroughRule  # noqa: E402
+from drivesplit.causal.phase1 import check_ops, default_ops, phase1_rows, run_phase1_frame, summarize  # noqa: E402
 from drivesplit.causal.run_audit import _default_adapter, _default_source  # noqa: E402
 from drivesplit.config import load_config  # noqa: E402
 
 
-def _ops(value: Any) -> List[str]:
+def _ops(value: Any, donor_rule: Optional[str]) -> List[str]:
     if value is None:
-        return list(PHASE1_OPS)
+        return default_ops(donor_rule)
     if isinstance(value, str):
         value = [v for v in value.replace(" ", "").split(",") if v]
-    return check_ops(value)
+    return check_ops(value, donor_rule)
+
+
+def _default_pool(p: Dict[str, Any]) -> Iterable[Any]:
+    """Donors come from the whole sample, whatever num_frames is."""
+    from drivesplit.causal.data import Phase0FrameSource
+
+    return Phase0FrameSource(p["sample_csv"], p["data_root"])
 
 
 def _json_safe(obj: Any) -> Any:
@@ -55,6 +65,7 @@ def main(
     source_factory: Callable[[Dict[str, Any]], Iterable[Any]] = _default_source,
     lexicon_factory: Callable[[], L.Lexicon] = L.load_lexicon,
     bank_factory: Callable[[], T.TemplateBank] = T.load_template_bank,
+    pool_factory: Callable[[Dict[str, Any]], Iterable[Any]] = _default_pool,
 ) -> int:
     ap = argparse.ArgumentParser(description="M5 Phase-1 offline intervention audit")
     ap.add_argument("--config", default=None)
@@ -68,18 +79,22 @@ def main(
     p = {**causal.get("phase0", {}), **(causal.get("phase1") or {})}
     seed, dtype = int(p["seed"]), str(p["dtype"])
     resolve_dtype(dtype)
-    ops = _ops(p.get("ops"))
+    donor_rule = p.get("donor_rule")
+    ops = _ops(p.get("ops"), donor_rule)
+    ft_rule = FollowThroughRule.from_config(p.get("follow_through"))
     from drivesplit.utils.git_info import get_git_commit
 
     adapter = adapter_factory(p)
     run_id = p.get("run_id") or f"m5_phase1_{adapter.name}_{dtype}_s{seed}_{time.strftime('%Y%m%d_%H%M%S')}"
     git_commit = get_git_commit()
     lexicon, bank = lexicon_factory(), bank_factory()
+    pool = DonorPool(list(pool_factory(p)), lexicon) if any(op in DONOR_OPS for op in ops) else None
 
     rows: List[Dict[str, Any]] = []
     with deterministic_mode(seed):
         for i, rec in enumerate(source_factory(p)):
-            fp = run_phase1_frame(adapter, rec, ops=ops, seed=seed, lexicon=lexicon, bank=bank)
+            fp = run_phase1_frame(adapter, rec, ops=ops, seed=seed, lexicon=lexicon, bank=bank,
+                                  donor_pool=pool, donor_rule=donor_rule, ft_rule=ft_rule)
             rows += phase1_rows(fp, run_id=run_id, git_commit=git_commit, seed=seed, model=adapter.name,
                                 scenario_name=rec.scenario, gt_commentary=rec.commentary, lexicon=lexicon)
             n_skip = sum(o.skipped is not None for o in fp.outcomes)
@@ -90,7 +105,8 @@ def main(
 
     out_path = write_frames(rows, p["results_dir"], run_id)
     summary = {"run_id": run_id, "git_commit": git_commit, "seed": seed, "dtype": dtype, "model": adapter.name,
-               "ops": ops,
+               "ops": ops, "donor_rule": donor_rule,
+               "follow_through_rule": None if ft_rule is None else vars(ft_rule),
                **summarize(rows, n_resamples=int(p.get("bootstrap_resamples", 0) or 0), seed=seed)}
     summary_path = Path(out_path).parent / "summary.json"
     summary_path.write_text(json.dumps(_json_safe(summary), indent=2), encoding="utf-8")

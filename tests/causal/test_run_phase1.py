@@ -75,3 +75,45 @@ def test_cli_ops_subset_and_blocked(tmp_path: Path, fake_fcntl) -> None:
     assert set(df["intervention"]) == {"SELF", "DELETE"}
     with pytest.raises(ValueError, match="blocked"):
         _main(tmp_path, recs, model, tok, "causal.phase1.run_id=p2", "causal.phase1.ops=SWAP")
+
+
+def test_cli_with_donor_rule(tmp_path: Path, fake_fcntl) -> None:
+    import dataclasses
+
+    model, tok = F.build_tiny_simlingo(seed=0)
+    recs = [dataclasses.replace(r, route=f"R{i}", speed=[0.0, 1.0, 6.0, 9.0][i], commentary="Follow the route. Decelerate." if i % 2 else
+                                "Follow the route. Accelerate.")
+            for i, r in enumerate(_records(tmp_path, 4))]
+    code = run_phase1.main(
+        ["causal.phase1.run_id=p3", "causal.phase0.device=cpu", "causal.phase1.num_frames=2",
+         "causal.phase0.max_new_tokens=6", f"causal.phase0.results_dir={tmp_path.as_posix()}",
+         "causal.phase1.donor_rule=same_shard_other_route", "causal.phase1.bootstrap_resamples=50",
+         "causal.phase1.ops=SELF,ES_SWAP_SPEED,ES_SWAP_TP,CAM_BLANK"],
+        adapter_factory=lambda p: TinyTileAdapter(model, tok, F.get_conv_template, device="cpu",
+                                                  dtype=torch.float32, num_image_tokens=F.NUM_IMAGE_TOKENS,
+                                                  max_new_tokens=int(p["max_new_tokens"])),
+        source_factory=lambda p: recs[: int(p["num_frames"])],
+        pool_factory=lambda p: recs,
+        lexicon_factory=lambda: L.Lexicon.from_subsentences(SUB),
+        bank_factory=lambda: T.TemplateBank({}),
+    )
+    assert code == 0
+    df = pd.read_parquet(tmp_path / "p3" / "frames.parquet")
+    es = df[df["intervention"] == "ES_SWAP_SPEED"]
+    assert len(es) == 4 and es["skipped"].isna().all()  # 2 frames x (held, regen)
+    assert (abs(es["donor_speed"] - es["frame_id"].map({"S/R/0000": 0.0, "S/R/0001": 1.0})) >= 3).all()
+    s = json.loads((tmp_path / "p3" / "summary.json").read_text())
+    assert s["donor_rule"] == "same_shard_other_route" and "sr__ade_p__held" in s
+
+
+def test_cli_follow_through_options(tmp_path: Path, fake_fcntl) -> None:
+    model, tok = F.build_tiny_simlingo(seed=0)
+    recs = _records(tmp_path, 1)
+    base = ["causal.phase1.ops=SELF"]
+    with pytest.raises(ValueError, match="stopped_rule"):
+        _main(tmp_path, recs, model, tok, *base, "causal.phase1.follow_through.speed_method=simlingo_end")
+    assert _main(tmp_path, recs, model, tok, *base, "causal.phase1.run_id=p4",
+                 "causal.phase1.follow_through.speed_method=simlingo_end",
+                 "causal.phase1.follow_through.stopped_rule=floor") == 0
+    s = json.loads((tmp_path / "p4" / "summary.json").read_text())
+    assert s["follow_through_rule"] == {"speed_method": "simlingo_end", "stopped_rule": "floor"}

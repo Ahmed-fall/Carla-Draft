@@ -77,3 +77,17 @@ def test_markdown_table_formats_nan_and_floats():
     md = R.markdown_table(t)
     assert md.splitlines()[0] == "| a | b | c | d |"
     assert "| x | 0.1235 | – | True |" in md
+
+
+def test_label_ratio_table(run_dir):
+    _, s = R.load_run(run_dir)
+    t = R.label_ratio_table(s)
+    assert {"label", "n_frames", "metric", "op", "distance", "denominator", "value"} <= set(t.columns)
+    assert set(t.label) == {"accel", "slow"}
+    md = (R.write_report(run_dir) / "report.md").read_text(encoding="utf-8")
+    assert "## Ratios by decision label" in md
+
+
+def test_report_mentions_follow_through(run_dir):
+    md = (R.write_report(run_dir) / "report.md").read_text(encoding="utf-8")
+    assert "## Follow-through" in md and "not computed" in md

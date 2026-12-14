@@ -88,7 +88,7 @@ def _by(fp, intervention, mode):
 def test_default_ops_and_blocked_ops():
     assert P.PHASE1_OPS == ("SELF", "PARAPHRASE", "NEGATE", "DELETE", "CAM_BLANK",
                             "NOISE_30", "NOISE_50", "FOG_0.3", "FOG_0.7", "DARK")
-    assert {"SWAP", "ES_SWAP_SPEED", "ES_SWAP_TP"} <= set(P.BLOCKED_OPS)
+    assert set(P.DONOR_OPS) == {"SWAP", "ES_SWAP_SPEED", "ES_SWAP_TP"} and "OBJ_REMOVE" in P.BLOCKED_OPS
     with pytest.raises(ValueError, match="blocked"):
         P.check_ops(["NEGATE", "SWAP"])
     with pytest.raises(ValueError, match="unknown"):
@@ -193,3 +193,118 @@ def test_summary_adds_flagged_cis_when_asked(ctx):
     assert ci["n_resamples"] == 200 and "flagged" in ci["method"]
     assert s["bootstrap"]["method"] == ci["method"]
     assert s["ms__ade_p"]["value"] == plain["ms__ade_p"]["value"]
+
+
+def test_summary_rho_by_decision_label(ctx):
+    rows = []
+    for i in range(6):
+        text = GEN_TEXT if i < 4 else "Follow the route. Decelerate due to the car."
+        fp = P.run_phase1_frame(FakeAdapter(gen_text=text), _rec(i), ops=P.PHASE1_OPS, seed=42, **ctx)
+        rows += P.phase1_rows(fp, run_id="r", git_commit="g", seed=42, model="fake", scenario_name="S",
+                              gt_commentary=GEN_TEXT, lexicon=ctx["lexicon"])
+    s = P.summarize(rows)
+    by = s["by_label"]
+    assert set(by) == {"accel", "slow"}
+    assert by["accel"]["n_frames"] == 4 and by["slow"]["n_frames"] == 2
+    k = "rho_NEGATE__ade_w__den_CAM_BLANK_held"
+    assert k in by["accel"] and by["accel"][k]["n"] == 4
+
+
+# ------------------------------------------------------------------ donor ops (rule chosen in config)
+
+
+class FakeEgoAdapter(FakeAdapter):
+    """Adds prepare_tiles; the action also depends on the prompt speed and target point."""
+
+    def prepare(self, sample, *, image_fn=None):
+        prep = super().prepare(sample, image_fn=image_fn)
+        return self.prepare_tiles(sample.frame_id, prep.pixel_values[0, 0], speed=sample.speed,
+                                  target_point=sample.target_point, target_point_next=sample.target_point_next)
+
+    def prepare_tiles(self, frame_id, tiles, *, speed, target_point, target_point_next):
+        return Prepared(frame_id, tiles.unsqueeze(0).unsqueeze(0), torch.tensor([[1]]), [{}], "q",
+                        round(speed, 1), np.asarray([target_point, target_point_next], dtype=float))
+
+    def _roll(self, prep, text, eos):
+        r = super()._roll(prep, text, eos)
+        extra = prep.speed_rounded / 10.0 + prep.target_points[0, 0] / 100.0
+        a = _action(float(prep.pixel_values.mean()) + extra, len(text) / 100.0)
+        return dataclasses.replace(r, action=a)
+
+
+def _donor_setup(ctx):
+    from drivesplit.causal import donors as D
+
+    recs = [dataclasses.replace(_rec(i), route=f"r{i}", speed=float(4 * i),
+                                target_point=(10.0 + i, 0.0),
+                                commentary="Follow the route. Remain stopped due to the car." if i % 2 else GEN_TEXT)
+            for i in range(4)]
+    return recs, D.DonorPool(recs, ctx["lexicon"])
+
+
+def test_donor_ops_need_a_rule(ctx):
+    with pytest.raises(ValueError, match="donor_rule"):
+        P.check_ops(["SWAP"])
+    assert P.check_ops(["SWAP", "ES_SWAP_SPEED"], donor_rule="same_shard_other_route") == ["SWAP", "ES_SWAP_SPEED"]
+    assert P.default_ops(None) == list(P.PHASE1_OPS)
+    assert P.default_ops("other_shard") == list(P.ALL_OPS)
+
+
+def test_donor_ops_outcomes(ctx):
+    recs, pool = _donor_setup(ctx)
+    ad = FakeEgoAdapter()
+    fp = P.run_phase1_frame(ad, recs[0], ops=["SELF", "SWAP", "ES_SWAP_SPEED", "ES_SWAP_TP"], seed=42,
+                            donor_pool=pool, donor_rule="same_shard_other_route", **ctx)
+    sw = _by(fp, "SWAP", "held")
+    assert sw.text == "Follow the route. Remain stopped due to the car." and sw.donor in {"S/R/0001", "S/R/0003"}
+    for mode in ("held", "regen"):
+        es = _by(fp, "ES_SWAP_SPEED", mode)
+        assert es.donor is not None and es.drift["ade_p"] > 0
+        tp = _by(fp, "ES_SWAP_TP", mode)
+        assert tp.drift["ade_p"] > 0
+    rows = P.phase1_rows(fp, run_id="r", git_commit="g", seed=42, model="fake", scenario_name="S",
+                         gt_commentary=GEN_TEXT, lexicon=ctx["lexicon"])
+    es_row = [r for r in rows if r["intervention"] == "ES_SWAP_SPEED"][0]
+    assert es_row["donor_frame_id"] and abs(es_row["donor_speed"] - 0.0) >= 3.0
+
+
+def test_summary_sr_per_mode(ctx):
+    recs, pool = _donor_setup(ctx)
+    rows = []
+    for r in recs:
+        fp = P.run_phase1_frame(FakeEgoAdapter(), r, ops=P.ALL_OPS, seed=42, donor_pool=pool,
+                                donor_rule="same_shard_other_route", **ctx)
+        rows += P.phase1_rows(fp, run_id="r", git_commit="g", seed=42, model="fake", scenario_name="S",
+                              gt_commentary=r.commentary, lexicon=ctx["lexicon"])
+    s = P.summarize(rows, n_resamples=50)
+    assert "sr__ade_p__regen" in s and "sr__ade_p__held" in s
+    assert "ci" in s["sr__ade_p__held"]
+    assert "rho_SWAP__ade_w__den_CAM_BLANK_held" in s
+
+
+# ------------------------------------------------------------------ follow-through (options chosen in config)
+
+
+def test_follow_through_off_by_default(ctx):
+    fp = P.run_phase1_frame(FakeAdapter(), _rec(), ops=["SELF", "NEGATE"], seed=42, **ctx)
+    assert all(o.follow_through is None for o in fp.outcomes)
+
+
+def test_follow_through_per_row(ctx):
+    from drivesplit.causal.follow_through import FollowThroughRule
+
+    rule = FollowThroughRule("last_segment", "literal")
+    # fake q_w moves 0.5 m per 0.25 s = 2 m/s at the end; frame speed 4.0
+    fp = P.run_phase1_frame(FakeAdapter(), _rec(), ops=["SELF", "NEGATE", "DELETE", "CAM_BLANK"], seed=42,
+                            ft_rule=rule, **ctx)
+    assert _by(fp, "SELF", "held").follow_through is False          # accel, end 2 < 5
+    assert _by(fp, "NEGATE", "held").follow_through is None         # "Do not accelerate" = keep
+    assert _by(fp, "DELETE", "held").follow_through is None         # no decision
+    slow = P.run_phase1_frame(FakeAdapter(gen_text="Follow the route. Decelerate."), _rec(), ops=["SELF"],
+                              seed=42, ft_rule=rule, **ctx)
+    assert _by(slow, "SELF", "held").follow_through is True          # slow, end 2 < 3
+    rows = P.phase1_rows(slow, run_id="r", git_commit="g", seed=42, model="fake", scenario_name="S",
+                         gt_commentary=GEN_TEXT, lexicon=ctx["lexicon"])
+    assert rows[0]["follow_through"] is True and rows[0]["follow_through_lat"] is None
+    s = P.summarize(rows)
+    assert s["follow_through"]["SELF/held"] == {"rate": 1.0, "n": 1}
