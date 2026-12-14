@@ -106,7 +106,8 @@ def _avg_fine_patch_embeds(pixel_values: torch.Tensor, fine_conv: torch.nn.Conv2
     return out.flatten(2).transpose(1, 2)
 
 
-def _manual_pos(source_embeddings: Any, h: int, w: int, dtype: torch.dtype) -> torch.Tensor:
+def _manual_pos_full(source_embeddings: Any, h: int, w: int, dtype: torch.dtype) -> torch.Tensor:
+    """Return full [CLS + spatial] positional embedding, shape (1, 1+H*W, C)."""
     pos = torch.cat([
         source_embeddings.position_embedding[:, :1, :],
         source_embeddings._get_pos_embed(source_embeddings.position_embedding[:, 1:, :], h, w),
@@ -192,11 +193,14 @@ def main() -> int:
         assert out56.grid_hw == (8, 8) and out56.embeddings.shape[1:] == (65, 1024)
 
         # CLS + pos alignment for all scales.
+        # CLS check: first token = CLS embedding + CLS positional embedding.
         cls_plus_pos = src.class_embedding.expand(tiles.shape[0], 1, -1).to(out14.embeddings.dtype) + src.position_embedding[:, :1, :].to(out14.embeddings.dtype)
         for name, out, gh, gw in [("p14", out14, 32, 32), ("p28", out28, 16, 16), ("p56", out56, 8, 8)]:
             checks.append(asdict(_record(f"{name}_cls_pos", out.embeddings[:, :1, :], cls_plus_pos, atol, rtol)))
-            pos_grid = _manual_pos(src, gh, gw, out.embeddings.dtype)
-            checks.append(asdict(_record(f"{name}_spatial_pos_alignment", out.embeddings[:, 1:, :] - out.patch_embeds, pos_grid, atol, rtol)))
+            # Spatial-only positional grid (exclude CLS pos at index 0).
+            pos_full = _manual_pos_full(src, gh, gw, out.embeddings.dtype)  # (1, 1+H*W, C)
+            pos_spatial = pos_full[:, 1:, :]  # (1, H*W, C)
+            checks.append(asdict(_record(f"{name}_spatial_pos_alignment", out.embeddings[:, 1:, :] - out.patch_embeds, pos_spatial, atol, rtol)))
 
         results.append({"case": case_name, "input_shape": list(pixel_values.shape), "tiles_shape": list(tiles.shape), "checks": checks})
 
