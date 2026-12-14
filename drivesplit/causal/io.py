@@ -1,0 +1,84 @@
+"""Audit outputs: per-frame parquet (handoff 5.3) and summary rows in M6's experiment_log.csv."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Union
+
+# Handoff Section 5.3, in order: one row per frame x model x rho x intervention x condition x mask_mode x seed.
+FRAME_FIELDS = (
+    "run_id", "git_commit", "seed", "model", "rho_target", "rho_vit_realized", "rho_llm_realized",
+    "n_tokens_vit", "n_tokens_llm", "intervention", "condition", "mask_mode", "commentary_mode",
+    "ade_p", "fde_p", "ade_w", "fde_w", "decision_label", "follow_through", "frame_id",
+    "scenario_name", "ms_per_frame",
+)
+
+INJECTION_GATE = 0.99
+
+
+def frame_row(
+    *,
+    run_id: str, git_commit: str, seed: int, model: str, rho_target: Optional[float],
+    rho_vit_realized: Optional[float], rho_llm_realized: Optional[float], n_tokens_vit: int,
+    n_tokens_llm: int, intervention: str, condition: str, mask_mode: str, commentary_mode: str,
+    ade_p: float, fde_p: float, ade_w: float, fde_w: float, decision_label: str,
+    follow_through: Optional[bool], frame_id: str, scenario_name: str, ms_per_frame: float,
+    extra: Optional[Mapping[str, Any]] = None,
+) -> Dict[str, Any]:
+    """One per-frame record with every Section 5.3 field (keyword-only, all required)."""
+    values = locals()
+    row = {k: values[k] for k in FRAME_FIELDS}
+    for key, val in (extra or {}).items():
+        if key in row:
+            raise ValueError(f"extra column '{key}' would overwrite a Section 5.3 field")
+        row[key] = val
+    return row
+
+
+def write_frames(rows: Iterable[Mapping[str, Any]], results_dir: Union[str, Path], run_id: str) -> Path:
+    """Write rows to <results_dir>/<run_id>/frames.parquet (never overwrites)."""
+    import pandas as pd
+
+    rows = list(rows)
+    if not rows:
+        raise ValueError("No rows to write")
+    out = Path(results_dir) / run_id / "frames.parquet"
+    if out.exists():
+        raise FileExistsError(f"{out} exists; use a new run_id")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    df = pd.DataFrame(rows)
+    extras = [c for c in df.columns if c not in FRAME_FIELDS]
+    df = df[list(FRAME_FIELDS) + extras]
+    df.to_parquet(out, index=False)
+    return out
+
+
+def _fmt_rates(r: Mapping[str, float]) -> str:
+    return f"q_p={r['q_p']:.3f} q_w={r['q_w']:.3f} both={r['both']:.3f}"
+
+
+def summary_row_injection(
+    *,
+    run_id: str, seed: int, dtype: str, rates_id: Mapping[str, float], rates_string: Mapping[str, float],
+    median_ade: float, max_abs_m: float, ms_per_frame: float, n_truncated: int, n_roundtrip_mismatch: int,
+    csv_path: Optional[Union[str, Path]] = None, git_commit: Optional[str] = None,
+    git_dirty: Optional[bool] = None, split: str = "phase0_sample_1000",
+) -> Dict[str, str]:
+    """Append the Phase-0 injection summary to M6's shared CSV via log_experiment_run.
+
+    The gate (>= 99 % of frames pass on q_p AND q_w) is evaluated on the string-level
+    re-injection, which is the one interventions use; the id-level rate is reported alongside.
+    """
+    from drivesplit.utils.experiment_logger import log_experiment_run  # imports fcntl (Unix)
+
+    gate = "PASS" if rates_string["both"] >= INJECTION_GATE else "FAIL"
+    notes = (
+        f"injection n={int(rates_id['n'])} dtype={dtype}; id {_fmt_rates(rates_id)}; "
+        f"string {_fmt_rates(rates_string)}; max_abs_m={max_abs_m:.3g}; truncated={n_truncated}; "
+        f"roundtrip_mismatch={n_roundtrip_mismatch}; gate={gate}"
+    )
+    return log_experiment_run(
+        run_id=run_id, member="M5", phase="phase0", method="vanilla", seed=seed, rho=1.0,
+        eval_mode="offline", split=split, ms_per_frame=ms_per_frame, injection_ade=median_ade,
+        notes=notes, csv_path=csv_path, git_commit=git_commit, git_dirty=git_dirty,
+    )
