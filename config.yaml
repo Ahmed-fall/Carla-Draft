@@ -142,6 +142,13 @@ causal:
     pretrained_dir: null               # null -> ./pretrained/InternVL2-1B (InternVL remote code)
     results_dir: "results"             # per-frame parquet -> results/<run_id>/frames.parquet
     log_csv: "results/experiment_log.csv"
+  # Phase 1 (offline interventions): python -m drivesplit.causal.run_phase1
+  # Keys not set here are taken from phase0 (checkpoint, data, dtype, device, ...).
+  phase1:
+    run_id: null                       # null -> m5_phase1_<model>_<dtype>_s<seed>_<timestamp>
+    seed: 42
+    num_frames: 1000
+    ops: null                          # null -> all unblocked ops; or e.g. "NEGATE,DELETE,CAM_BLANK"
 
 # Member 6: Data Loader, GPU Profiling & Statistical Reporting
 profiling:
