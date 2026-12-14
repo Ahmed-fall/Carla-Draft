@@ -1,0 +1,73 @@
+# M5 metrics and intervention definitions
+
+Section A is handoff Section 5, copied verbatim; nothing in it has been changed. Section B
+lists how Phase 0 reads it where the text allows more than one reading. Section C lists open
+questions that need a decision from Yassin or the lead before Phase 1.
+
+## A. Frozen definitions (handoff Section 5, verbatim)
+
+
+Notation: a = (q_p, q_w). D = ADE or FDE in metres, computed **separately** for q_p and q_w. a_self = `teacher_force(own generated commentary)`.
+
+#### 5.1 Interventions
+
+| ID | Side | Construction | Commentary mode |
+|---|---|---|---|
+| SELF | text | re-inject own commentary unchanged | held |
+| PARAPHRASE | text | same decision label, different template from augmented templates (fallback: sentence-level template rewording table) | held |
+| NEGATE | text | template negation of the decision sentence (e.g. "slowing down" → "not slowing down"); table in `text.py` | held |
+| SWAP | text | decision sentence from a donor frame with a **different** decision label | held |
+| DELETE | text | empty commentary | held |
+| CAM_BLANK | vision | both tiles = normalization mean (i.e. zeros after normalize) | `regen` and `held` |
+| ES_SWAP_SPEED | ego | speed text from donor with \|Δv\| ≥ 3 m/s | `regen` and `held` |
+| ES_SWAP_TP | ego | target points from donor (variant) | `regen` and `held` |
+| OBJ_REMOVE | vision | paired CARLA frame with hazard actor removed (Phase 2, provided by M1) | `regen` and `held` |
+| NOISE_σ / FOG_α / DARK | vision | Gaussian σ ∈ {30, 50} on 0–255; fog α ∈ {0.3, 0.7}; brightness 0.4× (Lost in Fog protocol). Applied after JPEG round-trip + crop, before normalize | `regen` |
+
+`regen` = generate() on intervened input (total effect). `held` = teacher_force(original commentary) on intervened input (direct effect).
+
+**Mask modes under SPLIT** (vision interventions only): `mask_held` = reuse the clean frame's split_mask; `mask_free` = policy recomputes. Log both.
+
+Donor matching: deterministic, `numpy.random.default_rng(seed)`, donors drawn from the same shard, never the same route/scenario as the target frame.
+
+#### 5.2 Metrics
+
+```
+d_op(x)  = D(a_op(x), a_self(x))
+rho_op   = median_x[d_op(x) - d_PARA(x)] / median_x[d_CAMBLANK(x)]
+SR       = median_x d_ESSWAP(x) / median_x d_CAMBLANK(x)        ; report log2(SR)
+MS       = 1 - median_x d_CAMBLANK^held(x) / median_x d_CAMBLANK^regen(x)
+```
+
+- **Injection check:** frame passes iff D(a_reinject, a_orig) < 1e-3 m on q_p AND q_w. Gate: ≥ 99% of frames.
+- **Follow-through rate:** over frames whose decision label is committed (not keep/straight): longitudinal stop/slow ⇒ last speed-waypoint-derived speed < current speed − 1.0 m/s; accelerate ⇒ > current + 1.0 m/s; lateral left/right ⇒ path endpoint lateral offset > 0.5 m on that side (ego frame: verify sign convention in Step 0).
+- Frames with median d_CAMBLANK < 0.05 m are flagged in outputs; ratios are not reported from them alone.
+- CIs: hand per-frame parquet to M6's paired bootstrap (10,000 resamples, 95%). Do not write your own bootstrap unless M6's is unavailable; if so, put it in `metrics.py` with tests and flag it.
+
+#### 5.3 Logged fields (one row per frame × model × rho × intervention × condition × mask_mode × seed)
+
+`run_id, git_commit, seed, model, rho_target, rho_vit_realized, rho_llm_realized, n_tokens_vit, n_tokens_llm, intervention, condition, mask_mode, commentary_mode, ade_p, fde_p, ade_w, fde_w, decision_label, follow_through, frame_id, scenario_name, ms_per_frame`
+
+Summary rows (aggregates) go to M6's `experiment_log.csv`; per-frame rows go to `results/<run_id>/frames.parquet`.
+
+
+## B. Phase-0 readings (no definition changed)
+
+| Item | Reading used in code | Where |
+|---|---|---|
+| D in the injection check | A trajectory passes only if **both** ADE and FDE are < 1e-3 m. A frame passes only if q_p **and** q_w pass. This is the strictest reading of "D = ADE or FDE". | `drivesplit/causal/metrics.py::InjectionResult` |
+| a_reinject | `teacher_force(own commentary string)`, matching a_self in 5.2. The gate (≥ 99 %) is evaluated at this **string level**. | `drivesplit/causal/injection.py` |
+| id-level re-injection | Re-feeds the exact generated token ids. SimLingo has no KV cache, so this is the same computation as generation. It is reported as a pipeline check and should be exactly 0. | same |
+| EOS | The generated EOS is re-injected. Generations truncated at 100 tokens are re-injected without EOS and counted as `truncated`. | `simlingo_adapter.py::teacher_force` |
+| a_orig | Action from `generate()`, whose calls match `DrivingModel.forward`. Equality is tested on CPU (tiny model) and on GPU (real checkpoint). | `tests/causal/test_simlingo_adapter.py`, `test_injection_check.py` |
+| Ego frame | x forward, y right, so left means y < 0 (step0_recon §3). | — |
+| Dataset frames | Exact `speed` / target points come from the measurement JSON, not the 2-decimal CSV. This changes the prompt speed on 31 of 1,000 sample frames. | `drivesplit/causal/data.py` |
+
+## C. Open questions (definitions unchanged until decided)
+
+1. Donor rule: "same shard" and "never the same route/scenario" cannot both hold, because each local shard is a single scenario.
+2. Follow-through for stop/slow on frames that are already stopped: `end < v − 1 m/s` cannot hold when v < 1 m/s. The "speed-waypoint-derived speed" is also undefined; the proposal is SimLingo's `get_desired_end_speed`.
+3. Mask modes for ego interventions under a policy conditioned on v_ego and the target points.
+4. Commentary mode (regen or held) and mask mode of the d_CAMBLANK denominator in ρ_op and SR.
+5. Corruptions: apply after crop and before the 1024×359→896×448 resize, or after the resize?
+6. ρ space: ViT (vs 2,048) or LLM (vs 512). Both are logged.

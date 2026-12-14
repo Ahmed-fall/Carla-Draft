@@ -1,0 +1,44 @@
+# M5 Phase 0: workstation runbook (24 GB GPU)
+
+Run these from the Carla-Draft repo root, on branch `m5/phase0-harness`.
+
+## 1. Environment (once)
+```bash
+python3.10 -m venv .venv && source .venv/bin/activate
+pip install torch==2.2.0 torchvision==0.17.0 --index-url https://download.pytorch.org/whl/cu121   # match the CUDA version
+pip install -r requirements-m5.txt
+git clone https://github.com/RenzKa/simlingo third_party/simlingo
+git -C third_party/simlingo checkout 743b243afd6cf5ff51b9fa1f8cac86f22d569684
+```
+
+## 2. Model weights (once, about 4–5 GB; put the HF cache on a large disk)
+```bash
+export HF_HOME=/path/with/space/hf
+huggingface-cli download RenzKa/simlingo --local-dir checkpoints/simlingo
+huggingface-cli download OpenGVLab/InternVL2-1B --local-dir pretrained/InternVL2-1B
+find checkpoints/simlingo -name "*.pt" -o -name config.yaml   # locate the state dict and .hydra/config.yaml
+```
+`causal.phase0.hydra_config` defaults to the agent's rule (`<ckpt>/../../../.hydra/config.yaml`). Override it if the download layout differs.
+
+## 3. Phase-0 frames (only the 1,000 sampled frames; the archives are read-only)
+```bash
+python scripts/m5_extract_frames.py \
+  --csv <datasets>/simlingo_index/phase0_sample_1000.csv \
+  --archives <datasets> --out <outside-datasets>/m5_extracted
+```
+
+## 4. Tests, then runs
+```bash
+export SIMLINGO_CKPT_FILE=checkpoints/simlingo/<...>/pytorch_model.pt
+export M5_SAMPLE_CSV=<datasets>/simlingo_index/phase0_sample_1000.csv
+export M5_DATA_ROOT=<outside-datasets>/m5_extracted
+pytest -q tests/causal                                         # CPU tests
+M5_RUN_GPU=1 pytest -q -s tests/causal/test_injection_check.py   # real model, 5 frames
+
+python -m drivesplit.causal.run_audit causal.phase0.num_frames=5      # smoke test
+python -m drivesplit.causal.run_audit                                 # 1,000 frames, fp32, seed 42
+python -m drivesplit.causal.run_audit causal.phase0.dtype=bf16 causal.phase0.num_frames=50
+```
+Each run writes `results/<run_id>/frames.parquet` and appends one row to `results/experiment_log.csv`. The exit code is 0 if the gate passes and 2 if it fails.
+
+Send back: the printed JSON summary of each run, the `frames.parquet` files, and the new CSV rows.
