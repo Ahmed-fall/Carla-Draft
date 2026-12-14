@@ -1,0 +1,15 @@
+# Member 5 (causal audit) environment for running SimLingo at the pinned commit.
+# Pins follow third_party/simlingo/environment.yaml (python 3.8, torch 2.2.0, transformers 4.46.3)
+# with Python 3.10 so the team package (requires-python >= 3.8) and pyarrow work.
+# Install torch matching the workstation CUDA first, e.g.:
+#   pip install torch==2.2.0 torchvision==0.17.0 --index-url https://download.pytorch.org/whl/cu121
+-r requirements.txt
+transformers==4.46.3
+peft==0.13.2
+accelerate==1.0.1
+timm==0.9.16
+hydra-core==1.3.2
+omegaconf>=2.3
+pytorch-lightning==2.4.0
+sentencepiece>=0.1.99
+pyarrow>=14.0,<18  # pyarrow 18+ needs NumPy 2; team requirements pin numpy<2
