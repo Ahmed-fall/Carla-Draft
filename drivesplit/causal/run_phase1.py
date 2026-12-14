@@ -90,7 +90,8 @@ def main(
 
     out_path = write_frames(rows, p["results_dir"], run_id)
     summary = {"run_id": run_id, "git_commit": git_commit, "seed": seed, "dtype": dtype, "model": adapter.name,
-               "ops": ops, **summarize(rows)}
+               "ops": ops,
+               **summarize(rows, n_resamples=int(p.get("bootstrap_resamples", 0) or 0), seed=seed)}
     summary_path = Path(out_path).parent / "summary.json"
     summary_path.write_text(json.dumps(_json_safe(summary), indent=2), encoding="utf-8")
     print(json.dumps({"run_id": run_id, "frames": str(out_path), "summary": str(summary_path)}, indent=2))

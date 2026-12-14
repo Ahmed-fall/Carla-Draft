@@ -35,7 +35,14 @@ from drivesplit.causal import text as T
 from drivesplit.causal import vision
 from drivesplit.causal.adapters.base import Rollout
 from drivesplit.causal.io import frame_row
-from drivesplit.causal.metrics import action_drift, modality_share, rho_op
+from drivesplit.causal.metrics import (
+    BOOTSTRAP_METHOD,
+    action_drift,
+    modality_share,
+    modality_share_ci,
+    rho_op,
+    rho_op_ci,
+)
 
 TEXT_OPS = ("PARAPHRASE", "NEGATE", "DELETE")
 CORRUPTION_OPS = tuple(vision.CORRUPTIONS)
@@ -209,14 +216,26 @@ def _ratio_dict(res) -> Dict[str, Any]:
             "n": res.n, "dropped": res.frames_dropped, "flagged": res.flagged}
 
 
-def summarize(rows: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+def summarize(rows: Sequence[Mapping[str, Any]], *, n_resamples: int = 0, seed: int = 42,
+              confidence: float = 0.95) -> Dict[str, Any]:
     """Medians per intervention/mode, rho_op against both CAM_BLANK modes, and MS.
 
     Which CAM_BLANK mode is the rho denominator is still open (metrics.md C.4), so both are
     reported. SR needs ES_SWAP_SPEED and is added once the donor rule is settled.
+    With ``n_resamples > 0`` each ratio gets a "ci" entry from M5's flagged frame bootstrap
+    (metrics.BOOTSTRAP_METHOD).
     """
     rows = list(rows)
     s: Dict[str, Any] = {"n_frames": len({r["frame_id"] for r in rows}), "medians": {}, "skipped": {}}
+    if n_resamples > 0:
+        s["bootstrap"] = {"method": BOOTSTRAP_METHOD, "n_resamples": n_resamples, "confidence": confidence,
+                          "seed": seed}
+
+    def with_ci(entry: Dict[str, Any], ci_fn, *inputs) -> Dict[str, Any]:
+        if n_resamples > 0:
+            entry["ci"] = ci_fn(*inputs, n_resamples=n_resamples, confidence=confidence, seed=seed).as_dict()
+        return entry
+
     for key in sorted({(r["intervention"], r["commentary_mode"]) for r in rows}):
         name = f"{key[0]}/{key[1]}"
         s["medians"][name] = {}
@@ -232,12 +251,13 @@ def summarize(rows: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
             for op in RHO_OPS:
                 if op not in present or not para or not cb:
                     continue
+                d_op = _per_frame(rows, op, "held", dist)
                 try:
-                    s[f"rho_{op}__{dist}__den_CAM_BLANK_{mode}"] = _ratio_dict(
-                        rho_op(_per_frame(rows, op, "held", dist), para, cb))
+                    s[f"rho_{op}__{dist}__den_CAM_BLANK_{mode}"] = with_ci(
+                        _ratio_dict(rho_op(d_op, para, cb)), rho_op_ci, d_op, para, cb)
                 except ValueError:
                     pass
         held, reg = _per_frame(rows, "CAM_BLANK", "held", dist), _per_frame(rows, "CAM_BLANK", "regen", dist)
         if held and reg:
-            s[f"ms__{dist}"] = _ratio_dict(modality_share(held, reg))
+            s[f"ms__{dist}"] = with_ci(_ratio_dict(modality_share(held, reg)), modality_share_ci, held, reg)
     return s

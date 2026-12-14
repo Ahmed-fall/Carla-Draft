@@ -177,3 +177,19 @@ def test_summary_reports_both_denominator_modes(ctx):
     assert "ms__ade_p" in s
     assert s["medians"]["NEGATE/held"]["ade_w"] > 0
     assert "SR" not in s  # needs ES_SWAP_SPEED (blocked)
+
+
+def test_summary_adds_flagged_cis_when_asked(ctx):
+    rows = []
+    for i in range(5):
+        fp = P.run_phase1_frame(FakeAdapter(gen_text=GEN_TEXT if i % 2 else "Follow the route. Decelerate."),
+                                _rec(i), ops=P.PHASE1_OPS, seed=42, **ctx)
+        rows += P.phase1_rows(fp, run_id="r", git_commit="g", seed=42, model="fake", scenario_name="S",
+                              gt_commentary=GEN_TEXT, lexicon=ctx["lexicon"])
+    plain = P.summarize(rows)
+    assert "ci" not in plain["ms__ade_p"]
+    s = P.summarize(rows, n_resamples=200, seed=42)
+    ci = s["ms__ade_p"]["ci"]
+    assert ci["n_resamples"] == 200 and "flagged" in ci["method"]
+    assert s["bootstrap"]["method"] == ci["method"]
+    assert s["ms__ade_p"]["value"] == plain["ms__ade_p"]["value"]

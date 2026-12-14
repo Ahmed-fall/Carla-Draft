@@ -149,6 +149,7 @@ causal:
     seed: 42
     num_frames: 1000
     ops: null                          # null -> all unblocked ops; or e.g. "NEGATE,DELETE,CAM_BLANK"
+    bootstrap_resamples: 10000         # CIs for rho/MS: M5 frame bootstrap (flagged, metrics.md C.10); 0 = off
 
 # Member 6: Data Loader, GPU Profiling & Statistical Reporting
 profiling:

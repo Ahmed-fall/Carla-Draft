@@ -33,7 +33,7 @@ def run_dir(tmp_path: Path) -> Path:
         rows += P.phase1_rows(fp, run_id="r", git_commit="g", seed=42, model="fake", scenario_name="S",
                               gt_commentary=GEN_TEXT, lexicon=lex)
     path = write_frames(rows, tmp_path, "r")
-    (path.parent / "summary.json").write_text(json.dumps({"run_id": "r", **P.summarize(rows)}, default=str))
+    (path.parent / "summary.json").write_text(json.dumps({"run_id": "r", **P.summarize(rows, n_resamples=100)}, default=str))
     return path.parent
 
 
@@ -60,6 +60,7 @@ def test_ratio_table_from_summary(run_dir):
     assert {"metric", "op", "distance", "denominator", "value", "n", "flagged"} <= set(t.columns)
     assert set(t.metric) == {"rho", "MS"}
     assert set(t[t.metric == "rho"].denominator) == {"CAM_BLANK_regen", "CAM_BLANK_held"}
+    assert {"ci_low", "ci_high"} <= set(t.columns)
 
 
 def test_write_report(run_dir):
@@ -68,7 +69,7 @@ def test_write_report(run_dir):
         assert (out / name).exists() and (out / name).stat().st_size > 0, name
     md = (out / "report.md").read_text(encoding="utf-8")
     assert "| NEGATE | held |" in md and "fig_d_by_op.png" in md
-    assert "flagged" in md
+    assert "flagged" in md and "ci_low" in md and "not M6" in md
 
 
 def test_markdown_table_formats_nan_and_floats():

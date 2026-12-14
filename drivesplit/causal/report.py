@@ -5,7 +5,7 @@
 Writes into results/<run_id>/report/: report.md, op_table.csv, ratio_table.csv,
 fig_d_by_op.png (median and IQR of d per intervention, q_p and q_w ADE) and
 fig_label_heatmap.png (median q_p ADE per intervention and decision label).
-Confidence intervals are not computed here (metrics.md C.10).
+CIs come from summary.json (M5's flagged frame bootstrap, metrics.md C.10).
 """
 
 from __future__ import annotations
@@ -80,14 +80,17 @@ def ratio_table(summary: Dict[str, Any]) -> Any:
     for key, val in summary.items():
         if not isinstance(val, dict) or "value" not in val:
             continue
-        val = {("denominator_m" if k == "denominator" else k): v for k, v in val.items()}
+        ci = val.get("ci") or {}
+        val = {("denominator_m" if k == "denominator" else k): v for k, v in val.items() if k != "ci"}
+        val["ci_low"], val["ci_high"] = ci.get("low", float("nan")), ci.get("high", float("nan"))
         if key.startswith("rho_"):
             op, dist, den = key[4:].split("__")
             rows.append({"metric": "rho", "op": op, "distance": dist, "denominator": den[4:], **val})
         elif key.startswith("ms__"):
             rows.append({"metric": "MS", "op": "CAM_BLANK", "distance": key[4:],
                          "denominator": "CAM_BLANK_regen", **val})
-    cols = ["metric", "op", "distance", "denominator", "value", "numerator", "denominator_m", "n", "flagged"]
+    cols = ["metric", "op", "distance", "denominator", "value", "ci_low", "ci_high", "numerator", "denominator_m",
+            "n", "flagged"]
     t = pd.DataFrame(rows)
     if t.empty:
         return pd.DataFrame(columns=cols)
@@ -200,7 +203,8 @@ def write_report(run_dir: Union[str, Path], out_dir: Optional[Union[str, Path]] 
     brief = ops[["intervention", "commentary_mode", "n", "skipped",
                  "ade_p_median", "ade_w_median", "fde_p_median", "fde_w_median"]]
     lab = labels.reset_index().rename(columns={"op": "intervention/mode"})
-    rcols = [c for c in ("metric", "op", "distance", "denominator", "value", "log2", "n", "flagged") if c in ratios]
+    rcols = [c for c in ("metric", "op", "distance", "denominator", "value", "ci_low", "ci_high", "log2", "n",
+                                  "flagged") if c in ratios]
     md = [
         f"# Phase-1 report: {summary.get('run_id', run_dir.name)}",
         "",
@@ -218,7 +222,9 @@ def write_report(run_dir: Union[str, Path], out_dir: Optional[Union[str, Path]] 
         "## Ratios",
         "",
         "rho and MS are reported against both CAM_BLANK modes until metrics.md C.4 is decided. "
-        "`flagged` = median CAM_BLANK denominator < 0.05 m. No confidence intervals yet (metrics.md C.10).",
+        "`flagged` = median CAM_BLANK denominator < 0.05 m. "
+        + (f"CIs: {summary['bootstrap']['method']}, {summary['bootstrap']['n_resamples']} resamples, "
+           f"{summary['bootstrap']['confidence']:.0%}." if summary.get("bootstrap") else "No confidence intervals in this run."),
         "",
         markdown_table(ratios[rcols]) if len(ratios) else "_no ratios (missing PARAPHRASE or CAM_BLANK rows)_",
         "",

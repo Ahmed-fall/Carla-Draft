@@ -160,3 +160,93 @@ def modality_share(d_camblank_held: Mapping[str, float], d_camblank_regen: Mappi
     (held, regen), n, dropped = _paired(d_camblank_held, d_camblank_regen)
     r = _ratio(np.median(held), np.median(regen), n, dropped)
     return dataclasses.replace(r, value=1.0 - r.value)
+
+
+# --------------------------------------------------------------------------- CIs (FLAGGED)
+# FLAGGED (handoff Section 5.2): M6's paired_bootstrap_ci only covers the mean of paired
+# differences; rho_op, SR and MS are ratios of medians. This is M5's own bootstrap: resample
+# frames with replacement (the same frames for every input, so pairing is kept), recompute the
+# whole ratio, take percentile bounds. Swap for M6's version if they add one (metrics.md C.10).
+BOOTSTRAP_METHOD = "M5 frame bootstrap, percentile (flagged: not M6's paired_bootstrap_ci)"
+_BOOT_CHUNK = 500
+
+
+def _k_rho(op, para, cb):
+    return np.median(op - para, axis=1), np.median(cb, axis=1), False
+
+
+def _k_sr(es, cb):
+    return np.median(es, axis=1), np.median(cb, axis=1), False
+
+
+def _k_ms(held, regen):
+    return np.median(held, axis=1), np.median(regen, axis=1), True
+
+
+_KERNELS = {"rho_op": _k_rho, "shortcut_ratio": _k_sr, "modality_share": _k_ms}
+
+
+@dataclass(frozen=True)
+class BootstrapCI:
+    point: float
+    low: float
+    high: float
+    n: int
+    n_resamples: int
+    n_invalid: int  # resamples whose denominator was 0 (dropped)
+    confidence: float
+    method: str = BOOTSTRAP_METHOD
+
+    def as_dict(self) -> Dict[str, Any]:
+        return dataclasses.asdict(self)
+
+
+def bootstrap_distribution(metric, *per_frame: Mapping[str, float], n_resamples: int = 10_000,
+                           seed: int = 42) -> np.ndarray:
+    """Resampled values of ``metric`` (rho_op, shortcut_ratio or modality_share); NaN = zero denominator."""
+    name = getattr(metric, "__name__", "")
+    if name not in _KERNELS:
+        raise ValueError(f"no bootstrap kernel for {metric!r}")
+    if n_resamples < 1:
+        raise ValueError("n_resamples must be >= 1")
+    arrays, n, _ = _paired(*per_frame)
+    rng = np.random.default_rng(seed)
+    out = np.empty(n_resamples, dtype=np.float64)
+    for start in range(0, n_resamples, _BOOT_CHUNK):
+        k = min(_BOOT_CHUNK, n_resamples - start)
+        idx = rng.integers(0, n, size=(k, n))
+        num, den, one_minus = _KERNELS[name](*(a[idx] for a in arrays))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            r = np.where(den > 0, num / np.where(den > 0, den, 1.0), np.nan)
+        out[start:start + k] = 1.0 - r if one_minus else r
+    return out
+
+
+def _ci(metric, *per_frame, n_resamples, confidence, seed) -> BootstrapCI:
+    if not 0.0 < confidence < 1.0:
+        raise ValueError("confidence must be in (0, 1)")
+    point = metric(*per_frame)
+    dist = bootstrap_distribution(metric, *per_frame, n_resamples=n_resamples, seed=seed)
+    valid = dist[np.isfinite(dist)]
+    alpha = 1.0 - confidence
+    if valid.size:
+        low, high = (float(np.quantile(valid, q)) for q in (alpha / 2, 1 - alpha / 2))
+    else:
+        low = high = float("nan")
+    return BootstrapCI(point.value, low, high, point.n, n_resamples, int(dist.size - valid.size), confidence)
+
+
+def rho_op_ci(d_op, d_para, d_camblank, *, n_resamples: int = 10_000, confidence: float = 0.95,
+              seed: int = 42) -> BootstrapCI:
+    return _ci(rho_op, d_op, d_para, d_camblank, n_resamples=n_resamples, confidence=confidence, seed=seed)
+
+
+def shortcut_ratio_ci(d_esswap, d_camblank, *, n_resamples: int = 10_000, confidence: float = 0.95,
+                      seed: int = 42) -> BootstrapCI:
+    return _ci(shortcut_ratio, d_esswap, d_camblank, n_resamples=n_resamples, confidence=confidence, seed=seed)
+
+
+def modality_share_ci(d_camblank_held, d_camblank_regen, *, n_resamples: int = 10_000,
+                      confidence: float = 0.95, seed: int = 42) -> BootstrapCI:
+    return _ci(modality_share, d_camblank_held, d_camblank_regen, n_resamples=n_resamples,
+               confidence=confidence, seed=seed)
