@@ -200,6 +200,8 @@ def main() -> int:
             # Spatial-only positional grid (exclude CLS pos at index 0).
             pos_full = _manual_pos_full(src, gh, gw, out.embeddings.dtype)  # (1, 1+H*W, C)
             pos_spatial = pos_full[:, 1:, :]  # (1, H*W, C)
+            # Positional embeddings are shared across batch; expand expected to match actual batch.
+            pos_spatial = pos_spatial.expand(out.embeddings.shape[0], -1, -1)
             checks.append(asdict(_record(f"{name}_spatial_pos_alignment", out.embeddings[:, 1:, :] - out.patch_embeds, pos_spatial, atol, rtol)))
 
         results.append({"case": case_name, "input_shape": list(pixel_values.shape), "tiles_shape": list(tiles.shape), "checks": checks})
