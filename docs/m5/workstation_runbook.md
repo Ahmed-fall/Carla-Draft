@@ -42,3 +42,20 @@ python -m drivesplit.causal.run_audit causal.phase0.dtype=bf16 causal.phase0.num
 Each run writes `results/<run_id>/frames.parquet` and appends one row to `results/experiment_log.csv`. The exit code is 0 if the gate passes and 2 if it fails.
 
 Send back: the printed JSON summary of each run, the `frames.parquet` files, and the new CSV rows.
+
+## 5. Phase 1 (offline interventions; only after the Phase-0 gate passes)
+```bash
+python -m drivesplit.causal.run_phase1 causal.phase1.num_frames=5     # smoke test, all unblocked ops
+python -m drivesplit.causal.run_phase1 causal.phase1.num_frames=100   # timing check before the full run
+python -m drivesplit.causal.run_phase1                                # 1,000 frames, fp32, seed 42
+```
+Per frame this runs 7 generations (clean, CAM_BLANK regen, 5 corruptions) and 5 teacher-forced
+passes (SELF, PARAPHRASE, NEGATE, DELETE, CAM_BLANK held). Generation has no KV cache, so check
+the per-frame time on the 100-frame run before starting the 1,000-frame run. Subsets:
+`causal.phase1.ops=SELF,NEGATE,DELETE,CAM_BLANK`.
+
+Each run writes `results/<run_id>/frames.parquet` and `results/<run_id>/summary.json`. It
+writes nothing to `experiment_log.csv` yet (see metrics.md C.4). SWAP, ES_SWAP_SPEED and
+ES_SWAP_TP are refused until the donor rule is decided.
+
+Send back: `summary.json` and `frames.parquet` of each run.

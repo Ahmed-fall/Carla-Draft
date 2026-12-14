@@ -63,6 +63,21 @@ Summary rows (aggregates) go to M6's `experiment_log.csv`; per-frame rows go to 
 | Ego frame | x forward, y right, so left means y < 0 (step0_recon §3). | — |
 | Dataset frames | Exact `speed` / target points come from the measurement JSON, not the 2-decimal CSV. This changes the prompt speed on 31 of 1,000 sample frames. | `drivesplit/causal/data.py` |
 
+### Phase-1 readings (no definition changed)
+
+| Item | Reading used in code | Where |
+|---|---|---|
+| Decision label | Longitudinal label = leading verb phrase of the decision sentence, matched (longest phrase first) against SimLingo's `commentary_subsentence.json` variants, including the variants SimLingo's paraphrase merge derives from them ("Do not push the pedal down" = keep). remain_stopped/stop_now → stop, decelerate → slow, accelerate → accel, maintain_speed/maintain_reduced_speed → keep. "Follow the route." / "Turn left." is navigation, not a decision. | `drivesplit/causal/labels.py` |
+| decision_label in rows | Label of the model's **own** generated commentary (the text a_self uses). The dataset label is logged as `gt_decision_label`. | `phase1.py` |
+| PARAPHRASE | The commentary is matched to a SimLingo template (or one of its paraphrases); a different paraphrase of that template is filled with the slot values read from the text. Fallback for free-form text: another variant of the same decision verb phrase. Choice: `default_rng([seed, crc32(frame_id), salt])`. | `text.py` |
+| NEGATE | "Do not " + decision sentence; an already negated sentence loses its "Do not"/"Don't". | `text.py` |
+| DELETE | Empty commentary; EOS handling as for SELF. | `text.py`, `phase1.py` |
+| Reference | d_op = D(a_op, a_self) for every op. The SELF row holds D(a_self, a_orig), i.e. the injection residual. | `phase1.py` |
+| ρ_op numerator | median of the paired per-frame differences, not clipped at 0. | `metrics.py::rho_op` |
+| 0.05 m flag | When the median d_CAMBLANK denominator is < 0.05 m the ratio is flagged; the raw value is kept and a zero denominator gives NaN. | `metrics.py::RatioResult` |
+| CAM_BLANK | Normalised tiles set to 0; prompt and split_mask unchanged. | `vision.py` |
+| NOISE / FOG / DARK | Applied to the cropped uint8 image (359×1024) before SimLingo's resize. Noise is N(0, σ) per pixel, clipped and rounded; fog = (1−α)·img + α·255; dark = 0.4·img. | `vision.py` |
+
 ## C. Open questions (definitions unchanged until decided)
 
 1. Donor rule: "same shard" and "never the same route/scenario" cannot both hold, because each local shard is a single scenario.
@@ -71,3 +86,6 @@ Summary rows (aggregates) go to M6's `experiment_log.csv`; per-frame rows go to 
 4. Commentary mode (regen or held) and mask mode of the d_CAMBLANK denominator in ρ_op and SR.
 5. Corruptions: apply after crop and before the 1024×359→896×448 resize, or after the resize?
 6. ρ space: ViT (vs 2,048) or LLM (vs 512). Both are logged.
+7. Fog: "Lost in Fog protocol" is read as a uniform blend towards white. Confirm against that protocol (it may use a depth-dependent or textured fog).
+8. NEGATE is out of distribution for most labels: SimLingo trains on "Do not accelerate" as a paraphrase of *Maintain the reduced speed*, so a negated accel frame becomes in-distribution keep text, while "Do not decelerate" / "Do not remain stopped" are new to the model. Should ρ_NEGATE be reported per source label?
+9. M6's `decision_lon` in `frame_index.csv` marks a frame as stop when "stopped" appears anywhere in the sentence. Against the leading-verb label it disagrees on 1,073 of 17,538 frames (stop→accel 855, stop→keep 159, stop→slow 59), and on 138 of the 1,000 Phase-0 sample frames. The Phase-0 sample was stratified with these labels.
