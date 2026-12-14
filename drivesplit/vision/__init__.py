@@ -6,6 +6,12 @@ from drivesplit.vision.dense_internvit_reference import (
     flatten_tiles,
     unflatten_tiles,
 )
+from drivesplit.vision.multiscale_embeddings import (
+    InternViTMultiScalePatchEmbedder,
+    MultiScaleEmbeddingOutput,
+    build_multiscale_embedder_from_vision_model,
+    resample_patch_embed_conv,
+)
 from drivesplit.vision.multiscale_patchifier import MultiScaleSplitVision, SplitDecisionHead
 from drivesplit.vision.vanilla import VanillaSimLingoVision
 
@@ -14,6 +20,10 @@ __all__ = [
     "DenseReferenceOutput",
     "flatten_tiles",
     "unflatten_tiles",
+    "InternViTMultiScalePatchEmbedder",
+    "MultiScaleEmbeddingOutput",
+    "build_multiscale_embedder_from_vision_model",
+    "resample_patch_embed_conv",
     "MultiScaleSplitVision",
     "SplitDecisionHead",
     "VanillaSimLingoVision",
