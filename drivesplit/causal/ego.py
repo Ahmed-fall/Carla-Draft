@@ -3,8 +3,8 @@
 SimLingo has no ego history: speed enters only as prompt text ("Current speed: v m/s.", v
 rounded to 0.1) and the target points through <TARGET_POINT> placeholders. A swap therefore
 rebuilds the prompt with ``adapter.prepare_tiles`` on the same image tiles. The donor values come
-from the donor picker (rule still open, metrics.md C.1). ``split_mask`` is carried over
-unchanged; whether ego swaps should use mask_held or mask_free is open (C.3).
+from the donor picker (metrics.md C.1). ``split_mask`` is carried over unchanged here; under
+mask_free phase1.run_phase1_frame gives the swapped input its own mask (metrics.md C.3).
 """
 
 from __future__ import annotations

@@ -396,3 +396,20 @@ def test_rows_log_rho_target_and_realized(ctx):
                       gt_commentary=GEN_TEXT, lexicon=ctx["lexicon"], rho_target=0.5, full_tokens=512)[0]
     assert r["rho_target"] == 0.5 and r["rho_llm_realized"] == 0.5 and r["rho_vit_realized"] == 0.5
     assert r["mask_mode"] == "mask_held" and r["condition"] == "clean"
+
+
+class FakeEgoMaskAdapter(FakeMaskAdapter, FakeEgoAdapter):
+    pass
+
+
+@pytest.mark.parametrize("mode,expect", [("mask_held", "clean"), ("mask_free", "free")])
+def test_ego_swaps_follow_the_mask_mode(ctx, mode, expect):
+    """metrics.md C.3 (decided): held reuses the base mask, free lets the policy pick one for the new ego input."""
+    recs, pool = _donor_setup(ctx)
+    ad = FakeEgoMaskAdapter()
+    P.run_phase1_frame(ad, recs[0], ops=["ES_SWAP_SPEED", "ES_SWAP_TP"], seed=42, donor_pool=pool,
+                       donor_rule="same_shard_other_route", mask_mode=mode, **ctx)
+    assert ad.masks[:2] == ["clean", "clean"]  # generate + SELF teacher-force on the clean input
+    assert all(str(m).startswith(expect) for m in ad.masks[2:]) and len(ad.masks) == 6
+    if mode == "mask_free":  # speed and target-point swaps get their own draws
+        assert ad.masks[2] == ad.masks[3] and ad.masks[2] != ad.masks[4]

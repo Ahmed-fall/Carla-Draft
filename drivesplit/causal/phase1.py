@@ -15,7 +15,7 @@ d_op = D(a_op, a_self) (handoff Section 5.2), separately for ADE/FDE on q_p and 
 
 The donor ops run only when ``causal.phase1.donor_rule`` names one of the two readings of the
 donor rule (metrics.md C.1; see donors.py). Follow-through is computed when
-``causal.phase1.follow_through`` names both open options (C.2; see follow_through.py): per row,
+``causal.phase1.follow_through`` names both options (C.2; see follow_through.py): per row,
 for the decision in the commentary that row used, on that row's action, against the speed in
 its prompt. ``condition`` and ``mask_mode`` (see run_phase1_frame) give the grid cells; vanilla
 runs with mask_mode "none".
@@ -72,7 +72,8 @@ _SALT = {name: i + 1 for i, name in enumerate(("PARAPHRASE",) + CORRUPTION_OPS)}
 MASK_MODES = ("none", "mask_held", "mask_free")
 CONDITIONS = ("clean",) + CORRUPTION_OPS
 # salts for mask_free draws (salt 0 is the clean frame's own mask)
-_MASK_SALT = {name: 100 + i for i, name in enumerate(("CAM_BLANK",) + CORRUPTION_OPS)}
+_MASK_SALT = {name: 100 + i for i, name in enumerate(("CAM_BLANK",) + CORRUPTION_OPS
+                                                     + ("ES_SWAP_SPEED", "ES_SWAP_TP"))}
 
 
 def check_ops(ops: Iterable[str], donor_rule: Optional[str] = None) -> List[str]:
@@ -139,7 +140,7 @@ def _timed(fn, *args, **kwargs):
 
 
 def _vision_mask(adapter: Any, mask_mode: str, clean_mask: Any, p: Any, salt: int) -> Any:
-    """split_mask for an input whose image differs from the clean frame (Section 5.1 mask modes)."""
+    """split_mask for an input whose image or ego state differs from the clean frame (metrics.md C.3)."""
     if mask_mode == "none":
         return None
     if mask_mode == "mask_held":
@@ -166,10 +167,11 @@ def run_phase1_frame(
 
     ``condition`` (clean or a corruption) is the base input: a_orig, the commentary c and a_self
     are computed on it and every intervention is measured within it. ``mask_mode`` applies to
-    inputs whose image differs from the clean frame (the condition itself, CAM_BLANK, corruption
-    ops): ``mask_held`` reuses the clean frame's split_mask, ``mask_free`` lets the model recompute
-    it (``adapter.free_mask``), ``none`` passes nothing (models without a mask). Text and ego
-    interventions reuse the base input's mask (ego under SPLIT: metrics.md C.3).
+    inputs whose policy inputs differ from the clean frame (the condition itself, CAM_BLANK,
+    corruption ops, and the ego swaps, since a SPLIT policy sees v_ego and the target points):
+    ``mask_held`` reuses the clean frame's split_mask, ``mask_free`` lets the model recompute it
+    (``adapter.free_mask``), ``none`` passes nothing (models without a mask). Text interventions
+    reuse the base input's mask (metrics.md C.3, decided).
     """
     ops = check_ops(ops, donor_rule)
     if any(op in DONOR_OPS for op in ops) and donor_pool is None:
@@ -268,8 +270,10 @@ def run_phase1_frame(
             info = dict(donor=dn.frame_id, donor_speed=float(dn.speed),
                         donor_tps=(tuple(dn.target_point), tuple(dn.target_point_next)))
             v = float(dn.speed) if op == "ES_SWAP_SPEED" else record.speed  # the speed in the prompt
-            out.append(held(op, p_e, gen.text, base_mask, method="donor", label_after=label, speed=v, **info))
-            out.append(regen(op, p_e, base_mask, speed=v, **info))
+            m = base_mask if mask_mode != "mask_free" else _vision_mask(adapter, mask_mode, clean_mask, p_e,
+                                                                         _MASK_SALT[op])
+            out.append(held(op, p_e, gen.text, m, method="donor", label_after=label, speed=v, **info))
+            out.append(regen(op, p_e, m, speed=v, **info))
         elif op == "CAM_BLANK":
             blank = vision.cam_blank(prep)
             m = _vision_mask(adapter, mask_mode, clean_mask, blank, _MASK_SALT["CAM_BLANK"])
@@ -353,8 +357,8 @@ def summarize(rows: Sequence[Mapping[str, Any]], *, n_resamples: int = 0, seed: 
               confidence: float = 0.95) -> Dict[str, Any]:
     """Medians per intervention/mode, rho_op against both CAM_BLANK modes, and MS.
 
-    Which CAM_BLANK mode is the rho denominator is still open (metrics.md C.4), so both are
-    reported. SR (``sr__<dist>__<mode>``) pairs ES_SWAP_SPEED with CAM_BLANK in the same mode.
+    Both CAM_BLANK modes are reported as rho denominators; ``headline`` uses regen (metrics.md
+    C.4), the held pairings are diagnostics. SR (``sr__<dist>__<mode>``) pairs ES_SWAP_SPEED with CAM_BLANK in the same mode.
     With ``n_resamples > 0`` each ratio gets a "ci" entry from M5's flagged frame bootstrap
     (metrics.BOOTSTRAP_METHOD). ``by_label`` repeats the ratios per model decision label
     (point values only), e.g. to read rho_NEGATE per source label (metrics.md C.8).
