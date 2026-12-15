@@ -153,6 +153,7 @@ causal:
     follow_through:                    # decided (metrics.md C.2); both null -> not computed
       speed_method: "simlingo_end"     # simlingo_end | last_segment
       stopped_rule: "floor"            # literal | floor | exclude
+    flush_every: 25                    # save rows every N frames; rerun with the same run_id to resume
     bootstrap_resamples: 10000         # CIs for rho/MS: M5 frame bootstrap (flagged, metrics.md C.10); 0 = off
 
 # Member 6: Data Loader, GPU Profiling & Statistical Reporting

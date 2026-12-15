@@ -133,3 +133,50 @@ def test_cli_follow_through_options(tmp_path: Path, fake_fcntl) -> None:
                  "causal.phase1.follow_through.stopped_rule=floor") == 0
     s = json.loads((tmp_path / "p4" / "summary.json").read_text())
     assert s["follow_through_rule"] == {"speed_method": "simlingo_end", "stopped_rule": "floor"}
+
+
+def test_cli_resume_after_crash_matches_straight_run(tmp_path: Path, fake_fcntl) -> None:
+    model, tok = F.build_tiny_simlingo(seed=0)
+    recs = _records(tmp_path, 3)
+
+    def crashing(p):
+        for i, r in enumerate(recs):
+            if i == 2:
+                raise RuntimeError("simulated crash")
+            yield r
+
+    common = ["causal.phase1.ops=SELF,DELETE,CAM_BLANK,DARK", "causal.phase1.flush_every=1",
+              "causal.phase1.num_frames=3", "causal.phase1.bootstrap_resamples=0"]
+    args = dict(
+        adapter_factory=lambda p: TinyTileAdapter(model, tok, F.get_conv_template, device="cpu",
+                                                  dtype=torch.float32, num_image_tokens=F.NUM_IMAGE_TOKENS,
+                                                  max_new_tokens=int(p["max_new_tokens"])),
+        pool_factory=lambda p: recs, lexicon_factory=lambda: L.Lexicon.from_subsentences(SUB),
+        bank_factory=lambda: T.TemplateBank({}),
+    )
+    base = ["causal.phase0.device=cpu", "causal.phase0.max_new_tokens=6",
+            f"causal.phase0.results_dir={tmp_path.as_posix()}", f"causal.phase0.log_csv={(tmp_path / 'log.csv').as_posix()}"]
+    with pytest.raises(RuntimeError, match="simulated"):
+        run_phase1.main([*base, *common, "causal.phase1.run_id=res"], source_factory=crashing, **args)
+    assert not (tmp_path / "res" / "frames.parquet").exists()
+    assert len(list((tmp_path / "res" / "parts").glob("part_*.parquet"))) == 2
+
+    seen = []
+
+    def full(p):
+        for r in recs:
+            seen.append(r.frame_id)
+            yield r
+
+    assert run_phase1.main([*base, *common, "causal.phase1.run_id=res"], source_factory=full, **args) == 0
+    assert run_phase1.main([*base, *common, "causal.phase1.run_id=straight"], source_factory=lambda p: recs,
+                           **args) == 0
+    a = pd.read_parquet(tmp_path / "res" / "frames.parquet")
+    b = pd.read_parquet(tmp_path / "straight" / "frames.parquet")
+    cols = ["frame_id", "intervention", "commentary_mode", "ade_p", "fde_p", "ade_w", "fde_w", "skipped"]
+    pd.testing.assert_frame_equal(a[cols].sort_values(cols[:3]).reset_index(drop=True),
+                                  b[cols].sort_values(cols[:3]).reset_index(drop=True))
+    assert (tmp_path / "res" / "run_meta.json").exists() and not (tmp_path / "res" / "parts").exists()
+    # resumed run: settings must match
+    with pytest.raises(FileExistsError):
+        run_phase1.main([*base, *common, "causal.phase1.run_id=res"], source_factory=full, **args)

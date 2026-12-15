@@ -23,9 +23,10 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 
 from drivesplit.causal import labels as L  # noqa: E402
+from drivesplit.causal.checkpoint import RunParts  # noqa: E402
 from drivesplit.causal import text as T  # noqa: E402
 from drivesplit.causal.determinism import deterministic_mode, resolve_dtype  # noqa: E402
-from drivesplit.causal.io import summary_row_phase1, write_frames  # noqa: E402
+from drivesplit.causal.io import summary_row_phase1  # noqa: E402
 from drivesplit.causal.donors import DONOR_OPS, DonorPool  # noqa: E402
 from drivesplit.causal.follow_through import FollowThroughRule  # noqa: E402
 from drivesplit.causal.phase1 import check_ops, default_ops, phase1_rows, run_phase1_frame, summarize  # noqa: E402
@@ -90,20 +91,31 @@ def main(
     lexicon, bank = lexicon_factory(), bank_factory()
     pool = DonorPool(list(pool_factory(p)), lexicon) if any(op in DONOR_OPS for op in ops) else None
 
-    rows: List[Dict[str, Any]] = []
+    meta = {"ops": ops, "donor_rule": donor_rule, "seed": seed, "dtype": dtype, "model": adapter.name,
+            "follow_through_rule": None if ft_rule is None else vars(ft_rule),
+            "max_new_tokens": p.get("max_new_tokens"), "checkpoint": p.get("checkpoint"),
+            "sample_csv": p.get("sample_csv"), "git_commit": git_commit}
+    parts = RunParts(p["results_dir"], run_id, meta, flush_every=int(p.get("flush_every", 25) or 25))
+    done = parts.done_ids()
+    print(f"run_id={run_id} ({len(done)} frames already saved; to resume after a crash rerun with "
+          f"causal.phase1.run_id={run_id})", flush=True)
     with deterministic_mode(seed):
         for i, rec in enumerate(source_factory(p)):
+            if rec.frame_id in done:
+                continue
             fp = run_phase1_frame(adapter, rec, ops=ops, seed=seed, lexicon=lexicon, bank=bank,
                                   donor_pool=pool, donor_rule=donor_rule, ft_rule=ft_rule)
-            rows += phase1_rows(fp, run_id=run_id, git_commit=git_commit, seed=seed, model=adapter.name,
-                                scenario_name=rec.scenario, gt_commentary=rec.commentary, lexicon=lexicon)
+            parts.add(fp.frame_id, phase1_rows(fp, run_id=run_id, git_commit=git_commit, seed=seed,
+                                               model=adapter.name, scenario_name=rec.scenario,
+                                               gt_commentary=rec.commentary, lexicon=lexicon))
             n_skip = sum(o.skipped is not None for o in fp.outcomes)
             print(f"[{i + 1}] {fp.frame_id} label={fp.decision_label} ops={len(fp.outcomes)} skipped={n_skip} "
                   f"| {fp.gen.text!r}", flush=True)
+    rows = parts.load_rows()
     if not rows:
         raise RuntimeError("No frames were processed")
 
-    out_path = write_frames(rows, p["results_dir"], run_id)
+    out_path = parts.finalize(rows)
     summary = {"run_id": run_id, "git_commit": git_commit, "seed": seed, "dtype": dtype, "model": adapter.name,
                "ops": ops, "donor_rule": donor_rule,
                "follow_through_rule": None if ft_rule is None else vars(ft_rule),
