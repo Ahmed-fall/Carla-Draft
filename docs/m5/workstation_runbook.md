@@ -27,6 +27,14 @@ python scripts/m5_extract_frames.py \
   --archives <datasets> --out <outside-datasets>/m5_extracted
 ```
 
+## 3b. Pre-flight (before every long run)
+```bash
+python scripts/m5_preflight.py      # packages, GPU, SimLingo pin, checkpoint, frames, templates, disk
+```
+It prints OK/WARN/FAIL per check and exits 1 if anything fails. A WARN on `experiment_log writer`
+means the machine is Windows: M6's logger needs `fcntl`, so the CSV row fails at the very end (the
+parquet and summary.json are already written by then).
+
 ## 4. Tests, then runs
 ```bash
 export SIMLINGO_CKPT_FILE=checkpoints/simlingo/<...>/pytorch_model.pt
@@ -56,6 +64,10 @@ the per-frame time on the 100-frame run before starting the 1,000-frame run. Sub
 
 Each run writes `results/<run_id>/frames.parquet`, `results/<run_id>/summary.json` and one
 row to `results/experiment_log.csv` (headline ratios, CAM_BLANK regen denominator).
+
+Phase 1 saves rows every 25 frames (`causal.phase1.flush_every`). If a run stops, rerun the same
+command with `causal.phase1.run_id=<run_id printed at the start>`: saved frames are skipped. The
+run refuses to resume if the settings or git commit changed.
 
 Decided settings are the config defaults (metrics.md C.1, C.2): `donor_rule=same_shard_other_route`
 (SWAP, ES_SWAP_SPEED, ES_SWAP_TP on) and follow-through `simlingo_end` + `floor`.
