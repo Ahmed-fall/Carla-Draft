@@ -33,7 +33,7 @@ def _default_adapter(p0: Dict[str, Any]) -> Any:
     return load_simlingo(
         p0["checkpoint"], device=p0["device"], dtype=resolve_dtype(p0["dtype"]),
         hydra_config=p0.get("hydra_config"), pretrained_dir=p0.get("pretrained_dir"),
-        max_new_tokens=int(p0["max_new_tokens"]),
+        max_new_tokens=int(p0["max_new_tokens"]), route_as=str(p0.get("route_as") or "target_point"),
     )
 
 
@@ -107,6 +107,7 @@ def main(
         n_truncated=sum(not r.gen.eos_reached for r in results),
         n_roundtrip_mismatch=sum(not r.roundtrip_ids_equal for r in results),
         csv_path=p0["log_csv"], git_commit=git_commit, git_dirty=is_git_dirty(),
+        route_as=getattr(adapter, "route_as", None),
     )
     print(json.dumps({"run_id": run_id, "frames": str(out_path), "id": rates_id, "string": rates_str,
                       "max_abs_m": max_abs, "notes": summary["notes"]}, indent=2))

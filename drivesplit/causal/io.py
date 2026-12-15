@@ -64,7 +64,7 @@ def summary_row_injection(
     run_id: str, seed: int, dtype: str, rates_id: Mapping[str, float], rates_string: Mapping[str, float],
     median_ade: float, max_abs_m: float, ms_per_frame: float, n_truncated: int, n_roundtrip_mismatch: int,
     csv_path: Optional[Union[str, Path]] = None, git_commit: Optional[str] = None,
-    git_dirty: Optional[bool] = None, split: str = "phase0_sample_1000",
+    git_dirty: Optional[bool] = None, split: str = "phase0_sample_1000", route_as: Optional[str] = None,
 ) -> Dict[str, str]:
     """Append the Phase-0 injection summary to M6's shared CSV via log_experiment_run.
 
@@ -82,6 +82,8 @@ def summary_row_injection(
         f"string {_fmt_rates(rates_string)}; max_abs_m={max_abs_m:.3g}; truncated={n_truncated}; "
         f"roundtrip_mismatch={n_roundtrip_mismatch}; gate={gate}"
     )
+    if route_as:
+        notes += f"; nav={route_as}"
     return log_experiment_run(
         run_id=run_id, member="M5", phase="phase0", method="vanilla", seed=seed, rho=1.0,
         eval_mode="offline", split=split, ms_per_frame=ms_per_frame, injection_ade=median_ade,
@@ -125,6 +127,8 @@ def summary_row_phase1(
     h = summary.get("headline") or {}
     parts = [f"phase1 n={summary.get('n_frames')} dtype={summary.get('dtype')} den={h.get('denominator')}",
              f"donor_rule={summary.get('donor_rule')}"]
+    if summary.get("route_as"):
+        parts.append(f"nav={summary['route_as']}")
     if condition is not None or mask_mode is not None:
         parts.insert(0, f"condition={condition} mask={mask_mode}")
     budget_error = None
@@ -144,6 +148,8 @@ def summary_row_phase1(
     elif sr_p:
         lg = math.log2(sr_p["value"]) if sr_p.get("value") and sr_p["value"] > 0 else float("nan")
         parts.append(f"SR p={_r(sr_p).split(' ')[0]} (log2 {lg:.3g}) ci={_r(sr_p)} w={_r(h.get('sr__ade_w'))}")
+    if h.get("cis__ade_p") or h.get("cis__ade_w"):  # metrics.md C.11
+        parts.append(f"CIS p={_r(h.get('cis__ade_p'))} w={_r(h.get('cis__ade_w'))}")
     if h.get("ms__ade_p") or h.get("ms__ade_w"):
         parts.append(f"MS p={_r(h.get('ms__ade_p'))} w={_r(h.get('ms__ade_w'))}")
     ft = summary.get("follow_through") or {}

@@ -118,6 +118,7 @@ def main(
     gdir = Path(p["results_dir"]) / grid_id
     git_commit = get_git_commit()
     settings = {"ops": ops, "donor_rule": donor_rule, "conditions": conditions,
+                "route_as": str(p.get("route_as") or "target_point"),
                 "follow_through_rule": None if ft_rule is None else vars(ft_rule), "dtype": dtype,
                 "num_frames": n_frames, "max_new_tokens": p.get("max_new_tokens"),
                 "checkpoint": p.get("checkpoint"), "sample_csv": p.get("sample_csv")}
@@ -138,6 +139,9 @@ def main(
             continue
         if base is None:
             base = adapter_factory(p)
+            if getattr(base, "route_as", "target_point") != settings["route_as"]:
+                raise ValueError(f"adapter uses route_as={getattr(base, 'route_as', 'target_point')!r}, "
+                                 f"config says {settings['route_as']!r}")
         adapter = cell_adapter_factory(base, cell)
         full_tokens = int(getattr(adapter, "full_tokens", None) or base.num_image_tokens)
         run_id = f"{grid_id}/{cell.cell_id}"
@@ -169,7 +173,7 @@ def main(
         out_path = parts.finalize(rows)
         summaries = _summarize_cell(rows, cell, conditions, modes, n_resamples)
         for s in summaries.values():
-            s.update({"model": cell.model, "dtype": dtype, "donor_rule": donor_rule,
+            s.update({"model": cell.model, "dtype": dtype, "donor_rule": donor_rule, "route_as": settings["route_as"],
                       "follow_through_rule": settings["follow_through_rule"]})
         (Path(out_path).parent / "summary.json").write_text(json.dumps(_json_safe(
             {"grid_id": grid_id, "cell_id": cell.cell_id, "model": cell.model, "rho": cell.rho, "seed": cell.seed,

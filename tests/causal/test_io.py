@@ -189,3 +189,19 @@ def test_summary_row_phase1_grid_cell(tmp_path, fake_fcntl):
     assert "condition=FOG_0.7" in r["notes"] and "mask=mask_held" in r["notes"]
     assert "rho_realized=0.498" in r["notes"]
     assert float(r["budget_error"]) == pytest.approx(-0.002)
+
+
+def test_summary_row_phase1_cis_and_navigation(tmp_path, fake_fcntl):
+    import csv as _csv
+
+    from drivesplit.causal.io import summary_row_phase1
+
+    summary = {"n_frames": 4, "dtype": "fp32", "model": "vanilla", "route_as": "command",
+               "headline": {"denominator": "CAM_BLANK_regen",
+                            "cis__ade_p": {"value": 0.25, "n": 4, "flagged": False, "ci": {"low": 0.2, "high": 0.3}},
+                            "cis__ade_w": {"value": 0.5, "n": 4, "flagged": True}}}
+    log = tmp_path / "log.csv"
+    summary_row_phase1(summary, run_id="r", seed=42, ms_per_frame=1.0, csv_path=log, git_commit="a", git_dirty=False)
+    with log.open(newline="", encoding="utf-8") as fh:
+        notes = list(_csv.DictReader(fh))[0]["notes"]
+    assert "nav=command" in notes and "CIS p=0.25 [0.2,0.3] w=flagged" in notes

@@ -69,7 +69,8 @@ def test_cli_end_to_end(tmp_path: Path, fake_fcntl, capsys) -> None:
     def adapter_factory(p0):
         assert p0["dtype"] == "fp32"
         return TinyTileAdapter(model, tok, F.get_conv_template, device="cpu", dtype=torch.float32,
-                               num_image_tokens=F.NUM_IMAGE_TOKENS, max_new_tokens=int(p0["max_new_tokens"]))
+                               num_image_tokens=F.NUM_IMAGE_TOKENS, max_new_tokens=int(p0["max_new_tokens"]),
+                               route_as=p0["route_as"])
 
     recs = _records(tmp_path, 3)
     recs[0] = dataclasses.replace(recs[0], commentary="Speed up to follow the road.")
@@ -94,6 +95,7 @@ def test_cli_end_to_end(tmp_path: Path, fake_fcntl, capsys) -> None:
     with log_csv.open(newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     assert len(rows) == 1 and rows[0]["run_id"] == "test_run" and rows[0]["member"] == "M5"
+    assert "nav=command" in rows[0]["notes"]  # decided default (metrics.md C.11)
     out = capsys.readouterr().out
     assert '"id"' in out and '"string"' in out
     expected = 0 if "gate=PASS" in rows[0]["notes"] else 2

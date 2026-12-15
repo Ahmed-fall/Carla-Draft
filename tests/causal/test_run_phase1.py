@@ -41,7 +41,8 @@ def _main(tmp_path, recs, model, tok, *extra):
          f"causal.phase0.log_csv={(tmp_path / 'log.csv').as_posix()}", *extra],
         adapter_factory=lambda p: TinyTileAdapter(model, tok, F.get_conv_template, device="cpu",
                                                   dtype=torch.float32, num_image_tokens=F.NUM_IMAGE_TOKENS,
-                                                  max_new_tokens=int(p["max_new_tokens"])),
+                                                  max_new_tokens=int(p["max_new_tokens"]),
+                                                  route_as=p.get("route_as") or "target_point"),
         source_factory=lambda p: recs[: int(p["num_frames"])],
         pool_factory=lambda p: recs,
         lexicon_factory=lambda: L.Lexicon.from_subsentences(SUB),
@@ -55,8 +56,11 @@ def test_cli_end_to_end(tmp_path: Path, fake_fcntl) -> None:
     assert _main(tmp_path, recs, model, tok) == 0
     df = pd.read_parquet(tmp_path / "p1" / "frames.parquet")
     assert df["frame_id"].nunique() == 2
-    # decided defaults: all ops incl. donor ops (same_shard_other_route) -> 16 rows per frame
-    assert len(df) == 2 * 16
+    # decided defaults: all ops incl. donor ops (same_shard_other_route) and CMD_SWAP -> 18 rows per frame
+    assert len(df) == 2 * 18
+    # decided default: command navigation (metrics.md C.11) -> CMD_SWAP runs; records have command 4
+    cmd = df[df["intervention"] == "CMD_SWAP"]
+    assert cmd["skipped"].isna().all() and set(cmd["command_to"]) <= {1, 2, 3} and (cmd["command"] == 4).all()
     assert set(df["intervention"]) == set(P.ALL_OPS)
     # all synthetic frames share route "R": no donor under same_shard_other_route -> skipped, not dropped
     assert df[df["intervention"] == "ES_SWAP_TP"]["skipped"].str.contains("no ES_SWAP_TP donor").all()
@@ -107,7 +111,8 @@ def test_cli_with_donor_rule(tmp_path: Path, fake_fcntl) -> None:
          "causal.phase1.ops=SELF,ES_SWAP_SPEED,ES_SWAP_TP,CAM_BLANK"],
         adapter_factory=lambda p: TinyTileAdapter(model, tok, F.get_conv_template, device="cpu",
                                                   dtype=torch.float32, num_image_tokens=F.NUM_IMAGE_TOKENS,
-                                                  max_new_tokens=int(p["max_new_tokens"])),
+                                                  max_new_tokens=int(p["max_new_tokens"]),
+                                                  route_as=p.get("route_as") or "target_point"),
         source_factory=lambda p: recs[: int(p["num_frames"])],
         pool_factory=lambda p: recs,
         lexicon_factory=lambda: L.Lexicon.from_subsentences(SUB),
@@ -150,7 +155,8 @@ def test_cli_resume_after_crash_matches_straight_run(tmp_path: Path, fake_fcntl)
     args = dict(
         adapter_factory=lambda p: TinyTileAdapter(model, tok, F.get_conv_template, device="cpu",
                                                   dtype=torch.float32, num_image_tokens=F.NUM_IMAGE_TOKENS,
-                                                  max_new_tokens=int(p["max_new_tokens"])),
+                                                  max_new_tokens=int(p["max_new_tokens"]),
+                                                  route_as=p.get("route_as") or "target_point"),
         pool_factory=lambda p: recs, lexicon_factory=lambda: L.Lexicon.from_subsentences(SUB),
         bank_factory=lambda: T.TemplateBank({}),
     )
@@ -180,3 +186,15 @@ def test_cli_resume_after_crash_matches_straight_run(tmp_path: Path, fake_fcntl)
     # resumed run: settings must match
     with pytest.raises(FileExistsError):
         run_phase1.main([*base, *common, "causal.phase1.run_id=res"], source_factory=full, **args)
+
+
+
+def test_cli_target_point_navigation_skips_cmd_swap(tmp_path: Path, fake_fcntl) -> None:
+    model, tok = F.build_tiny_simlingo(seed=0)
+    recs = _records(tmp_path, 2)
+    assert _main(tmp_path, recs, model, tok, "causal.phase0.route_as=target_point",
+                 "causal.phase1.ops=SELF,CMD_SWAP", "causal.phase1.num_frames=1") == 0
+    df = pd.read_parquet(tmp_path / "p1" / "frames.parquet")
+    assert df[df["intervention"] == "CMD_SWAP"]["skipped"].str.contains("not in the prompt").all()
+    s = json.loads((tmp_path / "p1" / "summary.json").read_text())
+    assert s["route_as"] == "target_point"

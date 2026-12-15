@@ -135,6 +135,7 @@ causal:
     device: "cuda"
     num_frames: 1000                   # frames from sample_csv (all if larger than the sample)
     max_new_tokens: 100                # SimLingo default (driving.py:147)
+    route_as: "command"                # decided (metrics.md C.11): command | target_point navigation prompt
     sample_csv: "${M5_SAMPLE_CSV:-data/simlingo_index/phase0_sample_1000.csv}"
     data_root: "${M5_DATA_ROOT:-data/m5_extracted}"          # output of scripts/m5_extract_frames.py
     checkpoint: "${SIMLINGO_CKPT_FILE:-checkpoints/simlingo/checkpoints/epoch=013.ckpt/pytorch_model.pt}"

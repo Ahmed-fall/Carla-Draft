@@ -94,7 +94,9 @@ def main(
     lexicon, bank = lexicon_factory(), bank_factory()
     pool = DonorPool(list(pool_factory(p)), lexicon) if any(op in DONOR_OPS for op in ops) else None
 
+    route_as = getattr(adapter, "route_as", "target_point")
     meta = {"ops": ops, "donor_rule": donor_rule, "seed": seed, "dtype": dtype, "model": adapter.name,
+            "route_as": route_as,
             "follow_through_rule": None if ft_rule is None else vars(ft_rule),
             "max_new_tokens": p.get("max_new_tokens"), "checkpoint": p.get("checkpoint"),
             "sample_csv": p.get("sample_csv"), "git_commit": git_commit}
@@ -120,7 +122,7 @@ def main(
 
     out_path = parts.finalize(rows)
     summary = {"run_id": run_id, "git_commit": git_commit, "seed": seed, "dtype": dtype, "model": adapter.name,
-               "ops": ops, "donor_rule": donor_rule,
+               "route_as": route_as, "ops": ops, "donor_rule": donor_rule,
                "follow_through_rule": None if ft_rule is None else vars(ft_rule),
                **summarize(rows, n_resamples=int(p.get("bootstrap_resamples", 0) or 0), seed=seed)}
     summary_path = Path(out_path).parent / "summary.json"
