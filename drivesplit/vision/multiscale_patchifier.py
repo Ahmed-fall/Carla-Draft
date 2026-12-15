@@ -490,16 +490,32 @@ class MultiScaleSplitVision(BaseVisionModule):
                 raise ValueError("Patch-28 adapter requires all selected tokens to have patch_size==28 (mixed-scale/rho!=1.0 not supported)")
             if not bool((token_height == 2).all()) or not bool((token_width == 2).all()):
                 raise ValueError("Patch-28 adapter requires full 28-token coverage metadata (height/width == 2 in fine-grid units)")
+            # Validate full Patch-28 spatial coverage (no duplicates/missing cells), then
+            # canonicalize to row-major order for dense-teacher spatial correspondence.
+            # NOTE: selection emits quadtree block order (super-region, then 2x2 coarse children).
+            # The dense InternVL/SimLingo reference pixel-shuffle path is row-major over the 16x16 grid.
             for b in range(hidden_states.shape[0]):
                 rows = token_row[b].reshape(-1)
                 cols = token_col[b].reshape(-1)
                 ps = token_patch_size[b].reshape(-1)
-                expected_rows = torch.arange(gh, device=rows.device, dtype=rows.dtype).repeat_interleave(gw) * 2
-                expected_cols = torch.arange(gw, device=cols.device, dtype=cols.dtype).repeat(gh) * 2
-                if not bool(torch.equal(rows.to(torch.long), expected_rows.to(torch.long)) and torch.equal(cols.to(torch.long), expected_cols.to(torch.long))):
-                    raise ValueError("Patch-28 adapter requires full 28-grid row-major token ordering/coverage; got non-canonical ordering")
                 if not bool((ps == 28).all()):
                     raise ValueError("Patch-28 adapter requires patch_size==28 for all tokens")
+                pairs = list(zip(rows.detach().cpu().tolist(), cols.detach().cpu().tolist()))
+                expected_set = {(r * 2, c * 2) for r in range(gh) for c in range(gw)}
+                if len(pairs) != len(expected_set) or set(pairs) != expected_set:
+                    raise ValueError("Patch-28 adapter requires full 28-grid coverage with no duplicates/missing cells")
+
+            # Canonicalize to row-major (r major, c minor) for teacher alignment.
+            # This is a permutation only (same tokens, deterministic order).
+            row_major_idx = torch.argsort(token_row.to(torch.long) * gw + token_col.to(torch.long), dim=1)
+            batch_idx = torch.arange(hidden_states.shape[0], device=hidden_states.device).unsqueeze(1)
+            hidden_states = hidden_states[batch_idx, row_major_idx]
+            token_patch_size = token_patch_size[batch_idx, row_major_idx]
+            token_row = token_row[batch_idx, row_major_idx]
+            token_col = token_col[batch_idx, row_major_idx]
+            token_height = token_height[batch_idx, row_major_idx]
+            token_width = token_width[batch_idx, row_major_idx]
+            area_k = area_k[batch_idx, row_major_idx]
             pre_mlp1_tokens = self.patch28_mlp1_adapter(hidden_states)
             projected = self.mlp1(pre_mlp1_tokens)
             projection_mode = "patch28_learned_adapter_plus_frozen_mlp1"
@@ -529,6 +545,13 @@ class MultiScaleSplitVision(BaseVisionModule):
             "encoder_fallback": "per_sample_original_vision_model",
             "flash_attention": False,
             "pre_mlp1_tokens": pre_mlp1_tokens,
+            # Reordered metadata when patch28 adapter canonicalizes to row-major.
+            "token_patch_size": token_patch_size,
+            "token_row": token_row,
+            "token_col": token_col,
+            "token_height": token_height,
+            "token_width": token_width,
+            "area_k": area_k,
         }
 
     def forward(
@@ -594,6 +617,14 @@ class MultiScaleSplitVision(BaseVisionModule):
                 super_hw=super_hw,
             )
             tokens = encoder_info["hidden_states"]
+            # Patch-28 adapter canonicalizes to row-major for teacher alignment; keep metadata consistent.
+            if encoder_info.get("projection_mode") == "patch28_learned_adapter_plus_frozen_mlp1":
+                area_k = encoder_info["area_k"]
+                token_patch_size = encoder_info["token_patch_size"]
+                token_row = encoder_info["token_row"]
+                token_col = encoder_info["token_col"]
+                token_height = encoder_info["token_height"]
+                token_width = encoder_info["token_width"]
         else:
             # Placeholder for future ViT forward (Batch 3+ integration). No FlashAttention here.
             tokens = tokens * 1.0

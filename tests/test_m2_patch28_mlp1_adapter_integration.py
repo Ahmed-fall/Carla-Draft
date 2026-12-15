@@ -80,7 +80,11 @@ def test_patch28_adapter_disabled_preserves_default_path():
     assert out.tokens.ndim == 3
     assert out.tokens.shape[-1] == 8
     assert "patch28_pre_mlp1_tokens" not in out.aux_timing
-    assert out.aux_timing.get("projection_mode") in (None, "none")
+    assert "projected_tokens" not in out.aux_timing
+    # New adapter path must not run. With pretrained sparse encoder enabled and
+    # Patch-28 (non-14) tokens selected, dense pixel-shuffle/mlp1 projection is
+    # correctly blocked by project_sparse_tokens_guarded() (pre-existing behavior).
+    assert out.aux_timing.get("projection_mode") == "blocked_sparse_mixed_scale_no_dense_pixel_shuffle"
 
 
 def test_patch28_adapter_enabled_projects_through_frozen_mlp1():
@@ -105,6 +109,15 @@ def test_patch28_adapter_enabled_projects_through_frozen_mlp1():
     assert mlp1.calls == 1
     # CLS preserved separately
     assert out.aux_timing["cls_tokens"].shape == (1, 8)
+    # Metadata canonicalized to row-major for dense-teacher spatial correspondence.
+    rows = out.aux_timing["token_row"][0].tolist()
+    cols = out.aux_timing["token_col"][0].tolist()
+    expected_rows = [r * 2 for r in range(16) for c in range(16)]
+    expected_cols = [c * 2 for r in range(16) for c in range(16)]
+    assert rows == expected_rows
+    assert cols == expected_cols
+    assert torch.all(out.aux_timing["token_height"] == 2)
+    assert torch.all(out.aux_timing["token_width"] == 2)
 
     # gradients flow to adapter only
     loss = proj.square().mean() + pre.square().mean() * 0.0
