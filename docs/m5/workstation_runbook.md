@@ -54,8 +54,8 @@ teacher-forced passes (SELF, PARAPHRASE, NEGATE, SWAP, DELETE, CAM_BLANK, 2 ego 
 the per-frame time on the 100-frame run before starting the 1,000-frame run. Subsets:
 `causal.phase1.ops=SELF,NEGATE,DELETE,CAM_BLANK`.
 
-Each run writes `results/<run_id>/frames.parquet` and `results/<run_id>/summary.json`. It
-writes nothing to `experiment_log.csv` yet (see metrics.md C.4).
+Each run writes `results/<run_id>/frames.parquet`, `results/<run_id>/summary.json` and one
+row to `results/experiment_log.csv` (headline ratios, CAM_BLANK regen denominator).
 
 Decided settings are the config defaults (metrics.md C.1, C.2): `donor_rule=same_shard_other_route`
 (SWAP, ES_SWAP_SPEED, ES_SWAP_TP on) and follow-through `simlingo_end` + `floor`.
@@ -66,4 +66,4 @@ Tables and figures for a run (written to `results/<run_id>/report/`):
 python scripts/m5_phase1_report.py results/<run_id>
 ```
 
-Send back: the `report/` folder, `summary.json` and `frames.parquet` of each run.
+Send back: the `report/` folder, `summary.json`, `frames.parquet` and the new CSV row of each run.

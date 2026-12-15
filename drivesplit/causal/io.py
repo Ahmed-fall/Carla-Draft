@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Union
 
@@ -81,4 +83,62 @@ def summary_row_injection(
         run_id=run_id, member="M5", phase="phase0", method="vanilla", seed=seed, rho=1.0,
         eval_mode="offline", split=split, ms_per_frame=ms_per_frame, injection_ade=median_ade,
         notes=notes, csv_path=csv_path, git_commit=git_commit, git_dirty=git_dirty,
+    )
+
+
+def _r(entry: Optional[Mapping[str, Any]]) -> Optional[str]:
+    if not entry or entry.get("value") is None:
+        return None
+    v = float(entry["value"])
+    if math.isnan(v):
+        return "nan"
+    ci = entry.get("ci") or {}
+    if ci.get("low") is not None and ci.get("high") is not None:
+        return f"{v:.3g} [{float(ci['low']):.3g},{float(ci['high']):.3g}]"
+    return f"{v:.3g}"
+
+
+def summary_row_phase1(
+    summary: Mapping[str, Any], *, run_id: str, seed: int, ms_per_frame: float,
+    csv_path: Optional[Union[str, Path]] = None, git_commit: Optional[str] = None,
+    git_dirty: Optional[bool] = None, split: str = "phase0_sample_1000",
+) -> Dict[str, str]:
+    """Append one Phase-1 summary row to M6's shared CSV (headline ratios, denominator CAM_BLANK regen).
+
+    ``shortcut_ratio`` = SR on path ADE (q_p); everything else (q_w, rho per op, MS, follow-through,
+    CIs, flags) goes into ``notes``. ``injection_ade`` = median SELF residual (max of q_p, q_w ADE).
+    """
+    from drivesplit.utils.experiment_logger import log_experiment_run  # imports fcntl (Unix)
+
+    h = summary.get("headline") or {}
+    parts = [f"phase1 n={summary.get('n_frames')} dtype={summary.get('dtype')} den={h.get('denominator')}",
+             f"donor_rule={summary.get('donor_rule')}"]
+    ft_rule = summary.get("follow_through_rule") or {}
+    if ft_rule:
+        parts.append(f"ft_rule={ft_rule.get('speed_method')}+{ft_rule.get('stopped_rule')}")
+    for op in ("NEGATE", "SWAP", "DELETE"):
+        p, w = _r(h.get(f"rho_{op}__ade_p")), _r(h.get(f"rho_{op}__ade_w"))
+        if p or w:
+            parts.append(f"rho_{op} p={p} w={w}")
+    sr_p = h.get("sr__ade_p")
+    if sr_p:
+        lg = math.log2(sr_p["value"]) if sr_p.get("value") and sr_p["value"] > 0 else float("nan")
+        parts.append(f"SR p={_r(sr_p).split(' ')[0]} (log2 {lg:.3g}) ci={_r(sr_p)} w={_r(h.get('sr__ade_w'))}")
+    if h.get("ms__ade_p") or h.get("ms__ade_w"):
+        parts.append(f"MS p={_r(h.get('ms__ade_p'))} w={_r(h.get('ms__ade_w'))}")
+    ft = summary.get("follow_through") or {}
+    if "SELF/held" in ft:
+        parts.append(f"follow_through SELF={ft['SELF/held']['rate']:.3g} (n={ft['SELF/held']['n']})")
+    flagged = sorted(k for k, v in h.items() if isinstance(v, Mapping) and v.get("flagged"))
+    if flagged:
+        parts.append("flagged=" + ",".join(flagged))
+    if summary.get("bootstrap"):
+        parts.append(f"CI: {summary['bootstrap']['method']}")
+    self_med = (summary.get("medians") or {}).get("SELF/held") or {}
+    inj = max(self_med.get("ade_p", float("nan")), self_med.get("ade_w", float("nan"))) if self_med else None
+    sr_val = None if not sr_p else sr_p.get("value")
+    return log_experiment_run(
+        run_id=run_id, member="M5", phase="phase1", method=str(summary.get("model", "vanilla")), seed=seed,
+        rho=1.0, eval_mode="offline", split=split, ms_per_frame=ms_per_frame, shortcut_ratio=sr_val,
+        injection_ade=inj, notes="; ".join(parts), csv_path=csv_path, git_commit=git_commit, git_dirty=git_dirty,
     )

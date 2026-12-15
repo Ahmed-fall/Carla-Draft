@@ -5,8 +5,8 @@
   SimLingo's resize, tiling and normalisation. Whether they should instead follow the resize to
   896x448 is open (metrics.md C.5); the image-level functions do not depend on that choice.
 * Fog is a uniform blend towards a fog colour (default white): out = (1 - alpha) * img +
-  alpha * colour. This is the plain reading of "fog alpha"; confirm against the Lost in Fog
-  protocol before the Phase-1 run.
+  alpha * colour (decided, metrics.md C.7). Lost in Fog uses the Narasimhan-Nayar scattering
+  model; this blend is that model at constant depth, since the frames have no depth.
 """
 
 from __future__ import annotations

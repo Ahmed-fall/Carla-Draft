@@ -253,7 +253,7 @@ def write_report(run_dir: Union[str, Path], out_dir: Optional[Union[str, Path]] 
         "",
         "## Ratios",
         "",
-        "rho and MS are reported against both CAM_BLANK modes until metrics.md C.4 is decided. "
+        "Headline: rows with denominator CAM_BLANK_regen (metrics.md C.4); the held rows are diagnostics. "
         "`flagged` = median CAM_BLANK denominator < 0.05 m. "
         + (f"CIs: {summary['bootstrap']['method']}, {summary['bootstrap']['n_resamples']} resamples, "
            f"{summary['bootstrap']['confidence']:.0%}." if summary.get("bootstrap") else "No confidence intervals in this run."),

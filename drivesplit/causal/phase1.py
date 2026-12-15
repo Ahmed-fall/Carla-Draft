@@ -63,6 +63,9 @@ DONOR_OPS = D.DONOR_OPS
 ALL_OPS = ("SELF", "PARAPHRASE", "NEGATE", "SWAP", "DELETE", "CAM_BLANK", "ES_SWAP_SPEED", "ES_SWAP_TP") + CORRUPTION_OPS
 BLOCKED_OPS = {"OBJ_REMOVE": "Phase 2, paired frames from M1"}
 RHO_OPS = ("NEGATE", "DELETE", "SWAP")
+# Decided (metrics.md C.4): the d_CAMBLANK denominator of rho_op and SR is the regen mode; SR pairs it
+# with ES_SWAP_SPEED regen. Other pairings stay in summary.json as diagnostics.
+HEADLINE_DENOMINATOR_MODE = "regen"
 DISTANCES = ("ade_p", "fde_p", "ade_w", "fde_w")
 _SALT = {name: i + 1 for i, name in enumerate(("PARAPHRASE",) + CORRUPTION_OPS)}
 
@@ -321,6 +324,16 @@ def summarize(rows: Sequence[Mapping[str, Any]], *, n_resamples: int = 0, seed: 
             s["follow_through"][f"{key[0]}/{key[1]}"] = {"rate": sum(bool(v) for v in vals) / len(vals),
                                                         "n": len(vals)}
     s.update(_ratios(rows, with_ci))
+    m = HEADLINE_DENOMINATOR_MODE
+    s["headline"] = {"denominator": f"CAM_BLANK_{m}"}
+    for dist in DISTANCES:
+        for op in RHO_OPS:
+            if f"rho_{op}__{dist}__den_CAM_BLANK_{m}" in s:
+                s["headline"][f"rho_{op}__{dist}"] = s[f"rho_{op}__{dist}__den_CAM_BLANK_{m}"]
+        if f"sr__{dist}__{m}" in s:
+            s["headline"][f"sr__{dist}"] = s[f"sr__{dist}__{m}"]
+        if f"ms__{dist}" in s:
+            s["headline"][f"ms__{dist}"] = s[f"ms__{dist}"]
     labels = sorted({r["decision_label"] for r in rows})
     s["by_label"] = {}
     for lab in labels:

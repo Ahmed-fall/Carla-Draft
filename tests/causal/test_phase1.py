@@ -308,3 +308,20 @@ def test_follow_through_per_row(ctx):
     assert rows[0]["follow_through"] is True and rows[0]["follow_through_lat"] is None
     s = P.summarize(rows)
     assert s["follow_through"]["SELF/held"] == {"rate": 1.0, "n": 1}
+
+
+def test_summary_headline_uses_camblank_regen(ctx):
+    recs, pool = _donor_setup(ctx)
+    rows = []
+    for r in recs:
+        fp = P.run_phase1_frame(FakeEgoAdapter(), r, ops=P.ALL_OPS, seed=42, donor_pool=pool,
+                                donor_rule="same_shard_other_route", **ctx)
+        rows += P.phase1_rows(fp, run_id="r", git_commit="g", seed=42, model="fake", scenario_name="S",
+                              gt_commentary=r.commentary, lexicon=ctx["lexicon"])
+    s = P.summarize(rows, n_resamples=50)
+    h = s["headline"]
+    assert h["denominator"] == "CAM_BLANK_regen" and P.HEADLINE_DENOMINATOR_MODE == "regen"
+    assert h["rho_NEGATE__ade_p"] == s["rho_NEGATE__ade_p__den_CAM_BLANK_regen"]
+    assert h["sr__ade_p"] == s["sr__ade_p__regen"]
+    assert h["ms__ade_p"] == s["ms__ade_p"]
+    assert "ci" in h["sr__ade_p"]

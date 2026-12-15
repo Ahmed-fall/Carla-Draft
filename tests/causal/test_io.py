@@ -117,3 +117,37 @@ def test_summary_gate_uses_string_level_and_fails_below_99_percent(tmp_path: Pat
         csv_path=tmp_path / "log.csv", git_commit="x", git_dirty=True,
     )
     assert "gate=FAIL" in row["notes"]
+
+
+def test_summary_row_phase1(tmp_path, fake_fcntl):
+    import csv as _csv
+
+    from drivesplit.causal.io import summary_row_phase1
+
+    ratio = lambda v, flagged=False: {"value": v, "log2": None, "n": 10, "flagged": flagged,
+                                      "ci": {"low": v - 0.1, "high": v + 0.1}}
+    summary = {
+        "n_frames": 10, "dtype": "fp32", "model": "vanilla", "donor_rule": "same_shard_other_route",
+        "follow_through_rule": {"speed_method": "simlingo_end", "stopped_rule": "floor"},
+        "medians": {"SELF/held": {"ade_p": 1e-5, "ade_w": 2e-5, "fde_p": 0, "fde_w": 0}},
+        "follow_through": {"SELF/held": {"rate": 0.8, "n": 5}},
+        "bootstrap": {"method": "M5 frame bootstrap (flagged)", "n_resamples": 10000},
+        "headline": {"denominator": "CAM_BLANK_regen",
+                     "rho_NEGATE__ade_p": ratio(0.3), "rho_NEGATE__ade_w": ratio(0.4),
+                     "sr__ade_p": ratio(2.0), "sr__ade_w": ratio(0.5, flagged=True),
+                     "ms__ade_p": ratio(0.6), "ms__ade_w": ratio(0.7)},
+    }
+    log = tmp_path / "log.csv"
+    row = summary_row_phase1(summary, run_id="r1", seed=42, ms_per_frame=1234.5, csv_path=log,
+                             git_commit="abc", git_dirty=False)
+    with log.open(newline="", encoding="utf-8") as fh:
+        rows = list(_csv.DictReader(fh))
+    assert len(rows) == 1
+    r = rows[0]
+    assert r["member"] == "M5" and r["phase"] == "phase1" and r["method"] == "vanilla"
+    assert float(r["shortcut_ratio"]) == 2.0
+    assert float(r["injection_ade"]) == pytest.approx(2e-5)
+    assert "den=CAM_BLANK_regen" in r["notes"] and "rho_NEGATE p=0.3 [0.2,0.4]" in r["notes"]
+    assert "SR p=2 (log2 1)" in r["notes"] and "flagged=sr__ade_w" in r["notes"]
+    assert "follow_through SELF=0.8 (n=5)" in r["notes"] and "CI: M5 frame bootstrap (flagged)" in r["notes"]
+    assert row["run_id"] == "r1"

@@ -4,9 +4,9 @@
 
 Settings come from ``causal.phase1``; any key it leaves out is taken from ``causal.phase0``
 (checkpoint, data, dtype, ...). Writes results/<run_id>/frames.parquet (one row per frame x
-intervention x commentary mode) and results/<run_id>/summary.json. No row goes to
-experiment_log.csv yet: rho/MS are reported under both CAM_BLANK denominator modes until
-metrics.md C.4 is decided. SWAP / ES_SWAP_* run only when causal.phase1.donor_rule is set
+intervention x commentary mode), results/<run_id>/summary.json and one summary row to
+experiment_log.csv (headline: CAM_BLANK regen denominator, metrics.md C.4; other mode pairings
+stay in summary.json). SWAP / ES_SWAP_* run only when causal.phase1.donor_rule is set
 (metrics.md C.1); the donor pool is the whole sample.
 """
 
@@ -25,7 +25,7 @@ os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 from drivesplit.causal import labels as L  # noqa: E402
 from drivesplit.causal import text as T  # noqa: E402
 from drivesplit.causal.determinism import deterministic_mode, resolve_dtype  # noqa: E402
-from drivesplit.causal.io import write_frames  # noqa: E402
+from drivesplit.causal.io import summary_row_phase1, write_frames  # noqa: E402
 from drivesplit.causal.donors import DONOR_OPS, DonorPool  # noqa: E402
 from drivesplit.causal.follow_through import FollowThroughRule  # noqa: E402
 from drivesplit.causal.phase1 import check_ops, default_ops, phase1_rows, run_phase1_frame, summarize  # noqa: E402
@@ -82,7 +82,7 @@ def main(
     donor_rule = p.get("donor_rule")
     ops = _ops(p.get("ops"), donor_rule)
     ft_rule = FollowThroughRule.from_config(p.get("follow_through"))
-    from drivesplit.utils.git_info import get_git_commit
+    from drivesplit.utils.git_info import get_git_commit, is_git_dirty
 
     adapter = adapter_factory(p)
     run_id = p.get("run_id") or f"m5_phase1_{adapter.name}_{dtype}_s{seed}_{time.strftime('%Y%m%d_%H%M%S')}"
@@ -110,7 +110,15 @@ def main(
                **summarize(rows, n_resamples=int(p.get("bootstrap_resamples", 0) or 0), seed=seed)}
     summary_path = Path(out_path).parent / "summary.json"
     summary_path.write_text(json.dumps(_json_safe(summary), indent=2), encoding="utf-8")
-    print(json.dumps({"run_id": run_id, "frames": str(out_path), "summary": str(summary_path)}, indent=2))
+    per_frame_ms: Dict[str, float] = {}
+    for r in rows:
+        per_frame_ms[r["frame_id"]] = per_frame_ms.get(r["frame_id"], 0.0) + float(r["ms_per_frame"])
+    log_row = summary_row_phase1(
+        summary, run_id=run_id, seed=seed, ms_per_frame=sum(per_frame_ms.values()) / len(per_frame_ms),
+        csv_path=p["log_csv"], git_commit=git_commit, git_dirty=is_git_dirty(),
+    )
+    print(json.dumps({"run_id": run_id, "frames": str(out_path), "summary": str(summary_path),
+                      "notes": log_row["notes"]}, indent=2))
     return 0
 
 

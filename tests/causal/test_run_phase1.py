@@ -37,7 +37,8 @@ SUB = {"accelerate": ["Accelerate", "Speed up"], "decelerate": ["Decelerate"]}
 def _main(tmp_path, recs, model, tok, *extra):
     return run_phase1.main(
         ["causal.phase1.run_id=p1", "causal.phase0.device=cpu", "causal.phase1.num_frames=2",
-         "causal.phase0.max_new_tokens=6", f"causal.phase0.results_dir={tmp_path.as_posix()}", *extra],
+         "causal.phase0.max_new_tokens=6", f"causal.phase0.results_dir={tmp_path.as_posix()}",
+         f"causal.phase0.log_csv={(tmp_path / 'log.csv').as_posix()}", *extra],
         adapter_factory=lambda p: TinyTileAdapter(model, tok, F.get_conv_template, device="cpu",
                                                   dtype=torch.float32, num_image_tokens=F.NUM_IMAGE_TOKENS,
                                                   max_new_tokens=int(p["max_new_tokens"])),
@@ -73,6 +74,11 @@ def test_cli_end_to_end(tmp_path: Path, fake_fcntl) -> None:
     assert s["donor_rule"] == "same_shard_other_route"
     assert s["follow_through_rule"] == {"speed_method": "simlingo_end", "stopped_rule": "floor"}
     assert "ms__ade_p" in s and "CAM_BLANK/regen" in s["medians"]
+    import csv as _csv
+
+    with (tmp_path / "log.csv").open(newline="", encoding="utf-8") as fh:
+        logged = list(_csv.DictReader(fh))
+    assert len(logged) == 1 and logged[0]["phase"] == "phase1" and "den=CAM_BLANK_regen" in logged[0]["notes"]
 
 
 def test_cli_ops_subset_and_blocked(tmp_path: Path, fake_fcntl) -> None:
@@ -97,6 +103,7 @@ def test_cli_with_donor_rule(tmp_path: Path, fake_fcntl) -> None:
         ["causal.phase1.run_id=p3", "causal.phase0.device=cpu", "causal.phase1.num_frames=2",
          "causal.phase0.max_new_tokens=6", f"causal.phase0.results_dir={tmp_path.as_posix()}",
          "causal.phase1.donor_rule=same_shard_other_route", "causal.phase1.bootstrap_resamples=50",
+         f"causal.phase0.log_csv={(tmp_path / 'log.csv').as_posix()}",
          "causal.phase1.ops=SELF,ES_SWAP_SPEED,ES_SWAP_TP,CAM_BLANK"],
         adapter_factory=lambda p: TinyTileAdapter(model, tok, F.get_conv_template, device="cpu",
                                                   dtype=torch.float32, num_image_tokens=F.NUM_IMAGE_TOKENS,
