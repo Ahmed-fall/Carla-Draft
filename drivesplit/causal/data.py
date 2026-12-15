@@ -110,6 +110,7 @@ class FrameRecord:
     commentary_template: str
     decision_lon: str
     decision_lat: str
+    next_command: Optional[int] = None
 
 
 class Phase0FrameSource:
@@ -154,4 +155,5 @@ class Phase0FrameSource:
             commentary_template=str(comm["commentary_template"]),
             decision_lon=row.get("decision_lon", ""),
             decision_lat=row.get("decision_lat", ""),
+            next_command=int(meas["next_command"]) if meas.get("next_command") is not None else None,
         )

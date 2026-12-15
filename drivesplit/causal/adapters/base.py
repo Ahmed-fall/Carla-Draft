@@ -21,11 +21,12 @@ class Prepared:
     frame_id: str
     pixel_values: Any  # torch.Tensor [1, 1, n_tiles, 3, 448, 448], normalised
     prompt_ids: Any  # torch.LongTensor [1, L]
-    placeholder_values: List[Dict[int, np.ndarray]]  # [{<TARGET_POINT> id: array [2, 2]}]
+    placeholder_values: List[Dict[int, np.ndarray]]  # [{<TARGET_POINT> id: array [2, 2]}]; [] in command mode
     query: str  # full prompt string fed to the tokenizer
     speed_rounded: float  # value written in the prompt ("Current speed: {speed} m/s.")
     target_points: np.ndarray  # [2, 2] ego frame (x forward, y right)
     split_mask: Optional[Any] = None
+    navigation: Optional[Tuple[int, int]] = None  # (command, next_command); in the prompt only in command mode
 
 
 @dataclass(frozen=True)

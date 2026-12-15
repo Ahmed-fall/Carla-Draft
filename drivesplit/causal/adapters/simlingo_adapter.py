@@ -17,7 +17,7 @@ from __future__ import annotations
 import importlib.util
 import sys
 from pathlib import Path
-from typing import Any, Callable, List, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 import torch
@@ -78,16 +78,47 @@ def format_speed(speed: float) -> str:
     return f"{round(float(speed), 1)}"
 
 
+ROUTE_AS = ("target_point", "command")
+NAV_COMMANDS = {  # dataset_base.get_navigational_conditioning / agent_simlingo.py L492-499
+    1: "go left at the next intersection",
+    2: "go right at the next intersection",
+    3: "go straight at the next intersection",
+    4: "follow the road",
+    5: "do a lane change to the left",
+    6: "do a lane change to the right",
+}
+TARGET_POINT_NAVIGATION = f"Target waypoint: {TARGET_POINT_TOKEN}{TARGET_POINT_TOKEN}."
+
+
+def command_prompt(command: int, next_command: Optional[int], target_point: Sequence[float]) -> str:
+    """Command navigation text as SimLingo's training loader builds it (no LMDrive augmentation).
+
+    Distance = int(|target point|) metres; " then <next>" only when the next command differs;
+    no distance for "follow the road" (command 4). ``next_command`` None = same as ``command``.
+    """
+    if int(command) not in NAV_COMMANDS or (next_command is not None and int(next_command) not in NAV_COMMANDS):
+        raise ValueError(f"unknown navigation command {command!r} / {next_command!r}; known: {sorted(NAV_COMMANDS)}")
+    cmd = NAV_COMMANDS[int(command)]
+    nxt = NAV_COMMANDS[int(command if next_command is None else next_command)]
+    then = f" then {nxt}" if nxt != cmd else ""
+    if int(command) == 4:
+        return f"Command: {cmd}{then}."
+    dist = int(np.linalg.norm(np.asarray(target_point, dtype=np.float64)))
+    return f"Command: {cmd} in {dist} meter{then}."
+
+
 def build_query(
     speed: float,
     get_conv_template: GetConvTemplate,
     num_image_tokens: int = DEFAULT_NUM_IMAGE_TOKENS,
+    navigation: Optional[str] = None,
 ) -> str:
-    """CoT prompt string as built by the agent (L535, L564-640), target-point navigation."""
-    prompt = (
-        f"Current speed: {format_speed(speed)} m/s. "
-        f"Target waypoint: {TARGET_POINT_TOKEN}{TARGET_POINT_TOKEN}. What should the ego do next?"
-    )
+    """CoT prompt string as built by the agent (L535, L564-640).
+
+    ``navigation`` = the navigation sentence (``command_prompt``); None = target-point navigation.
+    """
+    nav = TARGET_POINT_NAVIGATION if navigation is None else navigation
+    prompt = f"Current speed: {format_speed(speed)} m/s. {nav} What should the ego do next?"
     template = get_conv_template("internlm2-chat")
     template.append_message(template.roles[0], "<image>\n" + prompt)
     template.append_message(template.roles[1], None)  # no prefill (F6)
@@ -124,8 +155,12 @@ class SimLingoAdapter:
         num_image_tokens: int = DEFAULT_NUM_IMAGE_TOKENS,
         n_tiles: int = MAX_TILES,
         max_new_tokens: int = DEFAULT_MAX_NEW_TOKENS,
+        route_as: str = "target_point",
     ) -> None:
+        if route_as not in ROUTE_AS:
+            raise ValueError(f"route_as must be one of {ROUTE_AS}, got {route_as!r}")
         ensure_simlingo_importable()
+        self.route_as = route_as
         self.model = model
         self.tokenizer = tokenizer
         self.get_conv_template = get_conv_template
@@ -149,6 +184,7 @@ class SimLingoAdapter:
         return self.prepare_tiles(
             sample.frame_id, tiles, speed=sample.speed,
             target_point=sample.target_point, target_point_next=sample.target_point_next,
+            command=getattr(sample, "command", None), next_command=getattr(sample, "next_command", None),
         )
 
     def prepare_tiles(
@@ -159,22 +195,38 @@ class SimLingoAdapter:
         speed: float,
         target_point: Sequence[float],
         target_point_next: Sequence[float],
+        command: Optional[int] = None,
+        next_command: Optional[int] = None,
     ) -> Prepared:
-        """Build a Prepared from already-normalised tiles [n_tiles, 3, H, W] and ego inputs."""
+        """Build a Prepared from already-normalised tiles [n_tiles, 3, H, W] and ego inputs.
+
+        ``route_as="command"``: the navigation sentence is ``command_prompt(command, next_command,
+        target_point)`` and there are no <TARGET_POINT> placeholders (the agent passes an empty
+        placeholder list, L472-529). The command is kept in ``navigation`` in both modes.
+        """
         if tiles.ndim != 4 or tiles.shape[0] != self.n_tiles or tiles.shape[1] != 3:
             raise ValueError(f"Expected tiles [{self.n_tiles}, 3, H, W], got {tuple(tiles.shape)}")
-        query = build_query(speed, self.get_conv_template, self.num_image_tokens)
-        ids = self.tokenizer(query, add_special_tokens=False)["input_ids"]
         tps = np.asarray([target_point, target_point_next], dtype=np.float64)
-        tp_id = self.tokenizer.convert_tokens_to_ids(TARGET_POINT_TOKEN)
+        nav = None if command is None else (int(command), int(command if next_command is None else next_command))
+        if self.route_as == "command":
+            if nav is None:
+                raise ValueError("route_as='command' needs the frame's navigation command")
+            query = build_query(speed, self.get_conv_template, self.num_image_tokens,
+                                navigation=command_prompt(nav[0], nav[1], tps[0]))
+            placeholders: List[Dict[int, np.ndarray]] = []
+        else:
+            query = build_query(speed, self.get_conv_template, self.num_image_tokens)
+            placeholders = [{self.tokenizer.convert_tokens_to_ids(TARGET_POINT_TOKEN): tps}]
+        ids = self.tokenizer(query, add_special_tokens=False)["input_ids"]
         return Prepared(
             frame_id=frame_id,
             pixel_values=tiles.unsqueeze(0).unsqueeze(0).contiguous(),  # [B=1, T=1, N, 3, H, W]
             prompt_ids=torch.tensor([ids], dtype=torch.long),
-            placeholder_values=[{tp_id: tps}],
+            placeholder_values=placeholders,
             query=query,
             speed_rounded=round(float(speed), 1),
             target_points=tps,
+            navigation=nav,
         )
 
     # ------------------------------------------------------------------ model internals
@@ -308,6 +360,7 @@ def load_simlingo(
     hydra_config: Optional[Union[str, Path]] = None,
     pretrained_dir: Optional[Union[str, Path]] = None,
     max_new_tokens: int = DEFAULT_MAX_NEW_TOKENS,
+    route_as: str = "target_point",
 ) -> SimLingoAdapter:
     """Load the released SimLingo checkpoint the way the agent does (agent_simlingo.py:147-173).
 
@@ -359,4 +412,5 @@ def load_simlingo(
     return SimLingoAdapter(
         model, tokenizer, load_conv_template_fn(conv_py), device=device, dtype=dtype,
         num_image_tokens=num_image_token * MAX_TILES, n_tiles=MAX_TILES, max_new_tokens=max_new_tokens,
+        route_as=route_as,
     )

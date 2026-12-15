@@ -89,7 +89,7 @@ class RandomSplitAdapter(SimLingoAdapter):
         """Wrap the model of an already loaded vanilla adapter (no second copy of the weights)."""
         return cls(base.model, base.tokenizer, base.get_conv_template, rho=rho, seed=seed, device=base.device,
                    dtype=base.dtype, num_image_tokens=base.num_image_tokens, n_tiles=base.n_tiles,
-                   max_new_tokens=base.max_new_tokens)
+                   max_new_tokens=base.max_new_tokens, route_as=base.route_as)
 
     @property
     def realized_rho(self) -> float:

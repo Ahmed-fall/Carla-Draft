@@ -25,12 +25,15 @@ def speed_gap_ok(speed: float, donor_speed: float, min_gap: float = MIN_SPEED_GA
 
 
 def _rebuild(adapter: Any, prep: Prepared, speed: float, tps: np.ndarray) -> Prepared:
+    nav = getattr(prep, "navigation", None)
+    kw = {} if nav is None else {"command": nav[0], "next_command": nav[1]}  # the command stays the frame's
     out = adapter.prepare_tiles(
         prep.frame_id,
         prep.pixel_values[0, 0],
         speed=speed,
         target_point=tps[0],
         target_point_next=tps[1],
+        **kw,
     )
     return dataclasses.replace(out, split_mask=prep.split_mask)
 

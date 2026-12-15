@@ -16,6 +16,7 @@ pytest.importorskip("pytorch_lightning")
 from drivesplit.causal.adapters.simlingo_adapter import (  # noqa: E402
     SimLingoAdapter,
     build_query,
+    command_prompt,
     crop_bottom,
     format_speed,
     load_rgb_cropped,
@@ -305,3 +306,78 @@ def test_prepare_applies_image_fn_after_crop_before_tiling(tiny, tmp_path: Path)
                            target_point=TP, target_point_next=TPN)
     assert torch.equal(blank.pixel_values, ref.pixel_values)
     assert not torch.equal(blank.pixel_values, ad.prepare(rec).pixel_values)
+
+
+
+# ======================================================================= command navigation (metrics.md C.11)
+@pytest.mark.parametrize("cmd,nxt,tp,text", [
+    (1, 4, (23.7, -4.0), "Command: go left at the next intersection in 24 meter then follow the road."),
+    (3, 3, (10.2, 0.0), "Command: go straight at the next intersection in 10 meter."),
+    (4, 4, (19.6, 0.0), "Command: follow the road."),
+    (4, 1, (8.0, 0.0), "Command: follow the road then go left at the next intersection."),
+    (2, None, (5.0, 0.0), "Command: go right at the next intersection in 5 meter."),
+])
+def test_command_prompt_matches_simlingo_training_loader(cmd, nxt, tp, text) -> None:
+    """dataset_base.get_navigational_conditioning: int(|tp|) metres, 'then' only when next differs."""
+    assert command_prompt(cmd, nxt, tp) == text
+
+
+def test_command_prompt_rejects_unknown_command() -> None:
+    with pytest.raises(ValueError, match="command"):
+        command_prompt(7, 4, (1.0, 0.0))
+
+
+def test_build_query_command_navigation() -> None:
+    q = build_query(5.0, F.get_conv_template, num_image_tokens=4, navigation="Command: follow the road.")
+    assert "Current speed: 5.0 m/s. Command: follow the road. What should the ego do next?" in q
+    assert "<TARGET_POINT>" not in q
+
+
+def _cmd_adapter(tiny, max_new_tokens: int = 12) -> SimLingoAdapter:
+    model, tok = tiny
+    return SimLingoAdapter(model, tok, F.get_conv_template, device="cpu", dtype=torch.float32,
+                           num_image_tokens=F.NUM_IMAGE_TOKENS, max_new_tokens=max_new_tokens, route_as="command")
+
+
+def test_command_mode_prepare_generate_and_reinject(tiny) -> None:
+    ad = _cmd_adapter(tiny, max_new_tokens=20)
+    g = torch.Generator().manual_seed(0)
+    tiles = torch.randn(F.N_TILES, 3, F.TILE_HW, F.TILE_HW, generator=g)
+    prep = ad.prepare_tiles("f", tiles, speed=5.0, target_point=TP, target_point_next=TPN, command=1, next_command=4)
+    assert "Command: go left at the next intersection in" in prep.query and "<TARGET_POINT>" not in prep.query
+    assert prep.placeholder_values == []  # as the agent: no target-point placeholders in command mode
+    assert prep.navigation == (1, 4)
+    with deterministic_mode(42):
+        gen = ad.generate(prep)
+        tf = ad.teacher_force(prep, token_ids=gen.token_ids)
+    assert injection_check(gen.action, tf.action).max_abs_m == 0.0
+    other = ad.prepare_tiles("f", tiles, speed=5.0, target_point=TP, target_point_next=TPN, command=2, next_command=4)
+    assert not np.array_equal(ad.teacher_force(other, token_ids=gen.token_ids).action.q_p, tf.action.q_p)
+
+
+def test_command_mode_needs_a_command_and_valid_mode(tiny) -> None:
+    ad = _cmd_adapter(tiny)
+    tiles = torch.zeros(F.N_TILES, 3, F.TILE_HW, F.TILE_HW)
+    with pytest.raises(ValueError, match="command"):
+        ad.prepare_tiles("f", tiles, speed=5.0, target_point=TP, target_point_next=TPN)
+    with pytest.raises(ValueError, match="route_as"):
+        SimLingoAdapter(*tiny, F.get_conv_template, device="cpu", route_as="map")
+
+
+def test_target_point_mode_keeps_the_command_for_reference(tiny) -> None:
+    ad = _adapter(tiny)
+    tiles = torch.zeros(F.N_TILES, 3, F.TILE_HW, F.TILE_HW)
+    prep = ad.prepare_tiles("f", tiles, speed=5.0, target_point=TP, target_point_next=TPN, command=3, next_command=3)
+    assert "Command" not in prep.query and prep.navigation == (3, 3)
+
+
+def test_ego_swaps_keep_the_command(tiny) -> None:
+    from drivesplit.causal import ego
+
+    ad = _cmd_adapter(tiny)
+    tiles = torch.zeros(F.N_TILES, 3, F.TILE_HW, F.TILE_HW)
+    prep = ad.prepare_tiles("f", tiles, speed=5.0, target_point=TP, target_point_next=TPN, command=1, next_command=4)
+    fast = ego.swap_speed(ad, prep, 12.0)
+    assert fast.navigation == (1, 4) and "Current speed: 12.0 m/s. Command: go left" in fast.query
+    far = ego.swap_target_points(ad, prep, [(30.2, 0.0), (50.0, 0.0)], speed=5.0)
+    assert "go left at the next intersection in 30 meter" in far.query  # distance follows the target point

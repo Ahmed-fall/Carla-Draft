@@ -33,6 +33,7 @@ MEAS = {
     "target_point": [9.70123, -0.01234],
     "target_point_next": [23.6011, 18.5099],
     "command": 4,
+    "next_command": 1,
     "route": [[2.55, 0.0]] * 40,
 }
 COMM = {
@@ -151,7 +152,7 @@ def test_frame_source_uses_exact_measurements(archives: Path, sample_csv: Path, 
     assert rec.speed == pytest.approx(5.04999)  # from json, not the rounded CSV
     assert rec.target_point == pytest.approx((9.70123, -0.01234))
     assert rec.target_point_next == pytest.approx((23.6011, 18.5099))
-    assert rec.command == 4
+    assert rec.command == 4 and rec.next_command == 1
     assert rec.commentary == COMM["commentary"]
     assert rec.commentary_template == COMM["commentary_template"]
     assert rec.decision_lon == "accel" and rec.decision_lat == "straight"
