@@ -2,8 +2,7 @@
 
 * CAM_BLANK works on the normalised tensor: every tile set to the normalisation mean, i.e. 0.
 * NOISE_sigma / FOG_alpha / DARK work on the cropped uint8 RGB image (1024x359), before
-  SimLingo's resize, tiling and normalisation. Whether they should instead follow the resize to
-  896x448 is open (metrics.md C.5); the image-level functions do not depend on that choice.
+  SimLingo's resize, tiling and normalisation, i.e. at camera resolution (decided, metrics.md C.5).
 * Fog is a uniform blend towards a fog colour (default white): out = (1 - alpha) * img +
   alpha * colour (decided, metrics.md C.7). Lost in Fog uses the Narasimhan-Nayar scattering
   model; this blend is that model at constant depth, since the frames have no depth.

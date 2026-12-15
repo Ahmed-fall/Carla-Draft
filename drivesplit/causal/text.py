@@ -13,7 +13,7 @@ logged as skipped for that intervention).
 * NEGATE: "Do not " + the decision sentence ("Accelerate to ..." -> "Do not accelerate to ...");
   an already negated sentence loses its "Do not" / "Don't".
 * SWAP: the decision sentence is replaced by the decision sentence of a donor commentary with a
-  different label. Picking the donor is not done here (donor rule is still open).
+  different label. The donor is picked in donors.py (metrics.md C.1).
 * DELETE: empty commentary.
 """
 

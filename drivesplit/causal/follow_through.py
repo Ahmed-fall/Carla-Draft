@@ -4,7 +4,8 @@ Over frames whose decision is committed (not keep/straight):
   stop/slow => end speed < v - 1.0 m/s;  accel => end speed > v + 1.0 m/s;
   left/right => path endpoint lateral offset > 0.5 m on that side (ego frame: left is y < 0).
 
-Two parts are open (metrics.md C.2), so both are explicit options with no default:
+Two parts had options (metrics.md C.2); the decided ones are ``simlingo_end`` + ``floor``, the
+``causal.phase1.follow_through`` default in config.yaml:
 
 * ``speed_method``: how the end speed comes from q_w (10 waypoints, 0.25 s apart).
   ``simlingo_end`` = |q_w[-3] - q_w[-1]| * 2, SimLingo's own ``get_desired_end_speed``
