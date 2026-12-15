@@ -37,6 +37,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
 import numpy as np
 
+from drivesplit.causal import command as CMD
 from drivesplit.causal import donors as D
 from drivesplit.causal import ego
 from drivesplit.causal.follow_through import FollowThroughRule
@@ -49,6 +50,8 @@ from drivesplit.causal.io import frame_row
 from drivesplit.causal.metrics import (
     BOOTSTRAP_METHOD,
     action_drift,
+    command_influence_share,
+    command_influence_share_ci,
     modality_share,
     modality_share_ci,
     rho_op,
@@ -59,21 +62,22 @@ from drivesplit.causal.metrics import (
 
 TEXT_OPS = ("PARAPHRASE", "NEGATE", "DELETE")
 CORRUPTION_OPS = tuple(vision.CORRUPTIONS)
-PHASE1_OPS = ("SELF",) + TEXT_OPS + ("CAM_BLANK",) + CORRUPTION_OPS  # no donor needed
+PHASE1_OPS = ("SELF",) + TEXT_OPS + ("CAM_BLANK", "CMD_SWAP") + CORRUPTION_OPS  # no donor needed
 DONOR_OPS = D.DONOR_OPS
-ALL_OPS = ("SELF", "PARAPHRASE", "NEGATE", "SWAP", "DELETE", "CAM_BLANK", "ES_SWAP_SPEED", "ES_SWAP_TP") + CORRUPTION_OPS
+ALL_OPS = ("SELF", "PARAPHRASE", "NEGATE", "SWAP", "DELETE", "CAM_BLANK", "ES_SWAP_SPEED", "ES_SWAP_TP",
+           "CMD_SWAP") + CORRUPTION_OPS
 BLOCKED_OPS = {"OBJ_REMOVE": "Phase 2, paired frames from M1"}
 RHO_OPS = ("NEGATE", "DELETE", "SWAP")
 # Decided (metrics.md C.4): the d_CAMBLANK denominator of rho_op and SR is the regen mode; SR pairs it
 # with ES_SWAP_SPEED regen. Other pairings stay in summary.json as diagnostics.
 HEADLINE_DENOMINATOR_MODE = "regen"
 DISTANCES = ("ade_p", "fde_p", "ade_w", "fde_w")
-_SALT = {name: i + 1 for i, name in enumerate(("PARAPHRASE",) + CORRUPTION_OPS)}
+_SALT = {name: i + 1 for i, name in enumerate(("PARAPHRASE",) + CORRUPTION_OPS + ("CMD_SWAP",))}
 MASK_MODES = ("none", "mask_held", "mask_free")
 CONDITIONS = ("clean",) + CORRUPTION_OPS
 # salts for mask_free draws (salt 0 is the clean frame's own mask)
 _MASK_SALT = {name: 100 + i for i, name in enumerate(("CAM_BLANK",) + CORRUPTION_OPS
-                                                     + ("ES_SWAP_SPEED", "ES_SWAP_TP"))}
+                                                     + ("ES_SWAP_SPEED", "ES_SWAP_TP", "CMD_SWAP"))}
 
 
 def check_ops(ops: Iterable[str], donor_rule: Optional[str] = None) -> List[str]:
@@ -117,6 +121,7 @@ class OpOutcome:
     follow_through: Optional[bool] = None
     follow_through_lat: Optional[bool] = None
     mask_mode: str = "none"
+    command_to: Optional[int] = None  # CMD_SWAP: the command written in the prompt
 
 
 @dataclass(frozen=True)
@@ -127,6 +132,7 @@ class FramePhase1:
     decision_label: str
     outcomes: List[OpOutcome]
     ms_generate: float
+    navigation: Optional[tuple] = None  # (command, next_command) of the frame
 
 
 def _timed(fn, *args, **kwargs):
@@ -274,6 +280,17 @@ def run_phase1_frame(
                                                                          _MASK_SALT[op])
             out.append(held(op, p_e, gen.text, m, method="donor", label_after=label, speed=v, **info))
             out.append(regen(op, p_e, m, speed=v, **info))
+        elif op == "CMD_SWAP":  # metrics.md C.11; the policy of a command-aware SPLIT reads the command
+            try:
+                p_c, new = CMD.random_command_swap(adapter, prep, frame_rng(seed, prep.frame_id, _SALT[op]))
+            except T.NotApplicable as e:
+                out += [skipped(op, mode, str(e)) for mode in ("held", "regen")]
+                continue
+            m = base_mask if mask_mode != "mask_free" else _vision_mask(adapter, mask_mode, clean_mask, p_c,
+                                                                         _MASK_SALT[op])
+            out.append(held(op, p_c, gen.text, m, method=f"command {prep.navigation[0]}->{new}", label_after=label,
+                            command_to=new))
+            out.append(regen(op, p_c, m, command_to=new))
         elif op == "CAM_BLANK":
             blank = vision.cam_blank(prep)
             m = _vision_mask(adapter, mask_mode, clean_mask, blank, _MASK_SALT["CAM_BLANK"])
@@ -283,7 +300,7 @@ def run_phase1_frame(
             p_c, ms_prep = corrupted(op)
             m = _vision_mask(adapter, mask_mode, clean_mask, p_c, _MASK_SALT[op])
             out.append(regen(op, p_c, m, ms_extra=ms_prep, condition=op))
-    return FramePhase1(prep.frame_id, gen, self_tf, label, out, ms_gen)
+    return FramePhase1(prep.frame_id, gen, self_tf, label, out, ms_gen, getattr(prep, "navigation", None))
 
 
 def phase1_rows(
@@ -334,6 +351,9 @@ def phase1_rows(
                 "donor_frame_id": o.donor,
                 "donor_speed": o.donor_speed,
                 "donor_tps": None if o.donor_tps is None else [list(t) for t in o.donor_tps],
+                "command": None if fp.navigation is None else fp.navigation[0],
+                "next_command": None if fp.navigation is None else fp.navigation[1],
+                "command_to": o.command_to,
             },
         ))
     return rows
@@ -400,12 +420,30 @@ def summarize(rows: Sequence[Mapping[str, Any]], *, n_resamples: int = 0, seed: 
             s["headline"][f"sr__{dist}"] = s[f"sr__{dist}__{m}"]
         if f"ms__{dist}" in s:
             s["headline"][f"ms__{dist}"] = s[f"ms__{dist}"]
+        if f"cis__{dist}__{m}" in s:
+            s["headline"][f"cis__{dist}"] = s[f"cis__{dist}__{m}"]
     labels = sorted({r["decision_label"] for r in rows})
     s["by_label"] = {}
     for lab in labels:
         sub = [r for r in rows if r["decision_label"] == lab]
         s["by_label"][lab] = {"n_frames": len({r["frame_id"] for r in sub}), **_ratios(sub, lambda e, *a: e)}
+    s["by_command"] = {}  # C.11: the frame's own command group (junction = turn / straight at an intersection)
+    for group in COMMAND_GROUPS:
+        sub = [r for r in rows if _command_group(r.get("command")) == group]
+        if sub:
+            s["by_command"][group] = {"n_frames": len({r["frame_id"] for r in sub}), **_ratios(sub, lambda e, *a: e)}
     return s
+
+
+COMMAND_GROUPS = ("junction", "follow_road", "lane_change")
+
+
+def _command_group(command: Any) -> Optional[str]:
+    if command is None or (isinstance(command, float) and math.isnan(command)):
+        return None
+    c = int(command)
+    return "junction" if c in CMD.JUNCTION_COMMANDS else "follow_road" if c == 4 else "lane_change" \
+        if c in CMD.LANE_COMMANDS else None
 
 
 def _ratios(rows: Sequence[Mapping[str, Any]], with_ci) -> Dict[str, Any]:
@@ -429,6 +467,15 @@ def _ratios(rows: Sequence[Mapping[str, Any]], with_ci) -> Dict[str, Any]:
             if es and cb:
                 try:
                     s[f"sr__{dist}__{mode}"] = with_ci(_ratio_dict(shortcut_ratio(es, cb)), shortcut_ratio_ci, es, cb)
+                except ValueError:
+                    pass
+        for mode in ("regen", "held"):  # CIS: CMD_SWAP, CAM_BLANK and ES_SWAP_SPEED in the same mode (C.11)
+            cmd, cb = _per_frame(rows, "CMD_SWAP", mode, dist), _per_frame(rows, "CAM_BLANK", mode, dist)
+            es = _per_frame(rows, "ES_SWAP_SPEED", mode, dist)
+            if cmd and cb and es:
+                try:
+                    s[f"cis__{dist}__{mode}"] = with_ci(_ratio_dict(command_influence_share(cmd, cb, es)),
+                                                        command_influence_share_ci, cmd, cb, es)
                 except ValueError:
                     pass
         held, reg = _per_frame(rows, "CAM_BLANK", "held", dist), _per_frame(rows, "CAM_BLANK", "regen", dist)

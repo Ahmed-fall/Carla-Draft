@@ -38,7 +38,7 @@ def test_conditions_and_ops():
         G.check_conditions(["RAIN"])
     # corruptions are the condition axis, not ops
     assert "NOISE_30" not in G.grid_ops(None, "same_shard_other_route")
-    assert G.grid_ops(None, None) == ["SELF", "PARAPHRASE", "NEGATE", "DELETE", "CAM_BLANK"]
+    assert G.grid_ops(None, None) == ["SELF", "PARAPHRASE", "NEGATE", "DELETE", "CAM_BLANK", "CMD_SWAP"]
     with pytest.raises(ValueError, match="condition"):
         G.grid_ops("SELF,DARK", None)
 

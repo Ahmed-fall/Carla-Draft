@@ -71,3 +71,17 @@ def test_ratio_result_as_dict():
     d = M.shortcut_ratio({"a": 2.0}, {"a": 1.0}).as_dict(prefix="sr")
     assert d["sr"] == pytest.approx(2.0) and d["sr_log2"] == pytest.approx(1.0)
     assert d["sr_n"] == 1 and d["sr_flagged"] is False
+
+
+def test_command_influence_share():
+    """CIS = med d_CMD / (med d_CMD + med d_CAMBLANK + med d_ESSWAP) over frames present in all three."""
+    from drivesplit.causal.metrics import command_influence_share
+
+    cmd = {"a": 1.0, "b": 2.0, "c": 3.0}
+    cb = {"a": 4.0, "b": 4.0, "c": 4.0, "d": 9.0}
+    es = {"a": 2.0, "b": 2.0, "c": 2.0}
+    r = command_influence_share(cmd, cb, es)
+    assert r.value == pytest.approx(2.0 / 8.0) and r.n == 3 and r.frames_dropped == 1
+    assert r.numerator == 2.0 and r.denominator == 8.0 and not r.flagged
+    small = command_influence_share(cmd, {"a": 0.01, "b": 0.02, "c": 0.03}, es)
+    assert small.flagged  # median d_CAMBLANK < 0.05 m (Section 8), even though the sum is not small

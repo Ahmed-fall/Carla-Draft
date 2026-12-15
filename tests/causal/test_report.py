@@ -96,3 +96,15 @@ def test_report_mentions_follow_through(run_dir):
 def test_flagged_ratio_not_shown_in_markdown():
     t = R.ratio_table({"sr__ade_p__regen": {"value": 7.0, "log2": 2.8, "n": 3, "flagged": True}})
     assert math.isnan(t.loc[0, "value"]) and t.loc[0, "value_raw"] == 7.0
+
+
+def test_cis_rows_and_command_group_table(tmp_path):
+    summary = {"run_id": "r", "cis__ade_p__regen": {"value": 0.2, "n": 5, "flagged": False, "ci": {"low": 0.1, "high": 0.3}},
+               "by_command": {"junction": {"n_frames": 2, "cis__ade_p__regen": {"value": 0.4, "n": 2, "flagged": False}},
+                              "follow_road": {"n_frames": 3, "cis__ade_p__regen": {"value": 0.1, "n": 3, "flagged": False}}}}
+    t = R.ratio_table(summary)
+    r = t[t.metric == "CIS"].iloc[0]
+    assert (r.op, r.distance, r.denominator, r.value, r.ci_low) == (
+        "CMD_SWAP", "ade_p", "CMD+CAM_BLANK+ES_SWAP_SPEED regen", 0.2, 0.1)
+    g = R.command_ratio_table(summary)
+    assert list(g.group) == ["junction", "follow_road"] and list(g.value) == [0.4, 0.1]

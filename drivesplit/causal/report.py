@@ -90,6 +90,10 @@ def ratio_table(summary: Dict[str, Any]) -> Any:
             dist, mode = key[4:].split("__")
             rows.append({"metric": "SR", "op": "ES_SWAP_SPEED", "distance": dist,
                          "denominator": f"CAM_BLANK_{mode}", **val})
+        elif key.startswith("cis__"):  # metrics.md C.11
+            dist, mode = key[5:].split("__")
+            rows.append({"metric": "CIS", "op": "CMD_SWAP", "distance": dist,
+                         "denominator": f"CMD+CAM_BLANK+ES_SWAP_SPEED {mode}", **val})
         elif key.startswith("ms__"):
             rows.append({"metric": "MS", "op": "CAM_BLANK", "distance": key[4:],
                          "denominator": "CAM_BLANK_regen", **val})
@@ -129,6 +133,22 @@ def label_ratio_table(summary: Dict[str, Any]) -> Any:
             frames.append(t)
     if not frames:
         return pd.DataFrame(columns=["label", "n_frames", "metric", "op", "distance", "denominator", "value"])
+    return pd.concat(frames, ignore_index=True)
+
+
+def command_ratio_table(summary: Dict[str, Any]) -> Any:
+    """summary["by_command"] as rows (frame's own command group x ratio; point values, no CIs)."""
+    import pandas as pd
+
+    frames = []
+    for group, sub in (summary.get("by_command") or {}).items():
+        t = ratio_table(sub)
+        if len(t):
+            t.insert(0, "n_frames", sub.get("n_frames"))
+            t.insert(0, "group", group)
+            frames.append(t)
+    if not frames:
+        return pd.DataFrame(columns=["group", "n_frames", "metric", "op", "distance", "denominator", "value"])
     return pd.concat(frames, ignore_index=True)
 
 
@@ -232,6 +252,7 @@ def write_report(run_dir: Union[str, Path], out_dir: Optional[Union[str, Path]] 
     labels = label_table(df, "ade_p")
     lr = label_ratio_table(summary)
     ft = follow_through_table(summary)
+    cg = command_ratio_table(summary)
     lr.to_csv(out / "label_ratio_table.csv", index=False)
     ops.to_csv(out / "op_table.csv", index=False)
     ratios.to_csv(out / "ratio_table.csv", index=False)
@@ -270,6 +291,15 @@ def write_report(run_dir: Union[str, Path], out_dir: Optional[Union[str, Path]] 
         "",
         (f"Rule: {summary.get('follow_through_rule')}. Rate over rows whose commentary has a committed decision."
          + "\n\n" + markdown_table(ft)) if len(ft) else "_not computed (causal.phase1.follow_through not set)_",
+        "",
+        "## Ratios by command group",
+        "",
+        "Group of the frame's own navigation command: junction = turn or straight at an intersection; "
+        "CIS = med d_CMD / (med d_CMD + med d_CAMBLANK + med d_ESSWAP) (metrics.md C.11). Point values only.",
+        "",
+        markdown_table(cg[cg.distance.isin(["ade_p", "ade_w"])][["group", "n_frames", "metric", "op", "distance",
+                                                                 "denominator", "value", "flagged"]])
+        if len(cg) else "_no command groups (target-point navigation or no CMD_SWAP)_",
         "",
         "## Ratios by decision label",
         "",

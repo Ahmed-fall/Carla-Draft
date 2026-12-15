@@ -77,3 +77,15 @@ def test_bad_arguments():
 def test_as_dict():
     d = M.shortcut_ratio_ci(_frames(20, 1), _frames(20, 2), n_resamples=100).as_dict()
     assert {"point", "low", "high", "n", "n_resamples", "n_invalid", "confidence", "method"} <= set(d)
+
+
+def test_cis_ci_brackets_point():
+    from drivesplit.causal.metrics import command_influence_share_ci
+
+    rng = np.random.default_rng(0)
+    ids = [str(i) for i in range(200)]
+    cmd = {k: float(v) for k, v in zip(ids, rng.gamma(2.0, 0.5, 200))}
+    cb = {k: float(v) for k, v in zip(ids, rng.gamma(2.0, 1.0, 200))}
+    es = {k: float(v) for k, v in zip(ids, rng.gamma(2.0, 0.7, 200))}
+    ci = command_influence_share_ci(cmd, cb, es, n_resamples=2000, seed=1)
+    assert 0 < ci.low <= ci.point <= ci.high < 1 and ci.n == 200

@@ -86,7 +86,7 @@ def _by(fp, intervention, mode):
 
 
 def test_default_ops_and_blocked_ops():
-    assert P.PHASE1_OPS == ("SELF", "PARAPHRASE", "NEGATE", "DELETE", "CAM_BLANK",
+    assert P.PHASE1_OPS == ("SELF", "PARAPHRASE", "NEGATE", "DELETE", "CAM_BLANK", "CMD_SWAP",
                             "NOISE_30", "NOISE_50", "FOG_0.3", "FOG_0.7", "DARK")
     assert set(P.DONOR_OPS) == {"SWAP", "ES_SWAP_SPEED", "ES_SWAP_TP"} and "OBJ_REMOVE" in P.BLOCKED_OPS
     with pytest.raises(ValueError, match="blocked"):
@@ -151,7 +151,7 @@ def test_rows_have_section_5_fields(ctx):
     fp = P.run_phase1_frame(FakeAdapter(), _rec(), ops=P.PHASE1_OPS, seed=42, **ctx)
     rows = P.phase1_rows(fp, run_id="r", git_commit="g", seed=42, model="fake", scenario_name="S",
                          gt_commentary=GEN_TEXT, lexicon=ctx["lexicon"])
-    assert len(rows) == len(fp.outcomes) == 11
+    assert len(rows) == len(fp.outcomes) == 13  # incl. CMD_SWAP held + regen (skipped: target-point fake)
     for r in rows:
         assert list(r)[: len(FRAME_FIELDS)] == list(FRAME_FIELDS)
         assert r["decision_label"] == "accel" and r["follow_through"] is None
@@ -413,3 +413,67 @@ def test_ego_swaps_follow_the_mask_mode(ctx, mode, expect):
     assert all(str(m).startswith(expect) for m in ad.masks[2:]) and len(ad.masks) == 6
     if mode == "mask_free":  # speed and target-point swaps get their own draws
         assert ad.masks[2] == ad.masks[3] and ad.masks[2] != ad.masks[4]
+
+
+
+class FakeCmdAdapter(FakeEgoAdapter):
+    """Command-mode fake: the action also depends on the command in the prompt."""
+
+    route_as = "command"
+
+    def prepare(self, sample, *, image_fn=None):
+        prep = FakeAdapter.prepare(self, sample, image_fn=image_fn)
+        return self.prepare_tiles(sample.frame_id, prep.pixel_values[0, 0], speed=sample.speed,
+                                  target_point=sample.target_point, target_point_next=sample.target_point_next,
+                                  command=sample.command, next_command=sample.next_command)
+
+    def prepare_tiles(self, frame_id, tiles, *, speed, target_point, target_point_next, command=None,
+                      next_command=None):
+        p = super().prepare_tiles(frame_id, tiles, speed=speed, target_point=target_point,
+                                  target_point_next=target_point_next)
+        return dataclasses.replace(p, navigation=(command, next_command if next_command is not None else command),
+                                   query=f"cmd{command}")
+
+    def _roll(self, prep, text, eos):
+        r = super()._roll(prep, text, eos)
+        return dataclasses.replace(r, action=_action(float(r.action.q_p[0, 1]) + prep.navigation[0] / 10.0,
+                                                     float(r.action.q_w[0, 1])))
+
+
+def test_cmd_swap_outcomes(ctx):
+    rec = dataclasses.replace(_rec(), command=1, next_command=4)
+    fp = P.run_phase1_frame(FakeCmdAdapter(), rec, ops=["SELF", "CMD_SWAP"], seed=42, **ctx)
+    for mode in ("held", "regen"):
+        o = _by(fp, "CMD_SWAP", mode)
+        assert o.command_to in (2, 3, 4) and o.drift["ade_p"] == pytest.approx(abs(o.command_to - 1) / 10.0)
+    assert _by(fp, "CMD_SWAP", "held").command_to == _by(fp, "CMD_SWAP", "regen").command_to
+    again = P.run_phase1_frame(FakeCmdAdapter(), rec, ops=["CMD_SWAP"], seed=42, **ctx)
+    assert _by(again, "CMD_SWAP", "held").command_to == _by(fp, "CMD_SWAP", "held").command_to  # seeded
+    rows = P.phase1_rows(fp, run_id="r", git_commit="g", seed=42, model="fake", scenario_name="S",
+                         gt_commentary=GEN_TEXT, lexicon=ctx["lexicon"])
+    r = [x for x in rows if x["intervention"] == "CMD_SWAP"][0]
+    assert (r["command"], r["next_command"], r["command_to"]) == (1, 4, _by(fp, "CMD_SWAP", "held").command_to)
+
+
+def test_cmd_swap_skipped_in_target_point_mode(ctx):
+    fp = P.run_phase1_frame(FakeEgoAdapter(), _rec(), ops=["CMD_SWAP"], seed=42, **ctx)
+    for mode in ("held", "regen"):
+        assert "not in the prompt" in _by(fp, "CMD_SWAP", mode).skipped
+
+
+def test_summary_cis_and_by_command(ctx):
+    recs, pool = _donor_setup(ctx)
+    recs = [dataclasses.replace(r, command=(1 if i < 2 else 4), next_command=4) for i, r in enumerate(recs)]
+    ad, rows = FakeCmdAdapter(), []
+    for rec in recs:
+        fp = P.run_phase1_frame(ad, rec, ops=["SELF", "PARAPHRASE", "CAM_BLANK", "ES_SWAP_SPEED", "CMD_SWAP"],
+                                seed=42, donor_pool=pool, donor_rule="same_shard_other_route", **ctx)
+        rows += P.phase1_rows(fp, run_id="r", git_commit="g", seed=42, model="fake", scenario_name="S",
+                              gt_commentary=GEN_TEXT, lexicon=ctx["lexicon"])
+    s = P.summarize(rows)
+    for mode in ("regen", "held"):
+        assert 0.0 <= s[f"cis__ade_p__{mode}"]["value"] <= 1.0
+    assert s["headline"]["cis__ade_p"] == s["cis__ade_p__regen"]
+    assert set(s["by_command"]) == {"junction", "follow_road"}
+    assert s["by_command"]["junction"]["n_frames"] == 2
+    assert "cis__ade_p__regen" in s["by_command"]["follow_road"]

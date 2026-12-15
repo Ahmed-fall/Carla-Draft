@@ -92,8 +92,10 @@ def _y_whisker(s: Any, log: bool):
         y = [_log2(v) for v in s["value"]]
         lo = [_log2(v) for v in s["ci_low"]]
         hi = [_log2(v) for v in s["ci_high"]]
-    else:
-        y, lo, hi = list(s["value"]), list(s["lo"]), list(s["hi"])
+    else:  # CI envelope when the metric has CIs (CIS), else the range over seeds (rates)
+        y = list(s["value"])
+        lo = [c if c == c else r for c, r in zip(s["ci_low"], s["lo"])]
+        hi = [c if c == c else r for c, r in zip(s["ci_high"], s["hi"])]
     return y, lo, hi
 
 
@@ -137,6 +139,18 @@ def _rho_axis(ax, a: Any) -> None:
 
 
 def fig_sr_vs_rho(a: Any, path: Path, dist: str = "ade_p") -> None:
+    _fig_ratio_vs_rho(a, path, dist, "sr", log=True,
+                      ylabel="log2 SR (0 = speed edit moves the\naction as much as a blank camera)",
+                      title=f"Shortcut ratio vs token budget ({dist}); whiskers: per-seed CI envelope")
+
+
+def fig_cis_vs_rho(a: Any, path: Path, dist: str = "ade_p") -> None:
+    _fig_ratio_vs_rho(a, path, dist, "cis", log=False,
+                      ylabel="CIS (command's share of the\naction shift: command, camera, speed)",
+                      title=f"Command influence share vs token budget ({dist}); whiskers: per-seed CI envelope")
+
+
+def _fig_ratio_vs_rho(a: Any, path: Path, dist: str, metric: str, *, log: bool, ylabel: str, title: str) -> None:
     plt = _plt()
     conds = [c for c in DEFAULT_CONDITIONS if c in set(a["condition"])]
     ncol = min(3, max(1, len(conds)))
@@ -145,26 +159,27 @@ def fig_sr_vs_rho(a: Any, path: Path, dist: str = "ade_p") -> None:
     modes = [m for m in ("mask_held", "mask_free") if m in set(a["mask_mode"])]
     for ax, cond in zip(axes.flat, conds):
         _style(ax)
-        ax.axhline(0, color=INK_2, linewidth=0.8, linestyle=(0, (3, 3)))
+        if log:
+            ax.axhline(0, color=INK_2, linewidth=0.8, linestyle=(0, (3, 3)))
         for k, mm in enumerate(modes):
-            _draw_line(ax, _series(a, "sr", dist, cond, mm), MASK_COLORS[mm], "random split, " + mm.replace("_", " "),
-                       log=True, dx=0.012 * (2 * k - len(modes) + 1))
-        _draw_vanilla(ax, _series(a, "sr", dist, cond, modes[0] if modes else "none"), log=True)
+            _draw_line(ax, _series(a, metric, dist, cond, mm), MASK_COLORS[mm], "random split, " + mm.replace("_", " "),
+                       log=log, dx=0.012 * (2 * k - len(modes) + 1))
+        _draw_vanilla(ax, _series(a, metric, dist, cond, modes[0] if modes else "none"), log=log)
         _rho_axis(ax, a)
+        if not log:
+            ax.set_ylim(bottom=0)
         ax.set_title(cond, color=INK, fontsize=10, loc="left")
     for ax in list(axes.flat)[len(conds):]:
         ax.set_visible(False)
     for ax in axes[:, 0]:
-        ax.set_ylabel("log2 SR (0 = speed edit moves the\naction as much as a blank camera)", color=INK_2,
-                      fontsize=8)
+        ax.set_ylabel(ylabel, color=INK_2, fontsize=8)
     for ax in axes[-1, :]:
         ax.set_xlabel("rho (share of image tokens kept; 1 = vanilla)", color=INK_2, fontsize=8)
     handles, labels = axes.flat[0].get_legend_handles_labels()
     if len(handles) > 1:
         fig.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.01, 0.955), frameon=False, fontsize=9,
                    ncol=len(handles))
-    fig.suptitle(f"Shortcut ratio vs token budget ({dist}); whiskers: per-seed CI envelope",
-                 color=INK, fontsize=11, x=0.01, ha="left")
+    fig.suptitle(title, color=INK, fontsize=11, x=0.01, ha="left")
     fig.tight_layout(rect=(0, 0, 1, 0.92))
     fig.savefig(path, dpi=150, facecolor="white")
     plt.close(fig)
@@ -256,7 +271,8 @@ def headline_table(a: Any, dist: str = "ade_p") -> Any:
     import pandas as pd
 
     cols = [("sr", dist, "log2 SR"), ("rho_NEGATE", dist, "rho NEGATE"), ("rho_DELETE", dist, "rho DELETE"),
-            ("rho_SWAP", dist, "rho SWAP"), ("ms", dist, "MS"), ("follow_through", "SELF/held", "follow-through SELF")]
+            ("rho_SWAP", dist, "rho SWAP"), ("ms", dist, "MS"), ("cis", dist, "CIS"),
+            ("follow_through", "SELF/held", "follow-through SELF")]
     cols = [c for c in cols if len(_sel(a, metric=c[0], dist=c[1]))]
     order = {c: i for i, c in enumerate(DEFAULT_CONDITIONS)}
     settings = sorted({(m, r, c, mm) for m, r, c, mm in zip(a["model"], a["rho_target"], a["condition"], a["mask_mode"])},
@@ -306,6 +322,8 @@ def write_grid_report(grid_dir: Union[str, Path], out_dir: Optional[Union[str, P
     a = aggregate(df)
     a.to_csv(out / "grid_table.csv", index=False)
     fig_sr_vs_rho(a, out / "fig_sr_vs_rho.png")
+    if len(_sel(a, metric="cis")):
+        fig_cis_vs_rho(a, out / "fig_cis_vs_rho.png")
     fig_rho_op(a, out / "fig_rho_op.png")
     fig_follow_through_vs_rho(a, out / "fig_follow_through_vs_rho.png")
     seeds = sorted(set(df["seed"]))
@@ -331,6 +349,8 @@ def write_grid_report(grid_dir: Union[str, Path], out_dir: Optional[Union[str, P
         markdown_table(nbl) if len(nbl) else "_no per-label values_",
         "",
         "![SR vs rho](fig_sr_vs_rho.png)",
+        "",
+        "![CIS vs rho](fig_cis_vs_rho.png)" if len(_sel(a, metric="cis")) else "",
         "",
         "![rho_op](fig_rho_op.png)",
         "",

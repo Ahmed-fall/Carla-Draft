@@ -31,6 +31,9 @@ def _grid():
         rows.append(_row("random_split", 0.5, seed, "clean", "mask_held", "rho_NEGATE", "ade_p", 0.5, 0.25, 1.0))
         rows.append(_row("random_split", 0.5, seed, "clean", "mask_held", "follow_through", "SELF/held",
                          0.6 + 0.1 * (seed - 42), log2=float("nan")))
+        for rho, mm in ((1.0, "none"), (0.5, "mask_held")):
+            rows.append(_row("vanilla" if rho == 1.0 else "random_split", rho, seed, "clean", mm, "cis", "ade_p",
+                             0.3 if rho == 1.0 else 0.2, 0.25, 0.35, log2=float("nan")))
         for lab, v in (("stop", 0.1), ("accel", 0.9)):
             rows.append(_row("vanilla", 1.0, seed, "clean", "none", "rho_NEGATE_by_label", f"ade_p:{lab}", v,
                              log2=float("nan")))
@@ -64,9 +67,11 @@ def test_write_grid_report(tmp_path):
     gdir.mkdir()
     _grid().to_csv(gdir / "grid_summary.csv", index=False)
     md = R.write_grid_report(gdir)
-    for f in ("grid_table.csv", "fig_sr_vs_rho.png", "fig_rho_op.png", "fig_follow_through_vs_rho.png"):
+    for f in ("grid_table.csv", "fig_sr_vs_rho.png", "fig_cis_vs_rho.png", "fig_rho_op.png",
+              "fig_follow_through_vs_rho.png"):
         assert (gdir / "report" / f).exists(), f
     text = md.read_text(encoding="utf-8")
     assert "log2 SR" in text and "flagged" in text
     assert "rho_NEGATE by source label" in text
+    assert "| CIS |" in text and "0.3 [0.25, 0.35]" in text
     assert "| model | rho | mask | stop | accel |" in text  # labels are columns, in decision order

@@ -162,6 +162,20 @@ def modality_share(d_camblank_held: Mapping[str, float], d_camblank_regen: Mappi
     return dataclasses.replace(r, value=1.0 - r.value)
 
 
+def command_influence_share(d_cmdswap: Mapping[str, float], d_camblank: Mapping[str, float],
+                            d_esswap: Mapping[str, float]) -> RatioResult:
+    """CIS = med d_CMD / (med d_CMD + med d_CAMBLANK + med d_ESSWAP)  (metrics.md C.11).
+
+    The command's share of the action shift among the three inputs the model drives from:
+    navigation command, camera, ego speed. In [0, 1]. Flagged like the other ratios when the
+    median d_CAMBLANK is < 0.05 m (Section 8).
+    """
+    (cmd, cb, es), n, dropped = _paired(d_cmdswap, d_camblank, d_esswap)
+    m_cmd, m_cb = float(np.median(cmd)), float(np.median(cb))
+    r = _ratio(m_cmd, m_cmd + m_cb + float(np.median(es)), n, dropped)
+    return dataclasses.replace(r, flagged=bool(m_cb < DENOMINATOR_FLAG_M))
+
+
 # --------------------------------------------------------------------------- CIs (FLAGGED)
 # FLAGGED (handoff Section 5.2): M6's paired_bootstrap_ci only covers the mean of paired
 # differences; rho_op, SR and MS are ratios of medians. This is M5's own bootstrap: resample
@@ -183,7 +197,13 @@ def _k_ms(held, regen):
     return np.median(held, axis=1), np.median(regen, axis=1), True
 
 
-_KERNELS = {"rho_op": _k_rho, "shortcut_ratio": _k_sr, "modality_share": _k_ms}
+def _k_cis(cmd, cb, es):
+    m = np.median(cmd, axis=1)
+    return m, m + np.median(cb, axis=1) + np.median(es, axis=1), False
+
+
+_KERNELS = {"rho_op": _k_rho, "shortcut_ratio": _k_sr, "modality_share": _k_ms,
+            "command_influence_share": _k_cis}
 
 
 @dataclass(frozen=True)
@@ -249,4 +269,10 @@ def shortcut_ratio_ci(d_esswap, d_camblank, *, n_resamples: int = 10_000, confid
 def modality_share_ci(d_camblank_held, d_camblank_regen, *, n_resamples: int = 10_000,
                       confidence: float = 0.95, seed: int = 42) -> BootstrapCI:
     return _ci(modality_share, d_camblank_held, d_camblank_regen, n_resamples=n_resamples,
+               confidence=confidence, seed=seed)
+
+
+def command_influence_share_ci(d_cmdswap, d_camblank, d_esswap, *, n_resamples: int = 10_000,
+                               confidence: float = 0.95, seed: int = 42) -> BootstrapCI:
+    return _ci(command_influence_share, d_cmdswap, d_camblank, d_esswap, n_resamples=n_resamples,
                confidence=confidence, seed=seed)

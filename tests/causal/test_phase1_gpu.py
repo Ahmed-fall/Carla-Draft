@@ -30,6 +30,7 @@ def setup():
     adapter = load_simlingo(
         p0["checkpoint"], device="cuda", dtype=resolve_dtype(p0["dtype"]),
         hydra_config=p0.get("hydra_config"), pretrained_dir=p0.get("pretrained_dir"),
+        route_as=p0.get("route_as") or "target_point",
     )
     recs = list(Phase0FrameSource(p0["sample_csv"], p0["data_root"], limit=2))
     return adapter, recs, L.load_lexicon(), T.load_template_bank()
