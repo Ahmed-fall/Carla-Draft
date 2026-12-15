@@ -1,11 +1,13 @@
-"""Member 5: Causal Intervention Harness & Shortcut Audit.
+"""Member 5: Causal Intervention Harness & Shortcut Audit (Updated Plan).
 
-Implements core counterfactual tests and gating checks from the DriveSPLIT plan:
+Implements core counterfactual tests and gating checks:
   - Injection Check: re-feeding model's own generated reasoning text must reproduce
     its original trajectory within ADE < 1e-3 m (deterministic decoding).
   - CAM-blank: camera blanking shift d_CAMBLANK.
   - E-swap: ego-history swap shift d_ESWAP.
+  - CMD-swap: navigation command swap shift d_CMD.
   - Shortcut Ratio: d_ESWAP / d_CAMBLANK (rising ratio signals visual collapse).
+  - Command Influence Share (CIS): d_CMD / (d_CMD + d_CAMBLANK + d_ESWAP).
   - Normalized content effects (rho_op) for PARAPHRASE, SWAP, NEGATE.
 """
 
@@ -28,7 +30,9 @@ class InjectionCheckResult:
 class CausalAuditMetrics:
     d_camblank: float
     d_eswap: float
+    d_cmd: float
     shortcut_ratio: float
+    cis: float
     injection_pass_rate: float
     rho_paraphrase: float = 0.0
     rho_swap: float = 0.0
@@ -74,6 +78,19 @@ def compute_shortcut_ratio(d_eswap: float, d_camblank: float, eps: float = 1e-8)
     return float(d_eswap) / max(float(d_camblank), eps)
 
 
+def compute_command_influence_share(
+    d_cmd: float,
+    d_camblank: float,
+    d_eswap: float,
+    eps: float = 1e-8,
+) -> float:
+    """Compute Command Influence Share CIS = d_CMD / (d_CMD + d_CAMBLANK + d_ESWAP)."""
+    if d_cmd < 0 or d_camblank < 0 or d_eswap < 0:
+        raise ValueError("Displacement shifts must be non-negative.")
+    denom = float(d_cmd) + float(d_camblank) + float(d_eswap)
+    return float(d_cmd) / max(denom, eps)
+
+
 def compute_normalized_content_effect(
     d_op: float,
     d_paraphrase: float,
@@ -110,3 +127,22 @@ def apply_e_swap(ego_state: Any, donor_ego_state: Any) -> Any:
     except ImportError:
         pass
     raise TypeError("apply_e_swap expects PyTorch Tensors.")
+
+
+def apply_cmd_swap(command: Any, swapped_command: Any) -> Any:
+    """Swap navigation command (`CMD-swap`) with a counterfactual feasible command."""
+    try:
+        import torch  # type: ignore
+
+        if isinstance(command, torch.Tensor):
+            swapped = torch.as_tensor(swapped_command, dtype=command.dtype, device=command.device)
+            if swapped.shape != command.shape:
+                raise ValueError(
+                    f"Shape mismatch in CMD-swap: {tuple(command.shape)} vs {tuple(swapped.shape)}"
+                )
+            return swapped.clone()
+    except ImportError:
+        pass
+    if isinstance(command, int):
+        return int(swapped_command)
+    raise TypeError("apply_cmd_swap expects a PyTorch Tensor or int command ID.")

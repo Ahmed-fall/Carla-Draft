@@ -45,6 +45,8 @@ weights/
 outputs/
 logs/
 runs/
+.gpu_queue/
+configs/workstation.env
 results/*
 !results/experiment_log.csv
 !results/README.md

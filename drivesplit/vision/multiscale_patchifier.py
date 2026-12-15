@@ -1,9 +1,9 @@
-"""Member 2: Multi-Scale Adaptive Patchifier & Pre-ViT SPLIT Stub.
+"""Member 2: Multi-Scale Adaptive Patchifier & Pre-ViT SPLIT Stub (Updated Plan).
 
-Implements the shared interface:
-    forward(images, ego_state, target_points, rho) -> (tokens, area_k, aux_timing)
+Implements Integration Rule 1:
+    forward(images, ego_state, command, rho) -> (tokens, area_k, aux_timing)
 
-Member 2 TODOs (Phase 0 -> Phase 1):
+Member 2 TODOs (Phase 0 -> Phase 1, trained & profiled on the workstation):
   1. Replace lightweight patch projections with matched InternViT-300M coarse
      (28x28 / 56x56) and fine (14x14) patch embeddings initialized via area-averaged
      weight resampling + matched 2D positional encodings.
@@ -19,7 +19,7 @@ import math
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from drivesplit.interfaces import BaseVisionModule, VisionOutput
+from drivesplit.interfaces import NUM_NAV_COMMANDS, BaseVisionModule, VisionOutput
 from drivesplit.registry import register_vision_module
 
 try:
@@ -54,10 +54,12 @@ def pack_variable_length_tokens(
 class SplitDecisionHead(nn.Module if nn is not None else object):  # type: ignore[misc]
     """~1.1M-parameter cross-attention decision head predicting per-coarse-patch split probs.
 
-    Conditioned on:
-      - coarse visual patch features `[B, N_coarse, D_head]`
+    Conditioned strictly on vision-only runtime inputs:
+      - coarse visual patch features `[B, N_coarse, D_in]`
       - runtime budget `rho` scalar in `[0.35, 0.85]`
-      - optional kinematic conditioning `(v_ego, corridor_mask)` supplied by Member 3
+      - ego speed `v_ego`
+      - discrete navigation command embedding `command_emb`
+      - optional Member 3 vision-only spatial prior `[B, N_coarse]`
     """
 
     def __init__(
@@ -66,13 +68,16 @@ class SplitDecisionHead(nn.Module if nn is not None else object):  # type: ignor
         head_dim: int = 192,
         num_heads: int = 4,
         num_layers: int = 2,
+        num_commands: int = NUM_NAV_COMMANDS,
+        command_embed_dim: int = 64,
     ) -> None:
         if nn is None:
             raise RuntimeError("PyTorch is required to instantiate SplitDecisionHead.")
         super().__init__()
         self.in_proj = nn.Linear(in_dim, head_dim)
+        self.command_embedding = nn.Embedding(num_commands, command_embed_dim)
         self.cond_mlp = nn.Sequential(
-            nn.Linear(3, head_dim),  # [rho, v_ego_norm, corridor_prior]
+            nn.Linear(3 + command_embed_dim, head_dim),  # [rho, v_ego_norm, spatial_prior, cmd_emb]
             nn.GELU(),
             nn.Linear(head_dim, head_dim),
         )
@@ -87,31 +92,46 @@ class SplitDecisionHead(nn.Module if nn is not None else object):  # type: ignor
         self.cross_attn = nn.TransformerDecoder(decoder_layer, num_layers=num_layers)
         self.out_head = nn.Linear(head_dim, 1)
 
+    def _encode_command(self, command: Optional[Any], bsz: int, device: Any, dtype: Any) -> Any:
+        if command is None:
+            cmd_ids = torch.zeros((bsz,), dtype=torch.long, device=device)
+            return self.command_embedding(cmd_ids).to(dtype=dtype)
+        if isinstance(command, torch.Tensor) and command.ndim == 2:
+            # Already an embedding tensor [B, command_embed_dim]
+            return command.to(device=device, dtype=dtype)
+        cmd_ids = torch.as_tensor(command, dtype=torch.long, device=device).reshape(bsz)
+        cmd_ids = cmd_ids.clamp(min=0, max=self.command_embedding.num_embeddings - 1)
+        return self.command_embedding(cmd_ids).to(dtype=dtype)
+
     def forward(
         self,
         coarse_tokens: Any,
         rho: float,
         v_ego: Optional[Any] = None,
-        corridor_mask: Optional[Any] = None,
+        command: Optional[Any] = None,
+        spatial_prior: Optional[Any] = None,
     ) -> Any:
         """Return split probabilities `p_i` in `(0, 1)` with shape `[B, N_coarse]`."""
         bsz, n_coarse, _ = coarse_tokens.shape
         device = coarse_tokens.device
         dtype = coarse_tokens.dtype
 
-        x = self.in_proj(coarse_tokens)  # [B, N_coarse, head_dim]
+        x = self.in_proj(coarse_tokens)
         rho_t = torch.full((bsz, n_coarse, 1), float(rho), device=device, dtype=dtype)
         if v_ego is None:
             v_t = torch.zeros((bsz, n_coarse, 1), device=device, dtype=dtype)
         else:
             v_t = v_ego.reshape(bsz, 1, 1).to(device=device, dtype=dtype).expand(bsz, n_coarse, 1)
 
-        if corridor_mask is None:
-            c_t = torch.zeros((bsz, n_coarse, 1), device=device, dtype=dtype)
+        if spatial_prior is None:
+            p_t = torch.zeros((bsz, n_coarse, 1), device=device, dtype=dtype)
         else:
-            c_t = corridor_mask.reshape(bsz, n_coarse, 1).to(device=device, dtype=dtype)
+            p_t = spatial_prior.reshape(bsz, n_coarse, 1).to(device=device, dtype=dtype)
 
-        cond_tokens = self.cond_mlp(torch.cat([rho_t, v_t, c_t], dim=-1))
+        cmd_emb = self._encode_command(command, bsz=bsz, device=device, dtype=dtype)
+        cmd_exp = cmd_emb.unsqueeze(1).expand(bsz, n_coarse, -1)
+
+        cond_tokens = self.cond_mlp(torch.cat([rho_t, v_t, p_t, cmd_exp], dim=-1))
         h = self.cross_attn(tgt=x, memory=cond_tokens)
         logits = self.out_head(h).squeeze(-1)
         return torch.sigmoid(logits)
@@ -119,11 +139,7 @@ class SplitDecisionHead(nn.Module if nn is not None else object):  # type: ignor
 
 @register_vision_module("split")
 class MultiScaleSplitVision(BaseVisionModule):
-    """Member 2 Multi-Scale Pre-ViT SPLIT vision module (working baseline stub).
-
-    Selects coarse patches (28x28, area k=4) to split into 4 fine sub-patches
-    (14x14, area k=1) to match target budget `rho` relative to `base_num_tokens=512`.
-    """
+    """Member 2 Multi-Scale Pre-ViT SPLIT vision module (working baseline stub)."""
 
     method_name = "split"
 
@@ -133,6 +149,7 @@ class MultiScaleSplitVision(BaseVisionModule):
             raise RuntimeError("PyTorch is required to instantiate MultiScaleSplitVision.")
 
         p_cfg = self.cfg.get("patchifier", {})
+        v_cfg = self.cfg.get("vision", {})
         self.fine_proj = nn.Conv2d(3, self.embed_dim, kernel_size=14, stride=14)
         self.coarse_proj = nn.Conv2d(3, self.embed_dim, kernel_size=28, stride=28)
         self.super_coarse_proj = nn.Conv2d(3, self.embed_dim, kernel_size=56, stride=56)
@@ -142,6 +159,8 @@ class MultiScaleSplitVision(BaseVisionModule):
             head_dim=int(p_cfg.get("decision_head_dim", 192)),
             num_heads=int(p_cfg.get("decision_head_heads", 4)),
             num_layers=int(p_cfg.get("decision_head_layers", 2)),
+            num_commands=int(v_cfg.get("num_commands", NUM_NAV_COMMANDS)),
+            command_embed_dim=int(p_cfg.get("command_embed_dim", 64)),
         )
         self.pack_varlen = bool(p_cfg.get("pack_variable_length", False))
 
@@ -155,8 +174,7 @@ class MultiScaleSplitVision(BaseVisionModule):
         """Assemble mixed-resolution tokens matching target budget `rho`."""
         bsz, d_dim, h_c, w_c = coarse_grid.shape
         n_coarse = h_c * w_c
-        coarse_flat = coarse_grid.flatten(2).transpose(1, 2)  # [B, N_c, D]
-        # Reshape fine [B, D, 2*h_c, 2*w_c] -> [B, N_c, 4, D]
+        coarse_flat = coarse_grid.flatten(2).transpose(1, 2)
         fine_grouped = (
             fine_grid.reshape(bsz, d_dim, h_c, 2, w_c, 2)
             .permute(0, 2, 4, 3, 5, 1)
@@ -170,7 +188,7 @@ class MultiScaleSplitVision(BaseVisionModule):
         out_tokens_list = []
         out_area_list = []
         for b in range(bsz):
-            probs_b = split_probs[b]  # [N_c]
+            probs_b = split_probs[b]
             if num_splits > 0:
                 top_idx = torch.topk(probs_b, k=num_splits, largest=True).indices
                 split_mask = torch.zeros(n_coarse, dtype=torch.bool, device=probs_b.device)
@@ -178,12 +196,12 @@ class MultiScaleSplitVision(BaseVisionModule):
             else:
                 split_mask = torch.zeros(n_coarse, dtype=torch.bool, device=probs_b.device)
 
-            kept_coarse = coarse_flat[b][~split_mask]  # [N_keep, D]
+            kept_coarse = coarse_flat[b][~split_mask]
             kept_coarse_area = torch.full(
                 (kept_coarse.shape[0],), 4, dtype=torch.long, device=probs_b.device
             )
 
-            split_fine = fine_grouped[b][split_mask].reshape(-1, d_dim)  # [4*num_splits, D]
+            split_fine = fine_grouped[b][split_mask].reshape(-1, d_dim)
             split_fine_area = torch.ones(
                 (split_fine.shape[0],), dtype=torch.long, device=probs_b.device
             )
@@ -208,20 +226,18 @@ class MultiScaleSplitVision(BaseVisionModule):
         self,
         images: Any,
         ego_state: Optional[Any],
-        target_points: Optional[Any],
+        command: Optional[Any],
         rho: float = 0.70,
-        corridor_mask: Optional[Any] = None,
+        spatial_prior: Optional[Any] = None,
     ) -> Tuple[Any, Any, Dict[str, Any]]:
         t0 = time.perf_counter()
         if images.ndim == 5:
-            # Merge multi-tile input along width for stub geometry
             bsz, num_tiles, ch, h, w = images.shape
             x = images.permute(0, 2, 3, 1, 4).reshape(bsz, ch, h, num_tiles * w)
         else:
             x = images
             bsz = x.shape[0]
 
-        # Ensure dimensions divisible by 28
         h_pad = (28 - x.shape[-2] % 28) % 28
         w_pad = (28 - x.shape[-1] % 28) % 28
         if h_pad or w_pad:
@@ -237,7 +253,8 @@ class MultiScaleSplitVision(BaseVisionModule):
             coarse_flat,
             rho=float(rho),
             v_ego=v_ego,
-            corridor_mask=corridor_mask,
+            command=command,
+            spatial_prior=spatial_prior,
         )
         tokens, area_k, pack_info = self._select_mixed_tokens(
             fine_grid=fine_grid,
@@ -247,7 +264,7 @@ class MultiScaleSplitVision(BaseVisionModule):
         )
         t_patch_ms = (time.perf_counter() - t_patch_start) * 1000.0
 
-        # Placeholder ViT pass timing (Member 2 plugs in InternViT-300M varlen blocks here)
+        # Placeholder ViT timing (Member 2 plugs in InternViT-300M varlen blocks here)
         t_vit_start = time.perf_counter()
         tokens = tokens * (1.0 / math.sqrt(1.0))
         t_vit_ms = (time.perf_counter() - t_vit_start) * 1000.0

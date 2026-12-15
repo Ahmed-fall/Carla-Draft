@@ -1,7 +1,8 @@
-"""Shared CSV experiment logger (Integration Rule 3).
+"""Shared CSV experiment logger (Integration Rule 4).
 
-Every GPU / CARLA run logs run_id, git_commit, seed, rho, ADE/FDE or DS/SR,
-and ms/frame into `results/experiment_log.csv` before results are discussed.
+Every GPU / CARLA run logs run_id, git_commit, seed, rho, ADE/FDE or DS/SR/PSR,
+CSI/CIS/CFR/D50, and ms/frame into `results/experiment_log.csv` before results
+are discussed at check-ins.
 """
 
 from __future__ import annotations
@@ -28,10 +29,17 @@ EXPERIMENT_LOG_COLUMNS: List[str] = [
     "split",
     "ade",
     "fde",
+    "csi",
+    "cis",
+    "cfr",
     "ds",
     "sr",
     "rc",
     "is_score",
+    "psr",
+    "d50_m",
+    "d_feas_m",
+    "commitment_gap_m",
     "comfort_jerk",
     "stopping_dist_m",
     "ms_per_frame",
@@ -41,6 +49,8 @@ EXPERIMENT_LOG_COLUMNS: List[str] = [
     "peak_vram_gb",
     "kv_cache_mb",
     "budget_error",
+    "d_cmd",
+    "cmd_attn_mass",
     "shortcut_ratio",
     "injection_ade",
     "notes",
@@ -69,10 +79,17 @@ def log_experiment_run(
     split: str = "",
     ade: Optional[float] = None,
     fde: Optional[float] = None,
+    csi: Optional[float] = None,
+    cis: Optional[float] = None,
+    cfr: Optional[float] = None,
     ds: Optional[float] = None,
     sr: Optional[float] = None,
     rc: Optional[float] = None,
     is_score: Optional[float] = None,
+    psr: Optional[float] = None,
+    d50_m: Optional[float] = None,
+    d_feas_m: Optional[float] = None,
+    commitment_gap_m: Optional[float] = None,
     comfort_jerk: Optional[float] = None,
     stopping_dist_m: Optional[float] = None,
     ms_per_frame: Optional[float] = None,
@@ -82,6 +99,8 @@ def log_experiment_run(
     peak_vram_gb: Optional[float] = None,
     kv_cache_mb: Optional[float] = None,
     budget_error: Optional[float] = None,
+    d_cmd: Optional[float] = None,
+    cmd_attn_mass: Optional[float] = None,
     shortcut_ratio: Optional[float] = None,
     injection_ade: Optional[float] = None,
     notes: str = "",
@@ -92,6 +111,9 @@ def log_experiment_run(
     """Append one run row to the shared CSV log with advisory file locking."""
     target = Path(csv_path) if csv_path is not None else DEFAULT_LOG_CSV
     target.parent.mkdir(parents=True, exist_ok=True)
+
+    if commitment_gap_m is None and d50_m is not None and d_feas_m is not None:
+        commitment_gap_m = float(d50_m) - float(d_feas_m)
 
     row: Dict[str, str] = {
         "run_id": _fmt(run_id),
@@ -107,10 +129,17 @@ def log_experiment_run(
         "split": _fmt(split),
         "ade": _fmt(ade),
         "fde": _fmt(fde),
+        "csi": _fmt(csi),
+        "cis": _fmt(cis),
+        "cfr": _fmt(cfr),
         "ds": _fmt(ds),
         "sr": _fmt(sr),
         "rc": _fmt(rc),
         "is_score": _fmt(is_score),
+        "psr": _fmt(psr),
+        "d50_m": _fmt(d50_m),
+        "d_feas_m": _fmt(d_feas_m),
+        "commitment_gap_m": _fmt(commitment_gap_m),
         "comfort_jerk": _fmt(comfort_jerk),
         "stopping_dist_m": _fmt(stopping_dist_m),
         "ms_per_frame": _fmt(ms_per_frame),
@@ -120,6 +149,8 @@ def log_experiment_run(
         "peak_vram_gb": _fmt(peak_vram_gb),
         "kv_cache_mb": _fmt(kv_cache_mb),
         "budget_error": _fmt(budget_error),
+        "d_cmd": _fmt(d_cmd),
+        "cmd_attn_mass": _fmt(cmd_attn_mass),
         "shortcut_ratio": _fmt(shortcut_ratio),
         "injection_ade": _fmt(injection_ade),
         "notes": _fmt(notes),

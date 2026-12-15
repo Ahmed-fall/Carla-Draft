@@ -1,7 +1,11 @@
 # ==============================================================================
-# DriveSPLIT Unified Configuration
-# Shared across all 6 members. Swap vision modules via `vision.method` without
-# touching CARLA (M1) or Causal Harness (M5) evaluation code.
+# DriveSPLIT Unified Configuration (Updated Plan — Workstation-First Execution)
+#
+# Execution Policy (Integration Rule 2):
+#   - Local dev machines: coding & short unit tests (5-20 cached/synthetic frames,
+#     NO CARLA required locally).
+#   - Shared 24 GB+ GPU workstation: CARLA 0.9.15 + Bench2Drive rollouts, long
+#     PPO training runs, and CUDA profiling via the sequential GPU queue.
 # ==============================================================================
 
 experiment:
@@ -13,15 +17,26 @@ experiment:
   log_csv: "results/experiment_log.csv"
   output_dir: "outputs"
 
+# Workstation & sequential GPU queue settings (Integration Rule 2)
+workstation:
+  host: "${WORKSTATION_HOST:-workstation}"
+  user: "${WORKSTATION_USER:-ahmed}"
+  remote_repo_dir: "${WORKSTATION_REPO_DIR:-~/projects/drivesplit}"
+  conda_env: "${WORKSTATION_CONDA_ENV:-drivesplit}"
+  queue_dir: "${DRIVESPLIT_QUEUE_DIR:-.gpu_queue}"
+  gpu_id: 0
+  daytime_max_frames: 20               # Daytime slots: short tests (5-20 cached frames)
+
 paths:
   carla_root: "${CARLA_ROOT:-third_party/CARLA_0.9.15}"
   bench2drive_root: "${BENCH2DRIVE_ROOT:-third_party/Bench2Drive}"
   simlingo_root: "${SIMLINGO_ROOT:-third_party/simlingo}"
+  l2d_root: "${L2D_ROOT:-third_party/CARLA-Language2Drive}"
   simlingo_checkpoint: "${SIMLINGO_CKPT:-checkpoints/simlingo}"
   offline_data_dir: "${OFFLINE_DATA_DIR:-data/simlingo_10k}"
   route_splits_dir: "configs/routes"
 
-# Upstream pinned commits (updated once cloned via scripts/setup_carla_bench2drive.sh)
+# Upstream pinned commits (recorded on the workstation via scripts/setup_carla_bench2drive.sh)
 upstream_pins:
   simlingo_repo: "https://github.com/RenzKa/simlingo.git"
   simlingo_commit: "main"
@@ -31,9 +46,10 @@ upstream_pins:
   carla_version: "0.9.15"
 
 # Shared Vision Interface (Integration Rule 1)
-# forward(images, ego_state, target_points, rho) -> (tokens, area_k, aux_timing)
+# forward(images, ego_state, command, rho) -> (tokens, area_k, aux_timing)
+# Strictly vision-only at inference (NO HD-map leakage).
 vision:
-  method: "vanilla"                    # vanilla | split | drivesplit | apt | lofi | tome
+  method: "vanilla"                    # vanilla | split | split_route_only | drivesplit | apt | lofi | tome
   rho: 1.0                             # Active token fraction relative to 512 dense tokens (0.35..0.85 when compressed)
   rho_range: [0.35, 0.85]
   rho_eval_grid: [0.70, 0.50, 0.35]
@@ -41,12 +57,14 @@ vision:
   image_size: [448, 448]               # InternViT-300M tile resolution
   num_tiles: 2                         # Front camera tile layout matching 512 tokens after pixel-unshuffle
   embed_dim: 1024                      # InternViT-300M hidden dim
+  num_commands: 7                      # CARLA RoadOption enum (0..6)
   patch_scales:
     fine: 14                           # k = 1
     medium: 28                         # k = 4
     coarse: 56                         # k = 16
   use_flash_attention: true
-  use_area_log_bias: false             # Set true for DriveSPLIT + Log-Bias (M4)
+  use_command_conditioning: true       # False for Phase 2 Route-Only SPLIT ablation
+  use_area_log_bias: false             # Controlled ablation row (M4)
   checkpoint_path: null                # Optional M2/M3/M4 trained module weights
 
 # Member 2: Multi-Scale Patchifier & Warm-Start SPLIT
@@ -54,12 +72,13 @@ patchifier:
   decision_head_dim: 192               # Targets ~1.1M-parameter cross-attention decision head
   decision_head_heads: 4
   decision_head_layers: 2
+  command_embed_dim: 64
   warmstart_epochs: 1
   warmstart_lr: 3.0e-4
   warmstart_rho: 0.70
   pack_variable_length: true
 
-# Member 3: Dynamic Budget Policy (PPO + Kinematic Corridor)
+# Member 3: Dynamic Budget Policy (PPO + Vision-Only Command-Aware Prior)
 policy:
   enabled: false
   ppo_clip_eps: 0.2
@@ -72,20 +91,30 @@ policy:
   lagrangian_eta: 0.05                 # Dual step size eta_lambda
   freeze_vit: true
   freeze_llm: true
-  corridor:
-    camera_width: 1024
-    camera_height: 512
-    fov_deg: 110.0
-    cam_pos_xyz: [1.3, 0.0, 2.3]       # Ego-frame front camera mount (m)
-    lane_half_width_m: 1.75
-    reaction_time_s: 1.5
-    max_decel_mps2: 6.0
+  spatial_prior:
+    # Strictly vision-only image-plane prior from (v_ego, command) — NO HD-map projection
+    horizon_v_frac: 0.45               # Approximate image horizon row fraction
+    max_speed_mps: 30.0
+    lateral_shift_frac: 0.24           # Horizontal bias shift for LEFT / RIGHT commands
+    lane_change_shift_frac: 0.16       # Horizontal bias shift for CHANGE_LANE_* commands
+    sigma_u: 0.22
+    sigma_v: 0.20
 
-# Member 4: Attention Calibration & Matched-Budget Baselines
+# Member 4: Command Adherence Audit, Setup Checks A-C, & Matched-Budget Baselines
 calibration:
-  enable_area_log_bias: true           # +log(k) on visual attention logits in Qwen2-0.5B
+  checks_ac:
+    expected_eval_route_as: "command"  # Check A: navigation prompt mode (command-only vs target_point)
+    expected_user_flag: true           # Check B: command prompt flag enabled
+    expected_hist_len: 1               # Check C: hist_len=1 verification
+  audit:
+    num_junction_frames: 500           # ~500 junction frames for offline CSI/CIS/D_feas audit
+    max_lat_accel_mps2: 3.5            # Kinematic feasibility oracle (D_feas) lateral accel limit
+    max_decel_mps2: 6.0                # Kinematic feasibility oracle longitudinal decel limit
+    reaction_time_s: 0.5
+    lane_switch_offset_m: 3.5
+  enable_area_log_bias: false          # Controlled ablation row (+log k on Qwen2-0.5B visual logits)
   lora_alignment:
-    enabled: false                     # Triggered if offline L2 drift > 8% at rho=0.50
+    enabled: false                     # Deferred unless Phase 0 shows vanilla SimLingo fails in command-only mode
     rank: 8
     alpha: 16
     epochs: 2
@@ -96,7 +125,7 @@ calibration:
     lofi_svd_rank: 16
     tome_merge_layers: [6, 12, 18]
 
-# Member 1: CARLA Simulation, Closed-Loop Evaluation, & Latency Wrapper
+# Member 1: CARLA Simulation (Workstation Only), Closed-Loop Eval, Latency Wrapper, & Junction Suite
 carla:
   host: "127.0.0.1"
   port: 2000
@@ -112,26 +141,35 @@ carla:
     synthetic_delay_ms: null           # Set e.g. 500.0 for synthetic 500 ms delay verification
     warmup_ticks: 0
     log_step_telemetry: true
+  junction_suite:
+    # Scoped junction command-switching suite (top 4 checkpoints only)
+    reuse_l2d_pcus: true               # Reuse CARLA-Language2Drive PCUs if compatible with 0.9.15
+    max_junctions: 20                  # Capped at 20 junctions x 3 distances x 2 exits = 120 runs
+    distances_m: [15.0, 30.0, 50.0]    # Start distances before junction for D50 curve
+    exits_per_junction: 2              # Paired feasible commands (e.g., LEFT vs STRAIGHT / RIGHT)
+    top_k_checkpoints: 4
   timeout_s: 300.0
   fps_render: 20
 
 # Member 5: Causal Interventions & Shortcut Audit
 causal:
-  injection_ade_threshold_m: 1.0e-3    # Must pass (< 1e-3 m) before causal tests
+  injection_ade_threshold_m: 1.0e-3    # Must pass (< 1e-3 m) before any causal test
   deterministic_decoding: true
   interventions:
     - "cam_blank"
     - "e_swap"
+    - "cmd_swap"
     - "paraphrase"
     - "swap"
     - "negate"
   weather_conditions: ["clean", "rainy_noisy"]
   num_audit_frames: 500
 
-# Member 6: Data Loader, GPU Profiling & Statistical Reporting
+# Member 6: Junction-Indexed 10K DataLoader, GPU Profiling & Statistical Reporting
 profiling:
   num_offline_shards: 2                # 2-3 shards (~10K frames, 15-20 GB); NEVER full 600 GB
   max_frames: 10000
+  junction_distance_threshold_m: 60.0  # Tag frames within 60 m of a junction for M4/M5 audits
   batch_size: 8
   num_workers: 4
   warmup_iters: 20

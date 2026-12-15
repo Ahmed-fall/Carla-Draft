@@ -1,7 +1,7 @@
 """Member 4: Matched-Budget Visual Compression Baselines (APT, LoFi, ToMe).
 
-All three baselines conform to Integration Rule 1:
-    forward(images, ego_state, target_points, rho) -> (tokens, area_k, aux_timing)
+All three baselines conform to Integration Rule 1 (Updated Plan):
+    forward(images, ego_state, command, rho) -> (tokens, area_k, aux_timing)
 """
 
 from __future__ import annotations
@@ -32,11 +32,7 @@ class _MatchedBudgetBaselineBase(BaseVisionModule):
 
 @register_vision_module("apt")
 class APTVisionBaseline(_MatchedBudgetBaselineBase):
-    """APT (Pixel-Entropy Adaptive Patch Tokenization) baseline stub.
-
-    Member 4 TODO: Replace patch-variance proxy with true local pixel-entropy
-    scoring on the input image before InternViT encoding.
-    """
+    """APT (Pixel-Entropy Adaptive Patch Tokenization) baseline stub."""
 
     method_name = "apt"
 
@@ -44,16 +40,15 @@ class APTVisionBaseline(_MatchedBudgetBaselineBase):
         self,
         images: Any,
         ego_state: Optional[Any],
-        target_points: Optional[Any],
+        command: Optional[Any],
         rho: float = 0.50,
     ) -> Tuple[Any, Any, Dict[str, Any]]:
         t0 = time.perf_counter()
-        dense_tokens, _, dense_aux = self.dense_encoder(images, ego_state, target_points, rho=1.0)
+        dense_tokens, _, dense_aux = self.dense_encoder(images, ego_state, command, rho=1.0)
         bsz, n_tok, _ = dense_tokens.shape
         k_keep = self._target_k(n_tok, rho)
 
-        # Stub scoring: token feature variance as fast proxy until M4 plugs in pixel entropy
-        scores = dense_tokens.var(dim=-1)  # [B, N]
+        scores = dense_tokens.var(dim=-1)
         top_idx = torch.topk(scores, k=k_keep, dim=-1).indices
         top_idx, _ = torch.sort(top_idx, dim=-1)
         gather_idx = top_idx.unsqueeze(-1).expand(-1, -1, dense_tokens.shape[-1])
@@ -73,11 +68,7 @@ class APTVisionBaseline(_MatchedBudgetBaselineBase):
 
 @register_vision_module("lofi")
 class LoFiVisionBaseline(_MatchedBudgetBaselineBase):
-    """LoFi / SVD-Prune (Post-ViT Leverage-Score Pruning) baseline stub.
-
-    Member 4 TODO: Hook full InternViT-300M output and prune via top-r SVD
-    statistical leverage scores before Qwen2-0.5B prefill.
-    """
+    """LoFi / SVD-Prune (Post-ViT Leverage-Score Pruning) baseline stub."""
 
     method_name = "lofi"
 
@@ -85,11 +76,11 @@ class LoFiVisionBaseline(_MatchedBudgetBaselineBase):
         self,
         images: Any,
         ego_state: Optional[Any],
-        target_points: Optional[Any],
+        command: Optional[Any],
         rho: float = 0.50,
     ) -> Tuple[Any, Any, Dict[str, Any]]:
         t0 = time.perf_counter()
-        dense_tokens, _, dense_aux = self.dense_encoder(images, ego_state, target_points, rho=1.0)
+        dense_tokens, _, dense_aux = self.dense_encoder(images, ego_state, command, rho=1.0)
         bsz, n_tok, _ = dense_tokens.shape
         k_keep = self._target_k(n_tok, rho)
         rank = min(
@@ -98,7 +89,6 @@ class LoFiVisionBaseline(_MatchedBudgetBaselineBase):
             dense_tokens.shape[-1],
         )
 
-        # Approximate leverage scores via truncated SVD of token matrix
         kept_list = []
         for b in range(bsz):
             u, _, _ = torch.linalg.svd(dense_tokens[b].float(), full_matrices=False)
@@ -123,11 +113,7 @@ class LoFiVisionBaseline(_MatchedBudgetBaselineBase):
 
 @register_vision_module("tome")
 class ToMeVisionBaseline(_MatchedBudgetBaselineBase):
-    """ToMe (Token Merging) baseline stub tracking merged token area `area_k`.
-
-    Member 4 TODO: Insert bipartite soft-matching token merging inside InternViT
-    transformer blocks with exact merged-cluster size tracking in `area_k`.
-    """
+    """ToMe (Token Merging) baseline stub tracking merged token area `area_k`."""
 
     method_name = "tome"
 
@@ -135,22 +121,19 @@ class ToMeVisionBaseline(_MatchedBudgetBaselineBase):
         self,
         images: Any,
         ego_state: Optional[Any],
-        target_points: Optional[Any],
+        command: Optional[Any],
         rho: float = 0.50,
     ) -> Tuple[Any, Any, Dict[str, Any]]:
         t0 = time.perf_counter()
-        dense_tokens, _, dense_aux = self.dense_encoder(images, ego_state, target_points, rho=1.0)
-        bsz, n_tok, d_dim = dense_tokens.shape
+        dense_tokens, _, dense_aux = self.dense_encoder(images, ego_state, command, rho=1.0)
+        bsz, n_tok, _ = dense_tokens.shape
         k_keep = self._target_k(n_tok, rho)
 
-        # Stub: pair-merge adjacent tokens until matching budget, tracking merged counts in area_k
         if k_keep >= n_tok:
             tokens = dense_tokens
             area_k = torch.ones((bsz, n_tok), dtype=torch.long, device=tokens.device)
         else:
-            stride = max(1, n_tok // k_keep)
-            num_chunks = k_keep
-            chunks = torch.chunk(dense_tokens, chunks=num_chunks, dim=1)
+            chunks = torch.chunk(dense_tokens, chunks=k_keep, dim=1)
             merged_tokens = [c.mean(dim=1, keepdim=True) for c in chunks]
             merged_areas = [
                 torch.full((bsz, 1), c.shape[1], dtype=torch.long, device=dense_tokens.device)
@@ -158,7 +141,6 @@ class ToMeVisionBaseline(_MatchedBudgetBaselineBase):
             ]
             tokens = torch.cat(merged_tokens, dim=1)
             area_k = torch.cat(merged_areas, dim=1)
-            _ = stride
 
         actual_k = int(tokens.shape[1])
         aux_timing = {

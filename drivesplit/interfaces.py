@@ -1,18 +1,20 @@
-"""Shared Vision Module Contract (Integration Rule 1).
+"""Shared Vision Module Contract (Integration Rule 1 — Updated Plan).
 
-Every vision module owned by Member 2 (SPLIT), Member 3 (Dynamic PPO Policy),
-and Member 4 (APT / LoFi / ToMe / Log-Bias) MUST implement:
+Every vision module owned by Member 2 (SPLIT), Member 3 (Dynamic Command-Aware
+PPO Policy), and Member 4 (APT / LoFi / ToMe / Log-Bias ablation) MUST implement:
 
-    forward(images, ego_state, target_points, rho) -> (tokens, area_k, aux_timing)
+    forward(images, ego_state, command, rho) -> (tokens, area_k, aux_timing)
 
-This allows Member 1 (CARLA closed-loop evaluator) and Member 5 (Causal Harness)
-to swap any model through a single `vision.method` flag in `config.yaml` without
-modifying evaluation code.
+Strictly vision-only at inference: NO HD-map exit projection or target-point
+leakage is permitted in `forward`. This allows Member 1 (CARLA closed-loop
+evaluator & junction command-switching suite) and Member 5 (Causal Harness)
+to swap any model via one `vision.method` flag in `config.yaml`.
 """
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from enum import IntEnum
 from typing import Any, Dict, NamedTuple, Optional, Tuple
 
 try:
@@ -30,6 +32,19 @@ except ImportError:  # pragma: no cover - pure-Python fallback for non-GPU tools
     _BASE_MODULE = _FallbackModule
 
 
+class NavigationCommand(IntEnum):
+    """Canonical CARLA / Bench2Drive discrete high-level navigation commands (RoadOption)."""
+
+    VOID = 0
+    LEFT = 1
+    RIGHT = 2
+    STRAIGHT = 3
+    LANE_FOLLOW = 4
+    CHANGE_LANE_LEFT = 5
+    CHANGE_LANE_RIGHT = 6
+
+
+NUM_NAV_COMMANDS = 7
 VALID_PATCH_AREAS = (1, 4, 16)
 REQUIRED_AUX_TIMING_KEYS = ("t_patch_ms", "t_vit_ms", "effective_rho", "num_tokens")
 
@@ -37,12 +52,12 @@ REQUIRED_AUX_TIMING_KEYS = ("t_patch_ms", "t_vit_ms", "effective_rho", "num_toke
 class VisionOutput(NamedTuple):
     """Structured tuple returned by every DriveSPLIT vision module.
 
-    Because `VisionOutput` subclasses `tuple`, callers can unpack directly:
-        tokens, area_k, aux_timing = vision_module(images, ego_state, target_points, rho)
+    Callers unpack directly:
+        tokens, area_k, aux_timing = vision_module(images, ego_state, command, rho)
     """
 
-    tokens: Any  # Tensor[B, N, D] or packed Tensor[total_N, D] (with cu_seqlens in aux_timing)
-    area_k: Any  # Tensor[B, N] or Tensor[total_N], integer patch area k in {1, 4, 16}
+    tokens: Any  # Tensor[B, N, D] or packed Tensor[sum_N, D] (with cu_seqlens in aux_timing)
+    area_k: Any  # Tensor[B, N] or Tensor[sum_N], integer patch area k in {1, 4, 16}
     aux_timing: Dict[str, Any]  # Timing & diagnostics dict (ms, effective_rho, cu_seqlens, ...)
 
 
@@ -64,24 +79,25 @@ class BaseVisionModule(_BASE_MODULE, ABC):  # type: ignore[misc]
         self,
         images: Any,
         ego_state: Optional[Any],
-        target_points: Optional[Any],
+        command: Optional[Any],
         rho: float = 1.0,
     ) -> Tuple[Any, Any, Dict[str, Any]]:
-        """Encode camera frames into visual tokens under target token budget `rho`.
+        """Encode camera frames into visual tokens under target budget `rho`.
 
         Args:
             images: Front camera tensor `[B, C, H, W]` or tiled `[B, T, C, H, W]`.
             ego_state: Ego telemetry tensor `[B, E]` (index 0 = ego speed `v_ego` m/s).
-            target_points: Navigation target points `[B, K, 2]` in ego frame (x, y meters).
+            command: High-level navigation command tensor `[B]` (int IDs in `NavigationCommand`)
+                or precomputed command embedding `[B, D_cmd]`. Strictly vision-only (no HD-map).
             rho: Target active visual token fraction in `(0, 1]` relative to 512 tokens.
 
         Returns:
             Tuple `(tokens, area_k, aux_timing)`:
               - `tokens`: Visual feature tensor `[B, N, D]` (or packed `[sum_N, D]`).
               - `area_k`: Patch area factor per visual token (`1`, `4`, or `16`) matching `tokens`
-                leading dimensions, used by Member 4's `+log(k)` Patch-Area Log-Bias.
+                leading dimensions, used by Member 4's `+log(k)` Patch-Area Log-Bias ablation.
               - `aux_timing`: Dict containing at least `t_patch_ms`, `t_vit_ms`, `effective_rho`,
-                `num_tokens`, plus optional `cu_seqlens`, `max_seqlen`, `split_probs`, `corridor_mask`.
+                `num_tokens`, plus optional `cu_seqlens`, `max_seqlen`, `split_probs`, `spatial_prior`.
         """
         raise NotImplementedError
 

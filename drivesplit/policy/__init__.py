@@ -1,13 +1,19 @@
-"""Member 3: Dynamic Budget Policy (PPO + Kinematic Corridor)."""
+"""Member 3: Dynamic Budget Policy (PPO + Vision-Only Command-Aware Prior)."""
 
-from drivesplit.policy.corridor_projector import CorridorConfig, project_stopping_corridor
-from drivesplit.policy.drivesplit_model import DriveSPLITVision
+from drivesplit.policy.drivesplit_model import DriveSPLITVision, RouteOnlySplitVision
 from drivesplit.policy.ppo_lagrangian import LagrangianBudgetController, PPOLagrangianConfig
+from drivesplit.policy.spatial_prior import (
+    SpatialPriorConfig,
+    build_spatial_prior_tensor,
+    build_vision_only_spatial_prior,
+)
 
 __all__ = [
-    "CorridorConfig",
     "DriveSPLITVision",
     "LagrangianBudgetController",
     "PPOLagrangianConfig",
-    "project_stopping_corridor",
+    "RouteOnlySplitVision",
+    "SpatialPriorConfig",
+    "build_spatial_prior_tensor",
+    "build_vision_only_spatial_prior",
 ]

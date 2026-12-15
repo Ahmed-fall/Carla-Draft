@@ -1,7 +1,7 @@
 """Vanilla 512-token SimLingo Vision Baseline (Reference Implementation).
 
-Conforms to Integration Rule 1:
-    forward(images, ego_state, target_points, rho) -> (tokens, area_k, aux_timing)
+Conforms to Integration Rule 1 (Updated Plan):
+    forward(images, ego_state, command, rho) -> (tokens, area_k, aux_timing)
 """
 
 from __future__ import annotations
@@ -22,12 +22,7 @@ except ImportError:  # pragma: no cover
 
 @register_vision_module("vanilla")
 class VanillaSimLingoVision(BaseVisionModule):
-    """Dense 512-token baseline vision module (all tokens fine, area_k = 1).
-
-    In full SimLingo integration, attach InternViT-300M as `self.vit_backbone`.
-    When `vit_backbone` is None (unit/interface tests), uses a lightweight
-    adaptive pooled projection preserving exact `[B, 512, D]` token geometry.
-    """
+    """Dense 512-token baseline vision module (all tokens fine, area_k = 1)."""
 
     method_name = "vanilla"
 
@@ -47,7 +42,7 @@ class VanillaSimLingoVision(BaseVisionModule):
         self,
         images: Any,
         ego_state: Optional[Any],
-        target_points: Optional[Any],
+        command: Optional[Any],
         rho: float = 1.0,
     ) -> Tuple[Any, Any, Dict[str, Any]]:
         if torch is None:
@@ -55,7 +50,6 @@ class VanillaSimLingoVision(BaseVisionModule):
 
         t0 = time.perf_counter()
         if images.ndim == 5:
-            # Tiled input [B, T, C, H, W] -> flatten tiles into batch for ViT
             bsz, num_tiles, ch, h, w = images.shape
             x = images.reshape(bsz * num_tiles, ch, h, w)
         else:
@@ -71,10 +65,10 @@ class VanillaSimLingoVision(BaseVisionModule):
             t_patch_ms = 0.0
             t_vit_ms = (time.perf_counter() - t_patch_start) * 1000.0
         else:
-            feat = self.patch_proj(x)  # [B*T, D, H', W']
+            feat = self.patch_proj(x)
             t_patch_ms = (time.perf_counter() - t_patch_start) * 1000.0
             t_vit_start = time.perf_counter()
-            feat = feat.flatten(2).transpose(1, 2)  # [B*T, N_tile, D]
+            feat = feat.flatten(2).transpose(1, 2)
             tokens = feat.reshape(bsz, -1, self.embed_dim)
             if tokens.shape[1] != self.base_num_tokens:
                 tokens = torch.nn.functional.interpolate(
