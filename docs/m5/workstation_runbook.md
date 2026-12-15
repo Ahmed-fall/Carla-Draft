@@ -49,20 +49,16 @@ python -m drivesplit.causal.run_phase1 causal.phase1.num_frames=5     # smoke te
 python -m drivesplit.causal.run_phase1 causal.phase1.num_frames=100   # timing check before the full run
 python -m drivesplit.causal.run_phase1                                # 1,000 frames, fp32, seed 42
 ```
-Per frame this runs 7 generations (clean, CAM_BLANK regen, 5 corruptions) and 5 teacher-forced
-passes (SELF, PARAPHRASE, NEGATE, DELETE, CAM_BLANK held). Generation has no KV cache, so check
+Per frame this runs 9 generations (clean, CAM_BLANK, 2 ego swaps, 5 corruptions) and 8
+teacher-forced passes (SELF, PARAPHRASE, NEGATE, SWAP, DELETE, CAM_BLANK, 2 ego swaps). Generation has no KV cache, so check
 the per-frame time on the 100-frame run before starting the 1,000-frame run. Subsets:
 `causal.phase1.ops=SELF,NEGATE,DELETE,CAM_BLANK`.
 
 Each run writes `results/<run_id>/frames.parquet` and `results/<run_id>/summary.json`. It
 writes nothing to `experiment_log.csv` yet (see metrics.md C.4).
 
-Settings that need Yassin's decision (metrics.md C.1, C.2); without them those parts are off:
-```bash
-causal.phase1.donor_rule=same_shard_other_route          # enables SWAP, ES_SWAP_SPEED, ES_SWAP_TP
-causal.phase1.follow_through.speed_method=simlingo_end   # enables follow-through ...
-causal.phase1.follow_through.stopped_rule=floor          # ... (both are needed)
-```
+Decided settings are the config defaults (metrics.md C.1, C.2): `donor_rule=same_shard_other_route`
+(SWAP, ES_SWAP_SPEED, ES_SWAP_TP on) and follow-through `simlingo_end` + `floor`.
 Smoke test on the real model first: `M5_RUN_GPU=1 pytest -q -s tests/causal/test_phase1_gpu.py`.
 
 Tables and figures for a run (written to `results/<run_id>/report/`):

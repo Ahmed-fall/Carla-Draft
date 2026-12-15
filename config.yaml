@@ -148,11 +148,11 @@ causal:
     run_id: null                       # null -> m5_phase1_<model>_<dtype>_s<seed>_<timestamp>
     seed: 42
     num_frames: 1000
-    ops: null                          # null -> all unblocked ops; or e.g. "NEGATE,DELETE,CAM_BLANK"
-    donor_rule: null                   # REQUIRED for SWAP / ES_SWAP_*: same_shard_other_route | other_shard (metrics.md C.1)
-    follow_through:                    # both null -> follow_through not computed (metrics.md C.2)
-      speed_method: null               # simlingo_end | last_segment
-      stopped_rule: null               # literal | floor | exclude
+    ops: null                          # null -> all ops (donor ops need donor_rule); or e.g. "NEGATE,DELETE,CAM_BLANK"
+    donor_rule: "same_shard_other_route"   # decided (metrics.md C.1); other_shard | null (null = no donor ops)
+    follow_through:                    # decided (metrics.md C.2); both null -> not computed
+      speed_method: "simlingo_end"     # simlingo_end | last_segment
+      stopped_rule: "floor"            # literal | floor | exclude
     bootstrap_resamples: 10000         # CIs for rho/MS: M5 frame bootstrap (flagged, metrics.md C.10); 0 = off
 
 # Member 6: Data Loader, GPU Profiling & Statistical Reporting

@@ -13,6 +13,7 @@ pytest.importorskip("hydra")
 pytest.importorskip("pytorch_lightning")
 
 from drivesplit.causal import labels as L  # noqa: E402
+from drivesplit.causal import phase1 as P  # noqa: E402
 from drivesplit.causal import run_phase1  # noqa: E402
 from drivesplit.causal import text as T  # noqa: E402
 from drivesplit.causal.adapters.simlingo_adapter import SimLingoAdapter  # noqa: E402
@@ -41,6 +42,7 @@ def _main(tmp_path, recs, model, tok, *extra):
                                                   dtype=torch.float32, num_image_tokens=F.NUM_IMAGE_TOKENS,
                                                   max_new_tokens=int(p["max_new_tokens"])),
         source_factory=lambda p: recs[: int(p["num_frames"])],
+        pool_factory=lambda p: recs,
         lexicon_factory=lambda: L.Lexicon.from_subsentences(SUB),
         bank_factory=lambda: T.TemplateBank({}),
     )
@@ -52,9 +54,13 @@ def test_cli_end_to_end(tmp_path: Path, fake_fcntl) -> None:
     assert _main(tmp_path, recs, model, tok) == 0
     df = pd.read_parquet(tmp_path / "p1" / "frames.parquet")
     assert df["frame_id"].nunique() == 2
-    assert len(df) == 2 * 11
-    assert set(df["intervention"]) == {"SELF", "PARAPHRASE", "NEGATE", "DELETE", "CAM_BLANK",
-                                       "NOISE_30", "NOISE_50", "FOG_0.3", "FOG_0.7", "DARK"}
+    # decided defaults: all ops incl. donor ops (same_shard_other_route) -> 16 rows per frame
+    assert len(df) == 2 * 16
+    assert set(df["intervention"]) == set(P.ALL_OPS)
+    # all synthetic frames share route "R": no donor under same_shard_other_route -> skipped, not dropped
+    assert df[df["intervention"] == "ES_SWAP_TP"]["skipped"].str.contains("no ES_SWAP_TP donor").all()
+    # follow-through on by default (simlingo_end + floor); tiny model text has no decision -> None
+    assert df["follow_through"].isna().all()
     # the tiny model's text has no decision sentence: PARAPHRASE / NEGATE are skipped, DELETE is not
     assert df[df["intervention"] == "NEGATE"]["skipped"].notna().all()
     assert df[df["intervention"] == "DELETE"]["ade_p"].notna().all()
@@ -64,6 +70,8 @@ def test_cli_end_to_end(tmp_path: Path, fake_fcntl) -> None:
     assert (df[df["intervention"] == "DARK"]["ade_p"] > 0).all()
     s = json.loads((tmp_path / "p1" / "summary.json").read_text())
     assert s["n_frames"] == 2 and s["ops"][0] == "SELF"
+    assert s["donor_rule"] == "same_shard_other_route"
+    assert s["follow_through_rule"] == {"speed_method": "simlingo_end", "stopped_rule": "floor"}
     assert "ms__ade_p" in s and "CAM_BLANK/regen" in s["medians"]
 
 
@@ -74,7 +82,8 @@ def test_cli_ops_subset_and_blocked(tmp_path: Path, fake_fcntl) -> None:
     df = pd.read_parquet(tmp_path / "p1" / "frames.parquet")
     assert set(df["intervention"]) == {"SELF", "DELETE"}
     with pytest.raises(ValueError, match="blocked"):
-        _main(tmp_path, recs, model, tok, "causal.phase1.run_id=p2", "causal.phase1.ops=SWAP")
+        _main(tmp_path, recs, model, tok, "causal.phase1.run_id=p2", "causal.phase1.ops=SWAP",
+              "causal.phase1.donor_rule=null")
 
 
 def test_cli_with_donor_rule(tmp_path: Path, fake_fcntl) -> None:
@@ -111,7 +120,7 @@ def test_cli_follow_through_options(tmp_path: Path, fake_fcntl) -> None:
     recs = _records(tmp_path, 1)
     base = ["causal.phase1.ops=SELF"]
     with pytest.raises(ValueError, match="stopped_rule"):
-        _main(tmp_path, recs, model, tok, *base, "causal.phase1.follow_through.speed_method=simlingo_end")
+        _main(tmp_path, recs, model, tok, *base, "causal.phase1.follow_through.stopped_rule=null")
     assert _main(tmp_path, recs, model, tok, *base, "causal.phase1.run_id=p4",
                  "causal.phase1.follow_through.speed_method=simlingo_end",
                  "causal.phase1.follow_through.stopped_rule=floor") == 0

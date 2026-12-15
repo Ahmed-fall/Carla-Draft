@@ -1,8 +1,8 @@
 # M5 metrics and intervention definitions
 
 Section A is handoff Section 5, copied verbatim; nothing in it has been changed. Section B
-lists how Phase 0 reads it where the text allows more than one reading. Section C lists open
-questions that need a decision from Yassin or the lead before Phase 1.
+lists how Phase 0 reads it where the text allows more than one reading. Section C lists the
+questions that needed a decision; decided items are marked.
 
 ## A. Frozen definitions (handoff Section 5, verbatim)
 
@@ -86,8 +86,8 @@ Summary rows (aggregates) go to M6's `experiment_log.csv`; per-frame rows go to 
 
 ## C. Open questions (definitions unchanged until decided)
 
-1. Donor rule: "same shard" and "never the same route/scenario" cannot both hold if "scenario" means the scenario type, because each local shard is one scenario type. A route directory is one scenario instance (e.g. `Town01_Rep0_Town01_Scenario8_4_route0_…`), so "route/scenario" can also be read as that instance. **Both readings are implemented; the run must choose one** with `causal.phase1.donor_rule`: `same_shard_other_route` (same scenario type, different route; recommended, it satisfies both clauses) or `other_shard`. Every one of the 1,000 sample frames has a SWAP, ES_SWAP_SPEED and ES_SWAP_TP donor under either rule.
-2. Follow-through for stop/slow on frames that are already stopped: `end < v − 1 m/s` cannot hold when v < 1 m/s, and the "speed-waypoint-derived speed" is undefined. **Both parts are options with no default** (`causal.phase1.follow_through`): `speed_method` = `simlingo_end` (SimLingo's `get_desired_end_speed`: |q_w[-3] − q_w[-1]| × 2, the speed over the last 0.5 s; recommended) or `last_segment` (|q_w[-1] − q_w[-2]| / 0.25); `stopped_rule` = `literal` (always fails), `floor` (end < max(v − 1, 0.5) on every frame) or `exclude` (v < 1 not counted).
+1. Donor rule (**decided by Yassin: `same_shard_other_route`**, the config default): donors come from the same shard (scenario type) and a different route; a route directory is one scenario instance, so "never the same route/scenario" is read as that instance. The other reading, `other_shard`, stays available in `causal.phase1.donor_rule`. Every one of the 1,000 sample frames has a SWAP, ES_SWAP_SPEED and ES_SWAP_TP donor.
+2. Follow-through (**decided by Yassin: `simlingo_end` with `floor`**, the config default): end speed = |q_w[-3] − q_w[-1]| × 2 (SimLingo's `get_desired_end_speed`, the speed over the last 0.5 s); stop/slow pass when end speed < max(v − 1, 0.5) m/s, so a frame that is already stopped passes when it stays below 0.5 m/s; accel passes when end speed > v + 1. Alternatives (`last_segment`; `literal`, `exclude`) stay in `causal.phase1.follow_through`.
 3. Mask modes for ego interventions under a policy conditioned on v_ego and the target points.
 4. Commentary mode (regen or held) and mask mode of the d_CAMBLANK denominator in ρ_op and SR.
 5. Corruptions: apply after crop and before the 1024×359→896×448 resize, or after the resize?
