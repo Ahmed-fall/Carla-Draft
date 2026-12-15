@@ -59,10 +59,25 @@ def test_build_sparse_positional_embeddings_uses_scale_aware_pos_and_cls():
         grid_hw_by_patch_size={14: (2, 2), 28: (1, 1)},
     )
     assert out.shape == (1, 1 + 3, d)
+    assert out.ndim == 3
     assert torch.allclose(out[0, 0], cls_pos[0, 0])  # CLS+pos
     assert torch.allclose(out[0, 1], torch.full((d,), 1.0) + 100.0)  # 28 pos
     assert torch.allclose(out[0, 2], torch.full((d,), 2.0) + 11.0)   # 14 idx (0,1)=1
     assert torch.allclose(out[0, 3], torch.full((d,), 3.0) + 12.0)   # 14 idx (1,0)=2
+
+    # Unbatched [N,D] input should return [1+N,D].
+    out2 = build_sparse_positional_embeddings(
+        selected_patch_embeds=patch_embeds[0],
+        selected_patch_size=patch_size[0],
+        selected_row=row[0],
+        selected_col=col[0],
+        pos_embed_by_patch_size={14: pos14, 28: pos28},
+        cls_pos_embed=cls_pos,
+        grid_hw_by_patch_size={14: (2, 2), 28: (1, 1)},
+    )
+    assert out2.shape == (1 + 3, d)
+    assert out2.ndim == 2
+    assert torch.allclose(out2[0], cls_pos[0, 0])
 
 
 def test_run_internvit_encoder_persample_no_cross_sample_leakage():
@@ -80,6 +95,9 @@ def test_run_internvit_encoder_persample_no_cross_sample_leakage():
     assert torch.allclose(spatial_out[0], emb1[:, 1:, :] * (1.0 + 3 / 100.0))
     assert torch.allclose(spatial_out[1], emb2[:, 1:, :] * (1.0 + 5 / 100.0))
     assert cls_out[0].shape == (1, 4)
+    assert cls_out[1].shape == (1, 4)
+    assert spatial_out[0].shape == (1, 2, 4)
+    assert spatial_out[1].shape == (1, 4, 4)
 
 
 def test_dense_pixel_shuffle_guard_and_projection():

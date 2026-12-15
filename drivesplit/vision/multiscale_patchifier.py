@@ -401,8 +401,14 @@ class MultiScaleSplitVision(BaseVisionModule):
                 emb = emb.unsqueeze(0)
             emb_list.append(emb)
         cls_list, spatial_list = run_internvit_encoder_persample(self.vision_model, emb_list, select_layer=self.select_layer)
-        cls_tokens = torch.cat(cls_list, dim=0)
-        hidden_states = torch.stack(spatial_list, dim=0)  # [B,N,D] when same N
+        cls_tokens = torch.cat(cls_list, dim=0)  # [B,D]
+        # spatial_list items are [1,N,D]; cat gives [B,N,D] for same-N batches.
+        if len(spatial_list) == 0:
+            raise RuntimeError("No encoder outputs produced")
+        if all(s.ndim == 3 and s.shape[0] == 1 for s in spatial_list):
+            hidden_states = torch.cat(spatial_list, dim=0)
+        else:
+            hidden_states = torch.stack(spatial_list, dim=0)
 
         projected = None
         projection_mode = "none"

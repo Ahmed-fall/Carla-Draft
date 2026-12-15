@@ -38,7 +38,18 @@ def _max_abs(a: torch.Tensor, b: torch.Tensor) -> float:
 
 
 def main() -> int:
-    device = torch.device(os.environ.get("DEVICE", "cuda" if torch.cuda.is_available() else "cpu"))
+    print(f"torch.__version__={torch.__version__}")
+    print(f"torch.cuda.is_available()={torch.cuda.is_available()}")
+    print(f"torch.cuda.device_count()={torch.cuda.device_count()}")
+    if torch.cuda.is_available() and torch.cuda.device_count() > 0:
+        print(f"torch.cuda.get_device_name(0)={torch.cuda.get_device_name(0)}")
+
+    requested = os.environ.get("DEVICE", "cuda" if torch.cuda.is_available() else "cpu")
+    if requested.startswith("cuda") and not torch.cuda.is_available():
+        print("CUDA_UNAVAILABLE=1")
+        raise RuntimeError("CUDA requested but torch.cuda.is_available() is False; do not label as GPU validation")
+
+    device = torch.device(requested)
     dtype = torch.bfloat16 if device.type == "cuda" and torch.cuda.is_bf16_supported() else torch.float16 if device.type == "cuda" else torch.float32
     print(f"model={MODEL_ID} device={device} dtype={dtype}")
 
@@ -58,10 +69,14 @@ def main() -> int:
         emb = src(pixel_values.to(dtype=src.patch_embedding.weight.dtype))
         direct = vm(pixel_values=None, pixel_embeds=emb, output_hidden_states=False, return_dict=True).last_hidden_state
         cls_list, spatial_list = run_internvit_encoder_persample(vm, [emb[0:1], emb[1:2]], select_layer=int(getattr(model, "select_layer", -1)))
-        fallback = torch.cat([torch.cat([c, s], dim=1) for c, s in zip(cls_list, spatial_list)], dim=0)
+        # cls_list items: [1,D], spatial_list items: [1,N,D]
+        assert all(c.ndim == 2 and c.shape[0] == 1 for c in cls_list)
+        assert all(s.ndim == 3 and s.shape[0] == 1 for s in spatial_list)
+        fallback = torch.cat([torch.cat([c.unsqueeze(1), s], dim=1) for c, s in zip(cls_list, spatial_list)], dim=0)
     max_abs = _max_abs(direct, fallback)
     print({"dense_encoder_equivalence_max_abs": max_abs, "shape": list(direct.shape)})
     results["dense_encoder_equivalence_max_abs"] = max_abs
+    assert fallback.shape == direct.shape
     assert torch.isfinite(direct).all() and torch.isfinite(fallback).all()
     assert max_abs <= (1e-3 if dtype == torch.float32 else 2e-2)
 
@@ -114,8 +129,12 @@ def main() -> int:
         out_a = vm(pixel_values=None, pixel_embeds=emb_a, output_hidden_states=False, return_dict=True).last_hidden_state
         out_b = vm(pixel_values=None, pixel_embeds=emb_b, output_hidden_states=False, return_dict=True).last_hidden_state
         cls_list2, spatial_list2 = run_internvit_encoder_persample(vm, [emb_a, emb_b], select_layer=int(getattr(model, "select_layer", -1)))
-        fa = torch.cat([cls_list2[0], spatial_list2[0]], dim=1)
-        fb = torch.cat([cls_list2[1], spatial_list2[1]], dim=1)
+        # cls: [1,D], spatial: [1,N,D]
+        assert cls_list2[0].ndim == 2 and spatial_list2[0].ndim == 3
+        fa = torch.cat([cls_list2[0].unsqueeze(1), spatial_list2[0]], dim=1)
+        fb = torch.cat([cls_list2[1].unsqueeze(1), spatial_list2[1]], dim=1)
+    assert fa.shape == out_a.shape
+    assert fb.shape == out_b.shape
     leak_a = _max_abs(out_a, fa)
     leak_b = _max_abs(out_b, fb)
     print({"boundary_a_max_abs": leak_a, "boundary_b_max_abs": leak_b})

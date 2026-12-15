@@ -104,7 +104,7 @@ def build_sparse_positional_embeddings(
 
     out = []
     for b in range(bsz):
-        toks = [cls_pos[b:b + 1, 0, :]]  # [1,D]
+        toks = [cls_pos[b, 0]]  # [D] CLS+pos
         for i in range(n):
             ps = int(selected_patch_size[b, i].item())
             row = int(selected_row[b, i].item())
@@ -128,8 +128,13 @@ def build_sparse_positional_embeddings(
             pos_b = _to_device_dtype(pos_b, device=device, dtype=dtype)
             patch_pos = pos_b[1 + idx]
             toks.append(selected_patch_embeds[b, i] + patch_pos)
-        out.append(torch.stack(toks, dim=0))
-    out_t = torch.stack(out, dim=0)
+        if not toks:
+            raise ValueError("Cannot build embeddings with no tokens")
+        sample = torch.stack(toks, dim=0)  # [1+N, D]
+        if sample.ndim != 2 or sample.shape[0] != n + 1 or sample.shape[1] != d:
+            raise RuntimeError(f"Unexpected embedding shape {tuple(sample.shape)}; expected {(n+1, d)}")
+        out.append(sample)
+    out_t = torch.stack(out, dim=0)  # [B,1+N,D]
     return out_t[0] if squeeze else out_t
 
 
@@ -142,15 +147,17 @@ def run_internvit_encoder_persample(
     """Run original InternViT model per sample (correctness fallback).
 
     Each element in embeddings_list is [1,1+N_i,D] (CLS+tokens, with pos added).
-    Returns (cls_tokens_list, spatial_hidden_list) with original encoder outputs.
+    Returns (cls_tokens_list, spatial_hidden_list) where each item is:
+      - cls token: [1,D]
+      - spatial hidden states: [1,N_i,D]
     No cross-sample attention is possible because samples are processed separately.
     """
     _require_torch()
     cls_out = []
     spatial_out = []
     for emb in embeddings_list:
-        if emb.ndim != 3 or emb.shape[0] != 1:
-            raise ValueError(f"each embeddings item must be [1,1+N,D], got {tuple(emb.shape)}")
+        if not hasattr(emb, "ndim") or emb.ndim != 3 or emb.shape[0] != 1:
+            raise ValueError(f"each embeddings item must be [1,1+N,D], got {getattr(emb, 'shape', None)}")
         if select_layer == -1:
             outputs = vision_model(pixel_values=None, pixel_embeds=emb, output_hidden_states=False, return_dict=True)
             hs = outputs.last_hidden_state
@@ -160,8 +167,10 @@ def run_internvit_encoder_persample(
             if hidden_states is None:
                 raise RuntimeError("vision_model did not return hidden_states; cannot select layer.")
             hs = hidden_states[select_layer]
-        cls_out.append(hs[:, 0, :])
-        spatial_out.append(hs[:, 1:, :])
+        if hs.ndim != 3 or hs.shape[0] != 1 or hs.shape[1] != emb.shape[1]:
+            raise RuntimeError(f"Unexpected encoder output shape {tuple(hs.shape)} for input {tuple(emb.shape)}")
+        cls_out.append(hs[:, 0, :])      # [1,D]
+        spatial_out.append(hs[:, 1:, :])  # [1,N,D]
     return cls_out, spatial_out
 
 
