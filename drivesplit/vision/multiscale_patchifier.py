@@ -29,6 +29,7 @@ from drivesplit.vision.sparse_encoder import (
     project_sparse_tokens_guarded,
     run_internvit_encoder_persample,
 )
+from drivesplit.vision.sparse_projection_adapter import SparseProjectionAdapter
 
 try:
     import torch
@@ -265,6 +266,7 @@ class MultiScaleSplitVision(BaseVisionModule):
         embedder: Optional[Any] = None,
         vision_model: Optional[Any] = None,
         mlp1: Optional[Any] = None,
+        sparse_projection_adapter: Optional[Any] = None,
     ) -> None:
         super().__init__(cfg)
         if nn is None:
@@ -288,7 +290,17 @@ class MultiScaleSplitVision(BaseVisionModule):
         self.pack_varlen = bool(p_cfg.get("pack_variable_length", False))
         # Explicit opt-in only. Default preserves existing behavior.
         self.use_pretrained_sparse_encoder = bool(p_cfg.get("use_pretrained_sparse_encoder", False))
+        # Experimental opt-in only. Default preserves existing 1024-d output contract.
+        self.use_sparse_projection_adapter = bool(p_cfg.get("use_sparse_projection_adapter", False))
         self.select_layer = int(p_cfg.get("select_layer", -1))
+        self.sparse_projection_adapter = sparse_projection_adapter
+        if self.sparse_projection_adapter is None and self.use_sparse_projection_adapter:
+            adapter_in_dim = int(p_cfg.get("sparse_projection_adapter_in_dim", self.embed_dim))
+            adapter_out_dim = int(p_cfg.get("sparse_projection_adapter_out_dim", 896))
+            self.sparse_projection_adapter = SparseProjectionAdapter(
+                in_dim=adapter_in_dim,
+                out_dim=adapter_out_dim,
+            )
 
     def _prepare_image(self, images: Any) -> Any:
         if images.ndim == 5:
@@ -435,6 +447,23 @@ class MultiScaleSplitVision(BaseVisionModule):
                 pixel_shuffle_fn=_pixel_shuffle,
                 mlp1=self.mlp1,
             )
+
+        # Experimental opt-in sparse adapter (token-wise 1024->896). Applied only to
+        # spatial tokens (CLS remains separate). Do not double-project.
+        if self.use_sparse_projection_adapter and projected is None:
+            if self.sparse_projection_adapter is None:
+                raise RuntimeError("use_sparse_projection_adapter=True but no sparse_projection_adapter is available")
+            if not isinstance(hidden_states, torch.Tensor):
+                raise TypeError(f"hidden_states must be a torch.Tensor for sparse adapter, got {type(hidden_states).__name__}")
+            if hidden_states.ndim != 3:
+                raise ValueError(f"hidden_states must be [B,N,D] for sparse adapter, got {tuple(hidden_states.shape)}")
+            if int(hidden_states.shape[-1]) == int(getattr(self.sparse_projection_adapter, "out_dim", 896)):
+                # Already projected; avoid double projection.
+                projected = hidden_states
+                projection_mode = "sparse_projection_adapter_already_projected"
+            else:
+                projected = self.sparse_projection_adapter(hidden_states)
+                projection_mode = "sparse_projection_adapter"
         return {
             "enabled": True,
             "cls_tokens": cls_tokens,
