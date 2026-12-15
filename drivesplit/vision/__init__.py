@@ -1,4 +1,4 @@
-"""Member 2: Multi-Scale Patchifier and Pre-ViT SPLIT Integration."""
+﻿"""Member 2: Multi-Scale Patchifier and Pre-ViT SPLIT Integration."""
 
 from drivesplit.vision.dense_internvit_reference import (
     DenseInternViTReference,
@@ -13,6 +13,7 @@ from drivesplit.vision.multiscale_embeddings import (
     resample_patch_embed_conv,
 )
 from drivesplit.vision.multiscale_patchifier import MultiScaleSplitVision, SplitDecisionHead
+from drivesplit.vision.sparse_projection_adapter import SparseProjectionAdapter
 from drivesplit.vision.vanilla import VanillaSimLingoVision
 
 __all__ = [
@@ -26,5 +27,6 @@ __all__ = [
     "resample_patch_embed_conv",
     "MultiScaleSplitVision",
     "SplitDecisionHead",
+    "SparseProjectionAdapter",
     "VanillaSimLingoVision",
 ]
