@@ -1,26 +1,34 @@
-"""Member 2: Multi-Scale Adaptive Patchifier & Pre-ViT SPLIT Stub.
+"""Member 2: Multi-Scale Adaptive Patchifier & Pre-ViT SPLIT (Batch 2).
 
 Implements the shared interface:
     forward(images, ego_state, target_points, rho) -> (tokens, area_k, aux_timing)
 
-Member 2 TODOs (Phase 0 -> Phase 1):
-  1. Replace lightweight patch projections with matched InternViT-300M coarse
-     (28x28 / 56x56) and fine (14x14) patch embeddings initialized via area-averaged
-     weight resampling + matched 2D positional encodings.
-  2. Connect packed variable-length sequence helper (`pack_variable_length_tokens`)
-     directly to InternViT FlashAttention varlen forward pass (`flash_attn_varlen_func`).
-  3. Run 1-epoch cosine-dissimilarity warm-start on Member 6's 10K offline shard
-     targeting < 5% overhead at rho=1.0 and within 5% offline L2 error at rho=0.70.
+Batch 2 adds deterministic adaptive token selection over 56/28/14 quadtree scales.
+It does NOT implement FlashAttention kernel integration, warm-start training, or
+M2 metrics (later batches / M6).
+
+Notes:
+- 14/28/56 embedding construction is available in `multiscale_embeddings.py` (Batch 1).
+- This module keeps a lightweight fallback projection path for interface tests when
+  no pretrained InternViT embedder/backbone is provided.
+- rho is consumed from caller input (M3 owns policy/rho generation).
 """
 
 from __future__ import annotations
 
 import math
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 from drivesplit.interfaces import BaseVisionModule, VisionOutput
 from drivesplit.registry import register_vision_module
+from drivesplit.vision.selection import select_multiscale_quadtree
+from drivesplit.vision.sparse_encoder import (
+    build_sparse_positional_embeddings,
+    can_use_dense_pixel_shuffle,
+    project_sparse_tokens_guarded,
+    run_internvit_encoder_persample,
+)
 
 try:
     import torch
@@ -30,34 +38,139 @@ except ImportError:  # pragma: no cover
     nn = None  # type: ignore
 
 
+def _count_parameters(module: Any) -> int:
+    return int(sum(p.numel() for p in module.parameters()))
+
+
+class PackedVariableLengthTokens(NamedTuple):
+    """Packed variable-length token batch (FlashAttention-varlen ready metadata).
+
+    `cu_seqlens` is int32 on the same device as tokens, with shape [B+1] and
+    values [0, n0, n0+n1, ..., sum_n].
+    """
+
+    tokens: Any                 # [sum_N, D]
+    area_k: Any                 # [sum_N]
+    token_patch_size: Any       # [sum_N]
+    token_row: Any              # [sum_N]
+    token_col: Any              # [sum_N]
+    token_height: Any           # [sum_N]
+    token_width: Any            # [sum_N]
+    cu_seqlens: Any             # [B+1], int32
+    max_seqlen: int
+    sample_lengths: Tuple[int, ...]
+
+
+def _as_1d_meta_tensor(value: Any, *, length: int, name: str, device: Any) -> Any:
+    if torch is None:
+        raise RuntimeError("PyTorch is required for pack_variable_length_tokens.")
+    if not isinstance(value, torch.Tensor):
+        raise TypeError(f"{name} must be a torch.Tensor, got {type(value).__name__}.")
+    if value.ndim != 1:
+        raise ValueError(f"{name} must be 1D [N], got shape {tuple(value.shape)}.")
+    if int(value.shape[0]) != int(length):
+        raise ValueError(f"{name} length {int(value.shape[0])} does not match token length {length}.")
+    return value.to(device=device)
+
+
 def pack_variable_length_tokens(
     token_list: List[Any],
     area_list: List[Any],
-) -> Tuple[Any, Any, Any, int]:
-    """Pack variable-length per-image token sequences into FlashAttention varlen format.
+    token_patch_size_list: Optional[List[Any]] = None,
+    token_row_list: Optional[List[Any]] = None,
+    token_col_list: Optional[List[Any]] = None,
+    token_height_list: Optional[List[Any]] = None,
+    token_width_list: Optional[List[Any]] = None,
+) -> PackedVariableLengthTokens:
+    """Pack variable-length per-sample token sequences with complete metadata.
 
-    Returns:
-        `(packed_tokens [sum_N, D], packed_area_k [sum_N], cu_seqlens [B+1], max_seqlen)`
+    Returns a PackedVariableLengthTokens named tuple with packed tensors in the
+    exact concatenation order of the input lists, plus cu_seqlens/max_seqlen.
     """
     if torch is None:
         raise RuntimeError("PyTorch is required for pack_variable_length_tokens.")
-    lengths = [int(t.shape[0]) for t in token_list]
+    if not isinstance(token_list, list) or not isinstance(area_list, list):
+        raise TypeError("token_list and area_list must be lists of per-sample tensors.")
+    if len(token_list) != len(area_list):
+        raise ValueError("token_list and area_list must have the same number of samples.")
+    if len(token_list) == 0:
+        raise ValueError("token_list must contain at least one sample.")
+
+    def _normalize_optional(name: str, values: Optional[List[Any]]) -> List[Any]:
+        if values is None:
+            return [torch.zeros((int(t.shape[0]),), dtype=torch.long, device=t.device) for t in token_list]
+        if not isinstance(values, list) or len(values) != len(token_list):
+            raise ValueError(f"{name} must be a list with the same number of samples as token_list.")
+        return values
+
+    token_patch_size_list = _normalize_optional("token_patch_size_list", token_patch_size_list)
+    token_row_list = _normalize_optional("token_row_list", token_row_list)
+    token_col_list = _normalize_optional("token_col_list", token_col_list)
+    token_height_list = _normalize_optional("token_height_list", token_height_list)
+    token_width_list = _normalize_optional("token_width_list", token_width_list)
+
+    lengths: List[int] = []
+    tokens_norm: List[Any] = []
+    area_norm: List[Any] = []
+    ps_norm: List[Any] = []
+    row_norm: List[Any] = []
+    col_norm: List[Any] = []
+    h_norm: List[Any] = []
+    w_norm: List[Any] = []
+    device = token_list[0].device
+    for i, t in enumerate(token_list):
+        if not isinstance(t, torch.Tensor) or t.ndim != 2:
+            raise ValueError(f"token_list[{i}] must be a 2D tensor [N,D], got {type(t).__name__} with shape {getattr(t, 'shape', None)}.")
+        n = int(t.shape[0])
+        lengths.append(n)
+        t = t.to(device=device)
+        tokens_norm.append(t)
+        area_norm.append(_as_1d_meta_tensor(area_list[i], length=n, name=f"area_list[{i}]", device=device))
+        ps_norm.append(_as_1d_meta_tensor(token_patch_size_list[i], length=n, name=f"token_patch_size_list[{i}]", device=device))
+        row_norm.append(_as_1d_meta_tensor(token_row_list[i], length=n, name=f"token_row_list[{i}]", device=device))
+        col_norm.append(_as_1d_meta_tensor(token_col_list[i], length=n, name=f"token_col_list[{i}]", device=device))
+        h_norm.append(_as_1d_meta_tensor(token_height_list[i], length=n, name=f"token_height_list[{i}]", device=device))
+        w_norm.append(_as_1d_meta_tensor(token_width_list[i], length=n, name=f"token_width_list[{i}]", device=device))
+
     cu = [0]
     for length in lengths:
         cu.append(cu[-1] + length)
-    packed_tokens = torch.cat(token_list, dim=0)
-    packed_area_k = torch.cat(area_list, dim=0)
+    packed_tokens = torch.cat(tokens_norm, dim=0)
+    packed_area_k = torch.cat(area_norm, dim=0)
+    packed_ps = torch.cat(ps_norm, dim=0)
+    packed_row = torch.cat(row_norm, dim=0)
+    packed_col = torch.cat(col_norm, dim=0)
+    packed_h = torch.cat(h_norm, dim=0)
+    packed_w = torch.cat(w_norm, dim=0)
     cu_seqlens = torch.tensor(cu, dtype=torch.int32, device=packed_tokens.device)
-    return packed_tokens, packed_area_k, cu_seqlens, max(lengths)
+    return PackedVariableLengthTokens(
+        tokens=packed_tokens,
+        area_k=packed_area_k,
+        token_patch_size=packed_ps,
+        token_row=packed_row,
+        token_col=packed_col,
+        token_height=packed_h,
+        token_width=packed_w,
+        cu_seqlens=cu_seqlens,
+        max_seqlen=max(lengths),
+        sample_lengths=tuple(lengths),
+    )
 
 
 class SplitDecisionHead(nn.Module if nn is not None else object):  # type: ignore[misc]
-    """~1.1M-parameter cross-attention decision head predicting per-coarse-patch split probs.
+    """~1.1M-parameter cross-attention decision head predicting per-region split/merge scores.
 
     Conditioned on:
-      - coarse visual patch features `[B, N_coarse, D_head]`
-      - runtime budget `rho` scalar in `[0.35, 0.85]`
-      - optional kinematic conditioning `(v_ego, corridor_mask)` supplied by Member 3
+      - region visual tokens/features `[B, N_region, D]`
+      - runtime budget `rho` scalar
+      - optional kinematic conditioning `(v_ego, corridor_prior)` supplied by caller
+
+    The same head can be applied at different quadtree levels (56 or 28 regions).
+
+    Parameter budget (default config, in_dim=1024, head_dim=192, heads=4, layers=2, ff=2*head_dim):
+      in_proj: 196,800 | cond_mlp: 37,824 | decoder(2 layers): 891,264 | out_head: 193
+      total = 1,126,081 (~1.13M). FFN expansion is 2x (not 4x) to stay near the ~1.1M target
+      while preserving the 2-layer/4-head cross-attention structure.
     """
 
     def __init__(
@@ -66,10 +179,16 @@ class SplitDecisionHead(nn.Module if nn is not None else object):  # type: ignor
         head_dim: int = 192,
         num_heads: int = 4,
         num_layers: int = 2,
+        ff_mult: int = 2,
     ) -> None:
         if nn is None:
             raise RuntimeError("PyTorch is required to instantiate SplitDecisionHead.")
         super().__init__()
+        self.in_dim = int(in_dim)
+        self.head_dim = int(head_dim)
+        self.num_heads = int(num_heads)
+        self.num_layers = int(num_layers)
+        self.ff_mult = int(ff_mult)
         self.in_proj = nn.Linear(in_dim, head_dim)
         self.cond_mlp = nn.Sequential(
             nn.Linear(3, head_dim),  # [rho, v_ego_norm, corridor_prior]
@@ -79,13 +198,16 @@ class SplitDecisionHead(nn.Module if nn is not None else object):  # type: ignor
         decoder_layer = nn.TransformerDecoderLayer(
             d_model=head_dim,
             nhead=num_heads,
-            dim_feedforward=head_dim * 4,
+            dim_feedforward=head_dim * self.ff_mult,
             dropout=0.0,
             activation="gelu",
             batch_first=True,
         )
         self.cross_attn = nn.TransformerDecoder(decoder_layer, num_layers=num_layers)
         self.out_head = nn.Linear(head_dim, 1)
+
+    def parameter_count(self) -> int:
+        return _count_parameters(self)
 
     def forward(
         self,
@@ -94,22 +216,30 @@ class SplitDecisionHead(nn.Module if nn is not None else object):  # type: ignor
         v_ego: Optional[Any] = None,
         corridor_mask: Optional[Any] = None,
     ) -> Any:
-        """Return split probabilities `p_i` in `(0, 1)` with shape `[B, N_coarse]`."""
-        bsz, n_coarse, _ = coarse_tokens.shape
+        """Return probabilities/scores `p_i` in `(0, 1)` with shape `[B, N_region]`."""
+        if coarse_tokens.ndim != 3:
+            raise ValueError(f"coarse_tokens must be [B,N,D], got {tuple(coarse_tokens.shape)}")
+        bsz, n_regions, _ = coarse_tokens.shape
         device = coarse_tokens.device
         dtype = coarse_tokens.dtype
 
-        x = self.in_proj(coarse_tokens)  # [B, N_coarse, head_dim]
-        rho_t = torch.full((bsz, n_coarse, 1), float(rho), device=device, dtype=dtype)
+        x = self.in_proj(coarse_tokens)  # [B, N, head_dim]
+        rho_t = torch.full((bsz, n_regions, 1), float(rho), device=device, dtype=dtype)
         if v_ego is None:
-            v_t = torch.zeros((bsz, n_coarse, 1), device=device, dtype=dtype)
+            v_t = torch.zeros((bsz, n_regions, 1), device=device, dtype=dtype)
         else:
-            v_t = v_ego.reshape(bsz, 1, 1).to(device=device, dtype=dtype).expand(bsz, n_coarse, 1)
+            v_t = torch.as_tensor(v_ego, device=device, dtype=dtype).reshape(bsz, 1, 1).expand(bsz, n_regions, 1)
 
         if corridor_mask is None:
-            c_t = torch.zeros((bsz, n_coarse, 1), device=device, dtype=dtype)
+            c_t = torch.zeros((bsz, n_regions, 1), device=device, dtype=dtype)
         else:
-            c_t = corridor_mask.reshape(bsz, n_coarse, 1).to(device=device, dtype=dtype)
+            c_t = torch.as_tensor(corridor_mask, device=device, dtype=dtype)
+            if c_t.ndim == 1:
+                c_t = c_t.unsqueeze(0)
+            if c_t.shape != (bsz, n_regions):
+                # Best-effort reshape for flattened masks; caller is responsible for matching region order.
+                c_t = c_t.reshape(bsz, n_regions)
+            c_t = c_t.reshape(bsz, n_regions, 1)
 
         cond_tokens = self.cond_mlp(torch.cat([rho_t, v_t, c_t], dim=-1))
         h = self.cross_attn(tgt=x, memory=cond_tokens)
@@ -119,20 +249,32 @@ class SplitDecisionHead(nn.Module if nn is not None else object):  # type: ignor
 
 @register_vision_module("split")
 class MultiScaleSplitVision(BaseVisionModule):
-    """Member 2 Multi-Scale Pre-ViT SPLIT vision module (working baseline stub).
+    """M2 multi-scale split/merge vision module (Batch 2 selection logic).
 
-    Selects coarse patches (28x28, area k=4) to split into 4 fine sub-patches
-    (14x14, area k=1) to match target budget `rho` relative to `base_num_tokens=512`.
+    Default fallback path uses lightweight random conv projections for interface tests.
+    Real pretrained embedding integration can be supplied via `embedder` (Batch 1
+    InternViTMultiScalePatchEmbedder) and/or a real backbone in later batches.
     """
 
     method_name = "split"
 
-    def __init__(self, cfg: Optional[Dict[str, Any]] = None) -> None:
+    def __init__(
+        self,
+        cfg: Optional[Dict[str, Any]] = None,
+        *,
+        embedder: Optional[Any] = None,
+        vision_model: Optional[Any] = None,
+        mlp1: Optional[Any] = None,
+    ) -> None:
         super().__init__(cfg)
         if nn is None:
             raise RuntimeError("PyTorch is required to instantiate MultiScaleSplitVision.")
 
         p_cfg = self.cfg.get("patchifier", {})
+        self.embedder = embedder
+        self.vision_model = vision_model
+        self.mlp1 = mlp1
+        # Fallback projections (test/interface path only). Not pretrained InternViT weights.
         self.fine_proj = nn.Conv2d(3, self.embed_dim, kernel_size=14, stride=14)
         self.coarse_proj = nn.Conv2d(3, self.embed_dim, kernel_size=28, stride=28)
         self.super_coarse_proj = nn.Conv2d(3, self.embed_dim, kernel_size=56, stride=56)
@@ -144,65 +286,158 @@ class MultiScaleSplitVision(BaseVisionModule):
             num_layers=int(p_cfg.get("decision_head_layers", 2)),
         )
         self.pack_varlen = bool(p_cfg.get("pack_variable_length", False))
+        # Explicit opt-in only. Default preserves existing behavior.
+        self.use_pretrained_sparse_encoder = bool(p_cfg.get("use_pretrained_sparse_encoder", False))
+        self.select_layer = int(p_cfg.get("select_layer", -1))
 
-    def _select_mixed_tokens(
-        self,
-        fine_grid: Any,
-        coarse_grid: Any,
-        split_probs: Any,
-        rho: float,
-    ) -> Tuple[Any, Any, Dict[str, Any]]:
-        """Assemble mixed-resolution tokens matching target budget `rho`."""
-        bsz, d_dim, h_c, w_c = coarse_grid.shape
-        n_coarse = h_c * w_c
-        coarse_flat = coarse_grid.flatten(2).transpose(1, 2)  # [B, N_c, D]
-        # Reshape fine [B, D, 2*h_c, 2*w_c] -> [B, N_c, 4, D]
-        fine_grouped = (
-            fine_grid.reshape(bsz, d_dim, h_c, 2, w_c, 2)
-            .permute(0, 2, 4, 3, 5, 1)
-            .reshape(bsz, n_coarse, 4, d_dim)
+    def _prepare_image(self, images: Any) -> Any:
+        if images.ndim == 5:
+            bsz, num_tiles, ch, h, w = images.shape
+            # Keep legacy fallback layout for existing interface tests.
+            x = images.permute(0, 2, 3, 1, 4).reshape(bsz, ch, h, num_tiles * w)
+        elif images.ndim == 4:
+            x = images
+        else:
+            raise ValueError(f"images must be 4D or 5D, got shape {tuple(images.shape)}")
+
+        # Pad to /56 so 56/28/14 quadtree levels align.
+        h_pad = (56 - x.shape[-2] % 56) % 56
+        w_pad = (56 - x.shape[-1] % 56) % 56
+        if h_pad or w_pad:
+            x = torch.nn.functional.pad(x, (0, w_pad, 0, h_pad))
+        return x
+
+    def _fallback_multiscale_tokens(self, x: Any) -> Tuple[Any, Any, Any, Tuple[int, int], Tuple[int, int], Tuple[int, int]]:
+        fine_grid = self.fine_proj(x)          # [B,D,H14,W14]
+        coarse_grid = self.coarse_proj(x)      # [B,D,H28,W28]
+        super_grid = self.super_coarse_proj(x) # [B,D,H56,W56]
+
+        fine = fine_grid.flatten(2).transpose(1, 2)
+        coarse = coarse_grid.flatten(2).transpose(1, 2)
+        super_t = super_grid.flatten(2).transpose(1, 2)
+        fine_hw = (int(fine_grid.shape[-2]), int(fine_grid.shape[-1]))
+        coarse_hw = (int(coarse_grid.shape[-2]), int(coarse_grid.shape[-1]))
+        super_hw = (int(super_grid.shape[-2]), int(super_grid.shape[-1]))
+        return fine, coarse, super_t, fine_hw, coarse_hw, super_hw
+
+    def _embed_multiscale_tokens(self, x: Any) -> Tuple[Any, Any, Any, Tuple[int, int], Tuple[int, int], Tuple[int, int]]:
+        if self.embedder is None:
+            return self._fallback_multiscale_tokens(x)
+        fine_out = self.embedder.forward_embeddings(x, patch_size=14)
+        coarse_out = self.embedder.forward_embeddings(x, patch_size=28)
+        super_out = self.embedder.forward_embeddings(x, patch_size=56)
+        return (
+            fine_out.patch_embeds,
+            coarse_out.patch_embeds,
+            super_out.patch_embeds,
+            fine_out.grid_hw,
+            coarse_out.grid_hw,
+            super_out.grid_hw,
         )
 
-        # Each split replaces 1 coarse token (k=4) with 4 fine tokens (k=1): delta = +3 tokens.
-        target_tokens = max(n_coarse, min(n_coarse * 4, int(round(rho * self.base_num_tokens))))
-        num_splits = max(0, min(n_coarse, int(round((target_tokens - n_coarse) / 3.0))))
+    def _build_scale_pos_embeds(self, *, x: Any, fine_hw: Tuple[int, int], coarse_hw: Tuple[int, int], super_hw: Tuple[int, int]) -> Tuple[Any, Dict[int, Any], Dict[int, Tuple[int, int]]]:
+        """Build pretrained CLS/pos embeddings per scale using original embedder components.
 
-        out_tokens_list = []
-        out_area_list = []
-        for b in range(bsz):
-            probs_b = split_probs[b]  # [N_c]
-            if num_splits > 0:
-                top_idx = torch.topk(probs_b, k=num_splits, largest=True).indices
-                split_mask = torch.zeros(n_coarse, dtype=torch.bool, device=probs_b.device)
-                split_mask[top_idx] = True
-            else:
-                split_mask = torch.zeros(n_coarse, dtype=torch.bool, device=probs_b.device)
+        Uses Batch 1 embedder/source embeddings (original class_embedding,
+        position_embedding, _get_pos_embed). No random weights.
+        """
+        if self.embedder is None or not hasattr(self.embedder, "source_embeddings"):
+            raise RuntimeError("use_pretrained_sparse_encoder requires an InternViTMultiScalePatchEmbedder with source_embeddings")
+        src = self.embedder.source_embeddings
+        # CLS+pos: use original position embedding CLS slot; patch pos from original _get_pos_embed.
+        cls_pos = torch.cat([src.position_embedding[:, :1, :], src.position_embedding[:, :1, :]], dim=1)[:, :1, :]
+        # Actually cls pos is position_embedding[:, :1, :]
+        cls_pos = src.position_embedding[:, :1, :].to(device=x.device, dtype=src.patch_embedding.weight.dtype)
+        pos_by_ps: Dict[int, Any] = {}
+        grid_by_ps = {14: fine_hw, 28: coarse_hw, 56: super_hw}
+        for ps, (gh, gw) in grid_by_ps.items():
+            patch_pos = self.embedder._get_pos_embed(src.position_embedding[:, 1:, :], gh, gw)
+            pos_full = torch.cat([src.position_embedding[:, :1, :], patch_pos], dim=1)
+            pos_by_ps[ps] = pos_full.to(device=x.device, dtype=src.patch_embedding.weight.dtype)
+        return cls_pos, pos_by_ps, grid_by_ps
 
-            kept_coarse = coarse_flat[b][~split_mask]  # [N_keep, D]
-            kept_coarse_area = torch.full(
-                (kept_coarse.shape[0],), 4, dtype=torch.long, device=probs_b.device
+    def _run_pretrained_sparse_encoder(
+        self,
+        *,
+        x: Any,
+        tokens: Any,
+        area_k: Any,
+        token_patch_size: Any,
+        token_row: Any,
+        token_col: Any,
+        token_height: Any,
+        token_width: Any,
+        fine_hw: Tuple[int, int],
+        coarse_hw: Tuple[int, int],
+        super_hw: Tuple[int, int],
+    ) -> Dict[str, Any]:
+        """Run original pretrained InternViT encoder per sample (fallback, no flash-attn).
+
+        Returns dict with hidden_states/cls/projected metadata. Preserves per-sample
+        isolation by running each sample separately through original vision_model.
+        """
+        if not self.use_pretrained_sparse_encoder:
+            return {"enabled": False}
+        if self.vision_model is None:
+            raise RuntimeError("use_pretrained_sparse_encoder=True requires vision_model (original InternVisionModel)")
+        if tokens.ndim != 3:
+            # only stacked path supported for encoder execution
+            raise ValueError("Pretrained sparse encoder currently requires stacked [B,N,D] token tensors (disable packing or pack after encoding)")
+
+        cls_pos, pos_by_ps, grid_by_ps = self._build_scale_pos_embeds(x=x, fine_hw=fine_hw, coarse_hw=coarse_hw, super_hw=super_hw)
+        # Build per-sample embeddings with CLS+pos.
+        emb_list = []
+        for b in range(tokens.shape[0]):
+            emb = build_sparse_positional_embeddings(
+                selected_patch_embeds=tokens[b],
+                selected_patch_size=token_patch_size[b],
+                selected_row=token_row[b],
+                selected_col=token_col[b],
+                pos_embed_by_patch_size=pos_by_ps,
+                cls_pos_embed=cls_pos,
+                grid_hw_by_patch_size=grid_by_ps,
             )
+            if emb.ndim == 2:
+                emb = emb.unsqueeze(0)
+            emb_list.append(emb)
+        cls_list, spatial_list = run_internvit_encoder_persample(self.vision_model, emb_list, select_layer=self.select_layer)
+        cls_tokens = torch.cat(cls_list, dim=0)
+        hidden_states = torch.stack(spatial_list, dim=0)  # [B,N,D] when same N
 
-            split_fine = fine_grouped[b][split_mask].reshape(-1, d_dim)  # [4*num_splits, D]
-            split_fine_area = torch.ones(
-                (split_fine.shape[0],), dtype=torch.long, device=probs_b.device
+        projected = None
+        projection_mode = "none"
+        if self.mlp1 is not None:
+            # Dense-only projection; sparse mixed-scale is guarded.
+            def _pixel_shuffle(x: Any) -> Any:
+                scale = 0.5
+                n, w, h, c = x.size()
+                x2 = x.view(n, w, int(h * scale), int(c / scale))
+                x2 = x2.permute(0, 2, 1, 3).contiguous()
+                x2 = x2.view(n, int(h * scale), int(w * scale), int(c / (scale * scale)))
+                x2 = x2.permute(0, 2, 1, 3).contiguous()
+                return x2
+
+            projected, projection_mode = project_sparse_tokens_guarded(
+                spatial_tokens=hidden_states,
+                area_k=area_k,
+                token_patch_size=token_patch_size,
+                token_row=token_row,
+                token_col=token_col,
+                token_height=token_height,
+                token_width=token_width,
+                grid_hw=fine_hw,
+                pixel_shuffle_fn=_pixel_shuffle,
+                mlp1=self.mlp1,
             )
-
-            out_tokens_list.append(torch.cat([kept_coarse, split_fine], dim=0))
-            out_area_list.append(torch.cat([kept_coarse_area, split_fine_area], dim=0))
-
-        extra: Dict[str, Any] = {"num_splits_per_frame": num_splits, "n_coarse": n_coarse}
-        if self.pack_varlen:
-            packed_t, packed_k, cu_seqlens, max_seqlen = pack_variable_length_tokens(
-                out_tokens_list, out_area_list
-            )
-            extra["cu_seqlens"] = cu_seqlens
-            extra["max_seqlen"] = max_seqlen
-            return packed_t, packed_k, extra
-
-        tokens = torch.stack(out_tokens_list, dim=0)
-        area_k = torch.stack(out_area_list, dim=0)
-        return tokens, area_k, extra
+        return {
+            "enabled": True,
+            "cls_tokens": cls_tokens,
+            "hidden_states": hidden_states,
+            "projected_tokens": projected,
+            "projection_mode": projection_mode,
+            "encoder_fallback": "per_sample_original_vision_model",
+            "flash_attention": False,
+        }
 
     def forward(
         self,
@@ -213,56 +448,159 @@ class MultiScaleSplitVision(BaseVisionModule):
         corridor_mask: Optional[Any] = None,
     ) -> Tuple[Any, Any, Dict[str, Any]]:
         t0 = time.perf_counter()
-        if images.ndim == 5:
-            # Merge multi-tile input along width for stub geometry
-            bsz, num_tiles, ch, h, w = images.shape
-            x = images.permute(0, 2, 3, 1, 4).reshape(bsz, ch, h, num_tiles * w)
-        else:
-            x = images
-            bsz = x.shape[0]
-
-        # Ensure dimensions divisible by 28
-        h_pad = (28 - x.shape[-2] % 28) % 28
-        w_pad = (28 - x.shape[-1] % 28) % 28
-        if h_pad or w_pad:
-            x = torch.nn.functional.pad(x, (0, w_pad, 0, h_pad))
+        x = self._prepare_image(images)
+        bsz = int(x.shape[0])
 
         t_patch_start = time.perf_counter()
-        coarse_grid = self.coarse_proj(x)
-        fine_grid = self.fine_proj(x)
-        coarse_flat = coarse_grid.flatten(2).transpose(1, 2)
+        fine_tokens, coarse_tokens, super_tokens, fine_hw, coarse_hw, super_hw = self._embed_multiscale_tokens(x)
 
-        v_ego = ego_state[:, 0] / 30.0 if (ego_state is not None and ego_state.ndim >= 2) else None
-        split_probs = self.decision_head(
-            coarse_flat,
+        v_ego = ego_state[:, 0] / 30.0 if (ego_state is not None and getattr(ego_state, "ndim", 0) >= 2) else None
+
+        # Two-stage quadtree scoring with shared head:
+        # - merge_scores_56: score 56-regions for keeping merged when rho < 1.0
+        # - split_scores_28: score 28-regions for splitting to 14 when rho > 1.0
+        merge_scores_56 = self.decision_head(super_tokens, rho=float(rho), v_ego=v_ego, corridor_mask=None)
+        split_scores_28 = self.decision_head(coarse_tokens, rho=float(rho), v_ego=v_ego, corridor_mask=corridor_mask)
+
+        sel = select_multiscale_quadtree(
+            fine_tokens=fine_tokens,
+            coarse_tokens=coarse_tokens,
+            super_tokens=super_tokens,
+            fine_grid_hw=fine_hw,
+            coarse_grid_hw=coarse_hw,
+            super_grid_hw=super_hw,
             rho=float(rho),
-            v_ego=v_ego,
-            corridor_mask=corridor_mask,
+            base_num_tokens=int(self.base_num_tokens),
+            merge_scores_56=merge_scores_56,
+            split_scores_28=split_scores_28,
         )
-        tokens, area_k, pack_info = self._select_mixed_tokens(
-            fine_grid=fine_grid,
-            coarse_grid=coarse_grid,
-            split_probs=split_probs,
-            rho=float(rho),
-        )
+        tokens = sel.tokens
+        area_k = sel.area_k
+        token_patch_size = sel.token_patch_size
+        token_row = sel.token_row
+        token_col = sel.token_col
+        token_height = sel.token_height
+        token_width = sel.token_width
         t_patch_ms = (time.perf_counter() - t_patch_start) * 1000.0
 
-        # Placeholder ViT pass timing (Member 2 plugs in InternViT-300M varlen blocks here)
+        # Optional correctness-first pretrained encoder path (explicit opt-in).
+        # Default path remains unchanged.
+        encoder_info: Dict[str, Any] = {"enabled": False}
         t_vit_start = time.perf_counter()
-        tokens = tokens * (1.0 / math.sqrt(1.0))
+        if self.use_pretrained_sparse_encoder:
+            encoder_info = self._run_pretrained_sparse_encoder(
+                x=x,
+                tokens=tokens,
+                area_k=area_k,
+                token_patch_size=token_patch_size,
+                token_row=token_row,
+                token_col=token_col,
+                token_height=token_height,
+                token_width=token_width,
+                fine_hw=fine_hw,
+                coarse_hw=coarse_hw,
+                super_hw=super_hw,
+            )
+            tokens = encoder_info["hidden_states"]
+        else:
+            # Placeholder for future ViT forward (Batch 3+ integration). No FlashAttention here.
+            tokens = tokens * 1.0
         t_vit_ms = (time.perf_counter() - t_vit_start) * 1000.0
 
-        num_tokens = int(tokens.shape[0] // bsz) if tokens.ndim == 2 else int(tokens.shape[1])
+        cu_seqlens = None
+        max_seqlen = None
+        sample_lengths = None
+        if self.pack_varlen:
+            if tokens.ndim == 3:
+                # [B,N,D] -> per-sample variable-length lists (preserves order).
+                token_list = [tokens[i] for i in range(tokens.shape[0])]
+                area_list = [area_k[i] for i in range(area_k.shape[0])]
+                ps_list = [token_patch_size[i] for i in range(token_patch_size.shape[0])]
+                row_list = [token_row[i] for i in range(token_row.shape[0])]
+                col_list = [token_col[i] for i in range(token_col.shape[0])]
+                h_list = [token_height[i] for i in range(token_height.shape[0])]
+                w_list = [token_width[i] for i in range(token_width.shape[0])]
+            elif tokens.ndim == 2:
+                # Selection already returned concatenated variable-length tokens.
+                # We can only pack safely when per-sample boundaries are known.
+                # Current scalar-rho selection returns stacked [B,N,D], so this path
+                # is only reachable for non-stacked selection outputs.
+                if int(tokens.shape[0]) == 0:
+                    token_list, area_list, ps_list, row_list, col_list, h_list, w_list = [], [], [], [], [], [], []
+                elif bsz == 1:
+                    token_list = [tokens]
+                    area_list = [area_k]
+                    ps_list = [token_patch_size]
+                    row_list = [token_row]
+                    col_list = [token_col]
+                    h_list = [token_height]
+                    w_list = [token_width]
+                else:
+                    raise ValueError(
+                        "Cannot pack variable-length 2D selection output without per-sample lengths. "
+                        "Provide stacked [B,N,D] outputs or extend selection to return cu_seqlens."
+                    )
+            else:
+                raise ValueError(f"tokens must be 2D or 3D, got shape {tuple(tokens.shape)}")
+
+            packed = pack_variable_length_tokens(
+                token_list=token_list,
+                area_list=area_list,
+                token_patch_size_list=ps_list,
+                token_row_list=row_list,
+                token_col_list=col_list,
+                token_height_list=h_list,
+                token_width_list=w_list,
+            )
+            tokens = packed.tokens
+            area_k = packed.area_k
+            token_patch_size = packed.token_patch_size
+            token_row = packed.token_row
+            token_col = packed.token_col
+            token_height = packed.token_height
+            token_width = packed.token_width
+            cu_seqlens = packed.cu_seqlens
+            max_seqlen = packed.max_seqlen
+            sample_lengths = packed.sample_lengths
+            num_tokens_total = int(tokens.shape[0])
+            num_tokens_per_sample = list(sample_lengths)
+            # Mean per-sample effective rho (scalar aux field required by interface).
+            effective_rho = float(sum(n / float(self.base_num_tokens) for n in sample_lengths) / max(len(sample_lengths), 1))
+            num_tokens = num_tokens_total
+        else:
+            num_tokens = int(tokens.shape[1]) if tokens.ndim == 3 else int(tokens.shape[0] // max(bsz, 1))
+            effective_rho = float(num_tokens) / float(self.base_num_tokens)
+            num_tokens_per_sample = [int(tokens.shape[1])] * bsz if tokens.ndim == 3 else [num_tokens]
+
         aux_timing: Dict[str, Any] = {
             "method": self.method_name,
             "t_patch_ms": t_patch_ms,
             "t_vit_ms": t_vit_ms,
             "t_total_ms": (time.perf_counter() - t0) * 1000.0,
             "num_tokens": num_tokens,
+            "num_tokens_per_sample": num_tokens_per_sample,
             "target_rho": float(rho),
-            "effective_rho": float(num_tokens) / float(self.base_num_tokens),
-            "mean_split_prob": float(split_probs.mean().item()),
-            "split_probs": split_probs,
-            **pack_info,
+            "effective_rho": effective_rho,
+            "mean_split_prob": float(split_scores_28.mean().item()),
+            "mean_merge_prob": float(merge_scores_56.mean().item()),
+            "split_probs": split_scores_28,
+            "merge_probs_56": merge_scores_56,
+            "selection": sel.selected_mask_summary,
+            "token_patch_size": token_patch_size,
+            "token_row": token_row,
+            "token_col": token_col,
+            "token_height": token_height,
+            "token_width": token_width,
         }
+        if encoder_info.get("enabled"):
+            aux_timing["encoder_fallback"] = encoder_info.get("encoder_fallback")
+            aux_timing["flash_attention"] = bool(encoder_info.get("flash_attention", False))
+            aux_timing["projection_mode"] = encoder_info.get("projection_mode")
+            aux_timing["cls_tokens"] = encoder_info.get("cls_tokens")
+            if encoder_info.get("projected_tokens") is not None:
+                aux_timing["projected_tokens"] = encoder_info.get("projected_tokens")
+        if cu_seqlens is not None:
+            aux_timing["cu_seqlens"] = cu_seqlens
+            aux_timing["max_seqlen"] = int(max_seqlen)
+            aux_timing["sample_lengths"] = list(sample_lengths)
         return VisionOutput(tokens=tokens, area_k=area_k, aux_timing=aux_timing)

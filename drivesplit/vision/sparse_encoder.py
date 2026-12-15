@@ -1,0 +1,235 @@
+"""Sparse-aware InternViT encoder execution for DriveSPLIT M2 (correctness-first).
+
+This module reuses ORIGINAL pretrained InternViT/InternVL2 components. It does not
+create random replacement encoder weights.
+
+Design notes (documented against inspected DenseInternViTReference contract):
+- Dense reference (`dense_internvit_reference.py`) builds embeddings as:
+  [CLS + patch_embeds] + [CLS_pos + interpolated_patch_pos], then runs
+  `vision_model(pixel_embeds=embeddings, ...)` and removes CLS after encoder.
+- Batch 1 multiscale embeddings (`multiscale_embeddings.py`) produce per-scale
+  full-grid patch embeddings and full-grid CLS+pos embeddings using the original
+  class_embedding, position_embedding, and _get_pos_embed.
+- For sparse mixed-scale selection, this module selects per-token embeddings from
+  the corresponding scale grid (row-major) so each token keeps its scale-specific
+  pretrained positional embedding. CLS is prepended once per sample using original
+  CLS+pos embedding.
+
+Execution:
+- FlashAttention varlen is NOT assumed/integrated here.
+- Fallback is a per-sample loop over the original `vision_model` call, which
+  preserves pretrained architecture and prevents cross-sample attention leakage.
+
+Projection:
+- Dense/full-14-grid case can use original pixel-shuffle + mlp1 exactly.
+- Sparse mixed-scale case cannot use original dense square-grid pixel shuffle.
+  This module exposes encoder outputs + metadata and a documented dense projection
+  helper; sparse 896-d projection is explicitly guarded.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Tuple
+
+try:
+    import torch
+except ImportError:  # pragma: no cover
+    torch = None  # type: ignore
+
+
+def _require_torch() -> None:
+    if torch is None:
+        raise RuntimeError("PyTorch is required for drivesplit.vision.sparse_encoder")
+
+
+@dataclass
+class SparseEncoderOutput:
+    hidden_states: Any                  # [B,N,D] or [sum_N,D] (without CLS)
+    cls_tokens: Any                     # [B,D] or [sum_B,D]
+    area_k: Any
+    token_patch_size: Any
+    token_row: Any
+    token_col: Any
+    token_height: Any
+    token_width: Any
+    cu_seqlens: Optional[Any] = None    # token cu_seqlens (without CLS) for packed
+    max_seqlen: Optional[int] = None
+    sample_lengths: Optional[Tuple[int, ...]] = None
+    projected_tokens: Optional[Any] = None  # [B,M,896] dense case only
+    projection_mode: str = "none"
+
+
+def _to_device_dtype(x: Any, *, device: Any, dtype: Any) -> Any:
+    return x.to(device=device, dtype=dtype)
+
+
+def build_sparse_positional_embeddings(
+    *,
+    selected_patch_embeds: Any,      # [N,D] or [B,N,D] patch embeds (no pos)
+    selected_patch_size: Any,        # [N] or [B,N] values in {14,28,56}
+    selected_row: Any,               # [N] or [B,N] fine-grid row
+    selected_col: Any,               # [N] or [B,N] fine-grid col
+    pos_embed_by_patch_size: Dict[int, Any],  # patch_size -> [1, 1+H*W, D] or [B,1+H*W,D]
+    cls_pos_embed: Any,              # [1,1,D] or [B,1,D]
+    grid_hw_by_patch_size: Dict[int, Tuple[int, int]],
+) -> Any:
+    """Assemble [CLS+pos, selected_patch+pos] embeddings for one or batch samples.
+
+    Uses pretrained per-scale positional embeddings (from original InternViT
+    class/position embedding + original _get_pos_embed) indexed by row-major grid
+    position. This preserves the pretrained positional source; it is a sparse
+    selection of that source, not a newly learned positional scheme.
+    """
+    _require_torch()
+    if selected_patch_embeds.ndim == 2:
+        selected_patch_embeds = selected_patch_embeds.unsqueeze(0)
+        selected_patch_size = selected_patch_size.unsqueeze(0)
+        selected_row = selected_row.unsqueeze(0)
+        selected_col = selected_col.unsqueeze(0)
+        squeeze = True
+    elif selected_patch_embeds.ndim == 3:
+        squeeze = False
+    else:
+        raise ValueError("selected_patch_embeds must be [N,D] or [B,N,D]")
+
+    bsz, n, d = selected_patch_embeds.shape
+    device = selected_patch_embeds.device
+    dtype = selected_patch_embeds.dtype
+    cls_pos = cls_pos_embed
+    if cls_pos.ndim == 2:
+        cls_pos = cls_pos.unsqueeze(0)
+    if cls_pos.shape[0] == 1 and bsz > 1:
+        cls_pos = cls_pos.expand(bsz, -1, -1)
+    cls_pos = _to_device_dtype(cls_pos[:, :1, :], device=device, dtype=dtype)
+
+    out = []
+    for b in range(bsz):
+        toks = [cls_pos[b:b + 1, 0, :]]  # [1,D]
+        for i in range(n):
+            ps = int(selected_patch_size[b, i].item())
+            row = int(selected_row[b, i].item())
+            col = int(selected_col[b, i].item())
+            if ps not in pos_embed_by_patch_size:
+                raise KeyError(f"Missing pos_embed for patch_size={ps}")
+            gh, gw = grid_hw_by_patch_size[ps]
+            # row/col are in fine-14 grid units; convert to this scale's grid index.
+            scale = ps // 14
+            if row % scale != 0 or col % scale != 0:
+                raise ValueError(f"Token row/col ({row},{col}) not aligned to patch_size {ps}")
+            sr = row // scale
+            sc = col // scale
+            if sr < 0 or sc < 0 or sr >= gh or sc >= gw:
+                raise ValueError(f"Token grid index ({sr},{sc}) out of range for {ps} grid {gh}x{gw}")
+            idx = sr * gw + sc
+            pos_full = pos_embed_by_patch_size[ps]
+            if pos_full.ndim == 2:
+                pos_full = pos_full.unsqueeze(0)
+            pos_b = pos_full[0] if pos_full.shape[0] == 1 else pos_full[b]
+            pos_b = _to_device_dtype(pos_b, device=device, dtype=dtype)
+            patch_pos = pos_b[1 + idx]
+            toks.append(selected_patch_embeds[b, i] + patch_pos)
+        out.append(torch.stack(toks, dim=0))
+    out_t = torch.stack(out, dim=0)
+    return out_t[0] if squeeze else out_t
+
+
+def run_internvit_encoder_persample(
+    vision_model: Any,
+    embeddings_list: List[Any],
+    *,
+    select_layer: int = -1,
+) -> Tuple[List[Any], List[Any]]:
+    """Run original InternViT model per sample (correctness fallback).
+
+    Each element in embeddings_list is [1,1+N_i,D] (CLS+tokens, with pos added).
+    Returns (cls_tokens_list, spatial_hidden_list) with original encoder outputs.
+    No cross-sample attention is possible because samples are processed separately.
+    """
+    _require_torch()
+    cls_out = []
+    spatial_out = []
+    for emb in embeddings_list:
+        if emb.ndim != 3 or emb.shape[0] != 1:
+            raise ValueError(f"each embeddings item must be [1,1+N,D], got {tuple(emb.shape)}")
+        if select_layer == -1:
+            outputs = vision_model(pixel_values=None, pixel_embeds=emb, output_hidden_states=False, return_dict=True)
+            hs = outputs.last_hidden_state
+        else:
+            outputs = vision_model(pixel_values=None, pixel_embeds=emb, output_hidden_states=True, return_dict=True)
+            hidden_states = outputs.hidden_states
+            if hidden_states is None:
+                raise RuntimeError("vision_model did not return hidden_states; cannot select layer.")
+            hs = hidden_states[select_layer]
+        cls_out.append(hs[:, 0, :])
+        spatial_out.append(hs[:, 1:, :])
+    return cls_out, spatial_out
+
+
+def can_use_dense_pixel_shuffle(*, token_patch_size: Any, token_row: Any, token_col: Any, grid_hw: Tuple[int, int]) -> bool:
+    """True only for full dense 14-grid in row-major order (original path safe)."""
+    _require_torch()
+    gh, gw = grid_hw
+    if token_patch_size.ndim != 1:
+        token_patch_size = token_patch_size.reshape(-1)
+        token_row = token_row.reshape(-1)
+        token_col = token_col.reshape(-1)
+    n = gh * gw
+    if int(token_patch_size.shape[0]) != n:
+        return False
+    if not bool((token_patch_size == 14).all()):
+        return False
+    expected_row = torch.arange(gh, device=token_row.device).repeat_interleave(gw)
+    expected_col = torch.arange(gw, device=token_col.device).repeat(gh)
+    return bool(torch.equal(token_row.to(torch.long), expected_row.to(torch.long)) and torch.equal(token_col.to(torch.long), expected_col.to(torch.long)))
+
+
+def project_dense_tokens(
+    *,
+    spatial_tokens: Any,  # [B,N,1024] full 14-grid row-major
+    grid_hw: Tuple[int, int],
+    pixel_shuffle_fn: Any,
+    mlp1: Any,
+) -> Any:
+    """Original dense projection path for full 14-grid only."""
+    _require_torch()
+    gh, gw = grid_hw
+    bsz = spatial_tokens.shape[0]
+    grid = spatial_tokens.reshape(bsz, gh, gw, spatial_tokens.shape[-1])
+    pixel_shuffled = pixel_shuffle_fn(grid)
+    pixel_shuffled_tokens = pixel_shuffled.reshape(pixel_shuffled.shape[0], -1, pixel_shuffled.shape[-1])
+    return mlp1(pixel_shuffled_tokens)
+
+
+def project_sparse_tokens_guarded(
+    *,
+    spatial_tokens: Any,
+    area_k: Any,
+    token_patch_size: Any,
+    token_row: Any,
+    token_col: Any,
+    token_height: Any,
+    token_width: Any,
+    grid_hw: Tuple[int, int],
+    pixel_shuffle_fn: Any,
+    mlp1: Any,
+) -> Tuple[Optional[Any], str]:
+    """Project tokens to 896 only when original dense path is mathematically valid.
+
+    Sparse mixed-scale tokens cannot use the original square-grid pixel shuffle.
+    This guard prevents silent incorrect reshaping.
+    """
+    _require_torch()
+    # Only safe when every sample is a full dense 14-grid.
+    if spatial_tokens.ndim == 3:
+        ok = True
+        for b in range(spatial_tokens.shape[0]):
+            ok = ok and can_use_dense_pixel_shuffle(
+                token_patch_size=token_patch_size[b], token_row=token_row[b], token_col=token_col[b], grid_hw=grid_hw,
+            )
+        if ok:
+            return project_dense_tokens(spatial_tokens=spatial_tokens, grid_hw=grid_hw, pixel_shuffle_fn=pixel_shuffle_fn, mlp1=mlp1), "dense_pixel_shuffle_mlp1"
+    else:
+        # packed: only safe for single-sample packed full dense 14-grid
+        if can_use_dense_pixel_shuffle(token_patch_size=token_patch_size, token_row=token_row, token_col=token_col, grid_hw=grid_hw):
+            return project_dense_tokens(spatial_tokens=spatial_tokens.unsqueeze(0), grid_hw=grid_hw, pixel_shuffle_fn=pixel_shuffle_fn, mlp1=mlp1), "dense_pixel_shuffle_mlp1"
+    return None, "blocked_sparse_mixed_scale_no_dense_pixel_shuffle"
