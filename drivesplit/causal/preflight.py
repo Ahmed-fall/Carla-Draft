@@ -162,12 +162,17 @@ def check_results_dir(results_dir: PathLike, min_free_gb: float = 5.0) -> Result
 
 
 def check_logger() -> Result:
+    import os
+
     try:
         import fcntl  # noqa: F401
     except ImportError:
-        return Result("experiment_log writer", WARN,
-                      "fcntl missing (Windows): M6's log_experiment_run will fail at the end of a run; "
-                      "frames.parquet and summary.json are written before that step")
+        if os.name == "nt":
+            return Result("experiment_log writer", OK,
+                          "no fcntl (Windows): the M5 CLIs use drivesplit/causal/winlock.py (msvcrt lock)")
+        return Result("experiment_log writer", WARN, "fcntl missing: M6's log_experiment_run will fail")
+    if getattr(fcntl, "__m5_winlock__", False):
+        return Result("experiment_log writer", OK, "M5 Windows stand-in for fcntl (msvcrt lock)")
     return Result("experiment_log writer", OK, "fcntl available")
 
 

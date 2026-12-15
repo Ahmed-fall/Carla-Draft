@@ -83,6 +83,9 @@ def main(
     donor_rule = p.get("donor_rule")
     ops = _ops(p.get("ops"), donor_rule)
     ft_rule = FollowThroughRule.from_config(p.get("follow_through"))
+    from drivesplit.causal.winlock import install as _fcntl_on_windows
+
+    _fcntl_on_windows()  # M6's logger imports fcntl (Unix only)
     from drivesplit.utils.git_info import get_git_commit, is_git_dirty
 
     adapter = adapter_factory(p)

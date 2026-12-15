@@ -62,6 +62,9 @@ def main(
     dtype = str(p0["dtype"])
     resolve_dtype(dtype)  # validate early
     # drivesplit.utils imports M6's logger, which needs the Unix-only fcntl module.
+    from drivesplit.causal.winlock import install as _fcntl_on_windows
+
+    _fcntl_on_windows()  # M6's logger imports fcntl (Unix only)
     from drivesplit.utils.git_info import get_git_commit, is_git_dirty
 
     run_id = p0.get("run_id") or f"m5_phase0_injection_{dtype}_s{seed}_{time.strftime('%Y%m%d_%H%M%S')}"
