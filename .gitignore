@@ -48,3 +48,6 @@ runs/
 results/*
 !results/experiment_log.csv
 !results/README.md
+
+# M5 reference papers (large PDFs, kept local)
+docs/m5/papers/

@@ -24,7 +24,7 @@ paths:
 # Upstream pinned commits (updated once cloned via scripts/setup_carla_bench2drive.sh)
 upstream_pins:
   simlingo_repo: "https://github.com/RenzKa/simlingo.git"
-  simlingo_commit: "main"
+  simlingo_commit: "743b243afd6cf5ff51b9fa1f8cac86f22d569684"
   bench2drive_repo: "https://github.com/Thinklab-SJTU/Bench2Drive.git"
   bench2drive_commit: "main"
   hf_model_repo: "RenzKa/simlingo"
@@ -127,6 +127,44 @@ causal:
     - "negate"
   weather_conditions: ["clean", "rainy_noisy"]
   num_audit_frames: 500
+  # Phase 0 (injection check on vanilla SimLingo): python -m drivesplit.causal.run_audit
+  phase0:
+    run_id: null                       # null -> m5_phase0_injection_<dtype>_s<seed>_<timestamp>
+    seed: 42
+    dtype: "fp32"                      # fp32 | bf16 (audit numerics; latency comes from M6's bf16 profiler)
+    device: "cuda"
+    num_frames: 1000                   # frames from sample_csv (all if larger than the sample)
+    max_new_tokens: 100                # SimLingo default (driving.py:147)
+    route_as: "command"                # decided (metrics.md C.11): command | target_point navigation prompt
+    sample_csv: "${M5_SAMPLE_CSV:-data/simlingo_index/phase0_sample_1000.csv}"
+    data_root: "${M5_DATA_ROOT:-data/m5_extracted}"          # output of scripts/m5_extract_frames.py
+    checkpoint: "${SIMLINGO_CKPT_FILE:-checkpoints/simlingo/checkpoints/epoch=013.ckpt/pytorch_model.pt}"
+    hydra_config: null                 # null -> <checkpoint>/../../../.hydra/config.yaml (agent rule)
+    pretrained_dir: null               # null -> ./pretrained/InternVL2-1B (InternVL remote code)
+    results_dir: "results"             # per-frame parquet -> results/<run_id>/frames.parquet
+    log_csv: "results/experiment_log.csv"
+  # Phase 1 (offline interventions): python -m drivesplit.causal.run_phase1
+  # Keys not set here are taken from phase0 (checkpoint, data, dtype, device, ...).
+  phase1:
+    run_id: null                       # null -> m5_phase1_<model>_<dtype>_s<seed>_<timestamp>
+    seed: 42
+    num_frames: 1000
+    ops: null                          # null -> all ops (donor ops need donor_rule); or e.g. "NEGATE,DELETE,CAM_BLANK"
+    donor_rule: "same_shard_other_route"   # decided (metrics.md C.1); other_shard | null (null = no donor ops)
+    follow_through:                    # decided (metrics.md C.2); both null -> not computed
+      speed_method: "simlingo_end"     # simlingo_end | last_segment
+      stopped_rule: "floor"            # literal | floor | exclude
+    flush_every: 25                    # save rows every N frames; rerun with the same run_id to resume
+    bootstrap_resamples: 10000         # CIs for rho/MS: M5 frame bootstrap (flagged, metrics.md C.10); 0 = off
+  grid:                                # handoff Phase 1 item 5; keys left out come from phase1, then phase0
+    grid_id: null                      # null -> m5_grid_<dtype>_<timestamp>; rerun with the same id to resume
+    models: ["vanilla", "random_split"]  # vanilla runs once per seed at rho 1, mask_mode none
+    rhos: [0.7, 0.5, 0.35]
+    conditions: ["clean", "NOISE_30", "NOISE_50", "FOG_0.3", "FOG_0.7", "DARK"]
+    mask_modes: ["mask_held", "mask_free"]
+    seeds: [42, 43, 44]
+    num_frames: 200
+    ops: null                          # null -> phase-1 ops without the corruptions (they are the conditions)
 
 # Member 6: Data Loader, GPU Profiling & Statistical Reporting
 profiling:

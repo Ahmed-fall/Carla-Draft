@@ -38,3 +38,6 @@ include = ["drivesplit*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = [
+    "gpu: needs a CUDA GPU and the SimLingo checkpoint (M5; run with M5_RUN_GPU=1)",
+]
