@@ -271,6 +271,31 @@ def headline_table(a: Any, dist: str = "ade_p") -> Any:
     return pd.DataFrame(rows)
 
 
+LABEL_ORDER = ("stop", "slow", "keep", "accel")
+
+
+def negate_by_label_table(a: Any, dist: str = "ade_p", condition: str = "clean") -> Any:
+    """metrics.md C.8: rho_NEGATE per source label (the label of the model's own commentary)."""
+    import pandas as pd
+
+    sub = _sel(a, metric="rho_NEGATE_by_label", condition=condition)
+    sub = sub[sub["dist"].astype(str).str.startswith(f"{dist}:")]
+    if not len(sub):
+        return pd.DataFrame()
+    labs = sorted({d.split(":", 1)[1] for d in sub["dist"]},
+                  key=lambda x: (LABEL_ORDER.index(x) if x in LABEL_ORDER else 99, x))
+    settings = sorted({(m, r, mm) for m, r, mm in zip(sub["model"], sub["rho_target"], sub["mask_mode"])},
+                      key=lambda t: (t[0] != "vanilla", -t[1], t[2]))
+    rows = []
+    for m, r, mm in settings:
+        row = {"model": m, "rho": r, "mask": mm}
+        for lab in labs:
+            hit = _sel(sub, model=m, rho_target=r, mask_mode=mm, dist=f"{dist}:{lab}")
+            row[lab] = _cell_text(None if not len(hit) else hit.iloc[0], "rho_NEGATE")
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def write_grid_report(grid_dir: Union[str, Path], out_dir: Optional[Union[str, Path]] = None) -> Path:
     import pandas as pd
 
@@ -284,6 +309,7 @@ def write_grid_report(grid_dir: Union[str, Path], out_dir: Optional[Union[str, P
     fig_rho_op(a, out / "fig_rho_op.png")
     fig_follow_through_vs_rho(a, out / "fig_follow_through_vs_rho.png")
     seeds = sorted(set(df["seed"]))
+    nbl = negate_by_label_table(a)
     md = [
         f"# Phase-1 grid report: {grid_dir.name}",
         "",
@@ -295,6 +321,14 @@ def write_grid_report(grid_dir: Union[str, Path], out_dir: Optional[Union[str, P
         "denominator < 0.05 m (handoff Section 8), so no value is reported; `(k flagged)` = k seeds left out.",
         "",
         markdown_table(headline_table(a)),
+        "",
+        "## rho_NEGATE by source label (clean)",
+        "",
+        "SimLingo trains on \"Do not accelerate\" as a paraphrase of keeping a reduced speed, so a negated "
+        "accel sentence is in-distribution text while negated stop/slow/keep sentences are new to the model "
+        "(metrics.md C.8). The pooled value above stays the headline.",
+        "",
+        markdown_table(nbl) if len(nbl) else "_no per-label values_",
         "",
         "![SR vs rho](fig_sr_vs_rho.png)",
         "",

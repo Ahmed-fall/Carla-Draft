@@ -103,18 +103,28 @@ def long_rows(summary: Mapping[str, Any], *, grid_id: str, cell: Cell, condition
             "rho_llm_realized": rho_llm_realized, "seed": cell.seed, "condition": condition,
             "mask_mode": mask_mode, "n_frames": summary.get("n_frames")}
     rows: List[Dict[str, Any]] = []
-    for key, e in (summary.get("headline") or {}).items():
-        if not isinstance(e, Mapping) or "__" not in key:
-            continue
-        metric, dist = key.split("__", 1)
+
+    def ratio_row(metric: str, dist: str, e: Mapping[str, Any]) -> Dict[str, Any]:
         flagged = bool(e.get("flagged"))
         ci = e.get("ci") or {}
-        rows.append({**base, "metric": metric, "dist": dist,
-                     "value": None if flagged else _num(e.get("value")),
-                     "log2": None if flagged else _num(e.get("log2")),
-                     "ci_low": None if flagged else _num(ci.get("low")),
-                     "ci_high": None if flagged else _num(ci.get("high")),
-                     "flagged": flagged, "value_raw": _num(e.get("value")), "n": e.get("n")})
+        return {**base, "metric": metric, "dist": dist,
+                "value": None if flagged else _num(e.get("value")),
+                "log2": None if flagged else _num(e.get("log2")),
+                "ci_low": None if flagged else _num(ci.get("low")),
+                "ci_high": None if flagged else _num(ci.get("high")),
+                "flagged": flagged, "value_raw": _num(e.get("value")), "n": e.get("n")}
+
+    headline = summary.get("headline") or {}
+    for key, e in headline.items():
+        if isinstance(e, Mapping) and "__" in key:
+            rows.append(ratio_row(*key.split("__", 1), e))
+    # metrics.md C.8 (decided): rho_NEGATE per source label, with the headline denominator
+    den = headline.get("denominator", "CAM_BLANK_regen")
+    for lab, block in (summary.get("by_label") or {}).items():
+        for key, e in block.items():
+            parts = key.split("__")
+            if len(parts) == 3 and parts[0] == "rho_NEGATE" and parts[2] == f"den_{den}" and isinstance(e, Mapping):
+                rows.append(ratio_row("rho_NEGATE_by_label", f"{parts[1]}:{lab}", e))
     for key, e in (summary.get("follow_through") or {}).items():
         rows.append({**base, "metric": "follow_through", "dist": key, "value": e["rate"], "log2": None,
                      "ci_low": None, "ci_high": None, "flagged": False, "value_raw": e["rate"], "n": e["n"]})

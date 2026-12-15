@@ -78,3 +78,20 @@ def test_long_rows_blank_flagged_values():
     sr = next(r for r in rows if r["metric"] == "sr")
     assert sr["flagged"] is True and sr["value"] is None and sr["log2"] is None
     assert sr["value_raw"] == 2.0
+
+
+def test_long_rows_negate_by_label():
+    """metrics.md C.8 (decided): rho_NEGATE is also reported per source label (headline denominator)."""
+    s = _summary()
+    s["by_label"] = {"stop": {"n_frames": 4, "rho_NEGATE__ade_p__den_CAM_BLANK_regen":
+                              {"value": 0.1, "log2": None, "n": 4, "flagged": False},
+                              "rho_NEGATE__ade_p__den_CAM_BLANK_held": {"value": 9.0, "n": 4, "flagged": False}},
+                     "accel": {"n_frames": 3, "rho_NEGATE__ade_p__den_CAM_BLANK_regen":
+                               {"value": 5.0, "n": 3, "flagged": True}}}
+    cell = G.grid_cells(["vanilla"], [], [42])[0]
+    rows = [r for r in G.long_rows(s, grid_id="g", cell=cell, condition="clean", mask_mode="none",
+                                   rho_llm_realized=1.0) if r["metric"] == "rho_NEGATE_by_label"]
+    by = {r["dist"]: r for r in rows}
+    assert set(by) == {"ade_p:stop", "ade_p:accel"}
+    assert by["ade_p:stop"]["value"] == 0.1 and by["ade_p:stop"]["n"] == 4
+    assert by["ade_p:accel"]["value"] is None and by["ade_p:accel"]["flagged"] is True

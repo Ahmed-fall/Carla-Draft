@@ -31,6 +31,9 @@ def _grid():
         rows.append(_row("random_split", 0.5, seed, "clean", "mask_held", "rho_NEGATE", "ade_p", 0.5, 0.25, 1.0))
         rows.append(_row("random_split", 0.5, seed, "clean", "mask_held", "follow_through", "SELF/held",
                          0.6 + 0.1 * (seed - 42), log2=float("nan")))
+        for lab, v in (("stop", 0.1), ("accel", 0.9)):
+            rows.append(_row("vanilla", 1.0, seed, "clean", "none", "rho_NEGATE_by_label", f"ade_p:{lab}", v,
+                             log2=float("nan")))
     return pd.DataFrame(rows)
 
 
@@ -65,3 +68,5 @@ def test_write_grid_report(tmp_path):
         assert (gdir / "report" / f).exists(), f
     text = md.read_text(encoding="utf-8")
     assert "log2 SR" in text and "flagged" in text
+    assert "rho_NEGATE by source label" in text
+    assert "| model | rho | mask | stop | accel |" in text  # labels are columns, in decision order
