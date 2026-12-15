@@ -55,3 +55,29 @@ def test_phase1_frames_on_real_model(setup) -> None:
         assert by[("SELF", "held")].drift["ade_p"] < 1e-3
         assert by[("PARAPHRASE", "held")].text != fp.gen.text
         assert by[("CAM_BLANK", "regen")].drift["ade_p"] > 0
+
+
+def test_random_split_on_real_model(setup) -> None:
+    """rho = 1 reproduces vanilla exactly; rho = 0.5 gives 257 image tokens (a merge removes 3)."""
+    import numpy as np
+
+    from drivesplit.causal import phase1 as P
+    from drivesplit.causal.adapters.random_split import RandomSplitAdapter
+    from drivesplit.causal.determinism import deterministic_mode
+
+    adapter, recs, lex, bank = setup
+    rec = recs[0]
+    with deterministic_mode(42):
+        same = RandomSplitAdapter.from_adapter(adapter, rho=1.0, seed=42)
+        a, b = adapter.generate(adapter.prepare(rec)), same.generate(same.prepare(rec))
+        assert a.token_ids == b.token_ids
+        assert np.array_equal(a.action.q_p, b.action.q_p) and np.array_equal(a.action.q_w, b.action.q_w)
+        half = RandomSplitAdapter.from_adapter(adapter, rho=0.5, seed=42)
+        assert half.num_image_tokens == 257
+        for mm in ("mask_held", "mask_free"):
+            fp = P.run_phase1_frame(half, rec, ops=["SELF", "NEGATE", "CAM_BLANK"], seed=42, lexicon=lex,
+                                    bank=bank, condition="FOG_0.7", mask_mode=mm)
+            print(f"\n{mm}: {fp.gen.text!r}")
+            by = {(o.intervention, o.commentary_mode): o for o in fp.outcomes}
+            assert by[("SELF", "held")].drift["ade_p"] < 1e-3
+            assert {o.n_tokens_llm for o in fp.outcomes} == {257}

@@ -325,3 +325,74 @@ def test_summary_headline_uses_camblank_regen(ctx):
     assert h["sr__ade_p"] == s["sr__ade_p__regen"]
     assert h["ms__ade_p"] == s["ms__ade_p"]
     assert "ci" in h["sr__ade_p"]
+
+
+# ------------------------------------------------------------------ conditions and mask modes
+
+
+class FakeMaskAdapter(FakeAdapter):
+    """Records split_mask per call; masks change the action so held/free are distinguishable."""
+
+    full_tokens = 512
+    rho = 0.5
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.masks = []
+
+    def prepare(self, sample, *, image_fn=None):
+        p = super().prepare(sample, image_fn=image_fn)
+        return dataclasses.replace(p, split_mask=("clean" if image_fn is None else "cond"))
+
+    def free_mask(self, prep, salt):
+        return f"free{salt}"
+
+    def _roll_m(self, prep, text, eos, split_mask):
+        m = split_mask if split_mask is not None else prep.split_mask
+        self.masks.append(m)
+        r = self._roll(prep, text, eos)
+        shift = {"clean": 0.0, "cond": 0.01}.get(m, 0.02)
+        return dataclasses.replace(r, action=_action(float(r.action.q_p[0, 1]) + shift, float(r.action.q_w[0, 1])),
+                                   n_tokens_llm=256, n_tokens_vit=1024, split_mask=m)
+
+    def generate(self, prep, *, rho=None, split_mask=None):
+        return self._roll_m(prep, self.gen_text, self.eos, split_mask)
+
+    def teacher_force(self, prep, commentary=None, *, token_ids=None, append_eos=True, rho=None, split_mask=None):
+        return self._roll_m(prep, commentary, append_eos, split_mask)
+
+
+def test_condition_is_the_base_input(ctx):
+    ad = FakeMaskAdapter()
+    fp = P.run_phase1_frame(ad, _rec(), ops=["SELF", "NEGATE", "CAM_BLANK"], seed=42, condition="FOG_0.7",
+                            mask_mode="mask_held", **ctx)
+    assert {o.condition for o in fp.outcomes} == {"FOG_0.7"}
+    assert {o.mask_mode for o in fp.outcomes} == {"mask_held"}
+    # mask_held: every call under the condition uses the clean frame's mask
+    assert set(ad.masks) == {"clean"}
+
+
+def test_mask_free_recomputes_for_vision_changes(ctx):
+    ad = FakeMaskAdapter()
+    P.run_phase1_frame(ad, _rec(), ops=["SELF", "NEGATE", "CAM_BLANK"], seed=42, condition="FOG_0.7",
+                       mask_mode="mask_free", **ctx)
+    assert "clean" not in ad.masks and any(str(m).startswith("free") for m in ad.masks)
+
+
+def test_corruption_ops_only_on_clean_and_bad_modes(ctx):
+    with pytest.raises(ValueError, match="clean"):
+        P.run_phase1_frame(FakeMaskAdapter(), _rec(), ops=["NOISE_30"], seed=42, condition="DARK",
+                           mask_mode="mask_held", **ctx)
+    with pytest.raises(ValueError, match="mask_mode"):
+        P.run_phase1_frame(FakeMaskAdapter(), _rec(), ops=["SELF"], seed=42, mask_mode="held", **ctx)
+    with pytest.raises(ValueError, match="condition"):
+        P.run_phase1_frame(FakeMaskAdapter(), _rec(), ops=["SELF"], seed=42, condition="RAIN", **ctx)
+
+
+def test_rows_log_rho_target_and_realized(ctx):
+    ad = FakeMaskAdapter()
+    fp = P.run_phase1_frame(ad, _rec(), ops=["SELF"], seed=42, mask_mode="mask_held", **ctx)
+    r = P.phase1_rows(fp, run_id="r", git_commit="g", seed=42, model="fake", scenario_name="S",
+                      gt_commentary=GEN_TEXT, lexicon=ctx["lexicon"], rho_target=0.5, full_tokens=512)[0]
+    assert r["rho_target"] == 0.5 and r["rho_llm_realized"] == 0.5 and r["rho_vit_realized"] == 0.5
+    assert r["mask_mode"] == "mask_held" and r["condition"] == "clean"

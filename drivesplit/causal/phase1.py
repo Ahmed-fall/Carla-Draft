@@ -17,7 +17,8 @@ The donor ops run only when ``causal.phase1.donor_rule`` names one of the two re
 donor rule (metrics.md C.1; see donors.py). Follow-through is computed when
 ``causal.phase1.follow_through`` names both open options (C.2; see follow_through.py): per row,
 for the decision in the commentary that row used, on that row's action, against the speed in
-its prompt. Not here yet: mask modes for SPLIT models (C.3; vanilla logs mask_mode "none").
+its prompt. ``condition`` and ``mask_mode`` (see run_phase1_frame) give the grid cells; vanilla
+runs with mask_mode "none".
 
 Randomness (paraphrase choice, noise) uses
 ``numpy.random.default_rng([seed, crc32(frame_id), salt])``, so a frame's result does not depend
@@ -68,6 +69,10 @@ RHO_OPS = ("NEGATE", "DELETE", "SWAP")
 HEADLINE_DENOMINATOR_MODE = "regen"
 DISTANCES = ("ade_p", "fde_p", "ade_w", "fde_w")
 _SALT = {name: i + 1 for i, name in enumerate(("PARAPHRASE",) + CORRUPTION_OPS)}
+MASK_MODES = ("none", "mask_held", "mask_free")
+CONDITIONS = ("clean",) + CORRUPTION_OPS
+# salts for mask_free draws (salt 0 is the clean frame's own mask)
+_MASK_SALT = {name: 100 + i for i, name in enumerate(("CAM_BLANK",) + CORRUPTION_OPS)}
 
 
 def check_ops(ops: Iterable[str], donor_rule: Optional[str] = None) -> List[str]:
@@ -110,6 +115,7 @@ class OpOutcome:
     donor_tps: Optional[tuple] = None
     follow_through: Optional[bool] = None
     follow_through_lat: Optional[bool] = None
+    mask_mode: str = "none"
 
 
 @dataclass(frozen=True)
@@ -132,6 +138,16 @@ def _timed(fn, *args, **kwargs):
     return out, (time.perf_counter() - t0) * 1000.0
 
 
+def _vision_mask(adapter: Any, mask_mode: str, clean_mask: Any, p: Any, salt: int) -> Any:
+    """split_mask for an input whose image differs from the clean frame (Section 5.1 mask modes)."""
+    if mask_mode == "none":
+        return None
+    if mask_mode == "mask_held":
+        return clean_mask
+    free = getattr(adapter, "free_mask", None)
+    return free(p, salt) if free is not None else p.split_mask
+
+
 def run_phase1_frame(
     adapter: Any,
     record: Any,
@@ -143,17 +159,46 @@ def run_phase1_frame(
     donor_pool: Optional[D.DonorPool] = None,
     donor_rule: Optional[str] = None,
     ft_rule: Optional[FollowThroughRule] = None,
+    condition: str = "clean",
+    mask_mode: str = "none",
 ) -> FramePhase1:
+    """One frame under one condition and mask mode.
+
+    ``condition`` (clean or a corruption) is the base input: a_orig, the commentary c and a_self
+    are computed on it and every intervention is measured within it. ``mask_mode`` applies to
+    inputs whose image differs from the clean frame (the condition itself, CAM_BLANK, corruption
+    ops): ``mask_held`` reuses the clean frame's split_mask, ``mask_free`` lets the model recompute
+    it (``adapter.free_mask``), ``none`` passes nothing (models without a mask). Text and ego
+    interventions reuse the base input's mask (ego under SPLIT: metrics.md C.3).
+    """
     ops = check_ops(ops, donor_rule)
     if any(op in DONOR_OPS for op in ops) and donor_pool is None:
         raise ValueError("donor ops need a donor_pool")
-    prep = adapter.prepare(record)
-    gen, ms_gen = _timed(adapter.generate, prep)
+    if condition != "clean" and condition not in CORRUPTION_OPS:
+        raise ValueError(f"condition must be clean or one of {CORRUPTION_OPS}, got {condition!r}")
+    if mask_mode not in MASK_MODES:
+        raise ValueError(f"mask_mode must be one of {MASK_MODES}, got {mask_mode!r}")
+    if condition != "clean" and any(op in CORRUPTION_OPS for op in ops):
+        raise ValueError("corruption ops run only under the clean condition")
+
+    def corrupted(name: str):
+        rng = frame_rng(seed, prep0.frame_id, _SALT[name])
+        return _timed(adapter.prepare, record, image_fn=lambda img: vision.apply_corruption(name, img, rng))
+
+    prep0 = adapter.prepare(record)
+    clean_mask = prep0.split_mask
+    if condition == "clean":
+        prep, base_mask = prep0, (None if mask_mode == "none" else clean_mask)
+    else:
+        prep, _ = corrupted(condition)
+        base_mask = _vision_mask(adapter, mask_mode, clean_mask, prep, _MASK_SALT[condition])
+    gen, ms_gen = _timed(adapter.generate, prep, split_mask=base_mask)
     eos = gen.eos_reached
-    self_tf, ms_self = _timed(adapter.teacher_force, prep, gen.text, append_eos=eos)
+    self_tf, ms_self = _timed(adapter.teacher_force, prep, gen.text, append_eos=eos, split_mask=base_mask)
     a_self = self_tf.action
     label = L.longitudinal_label(gen.text, lexicon)
     out: List[OpOutcome] = []
+    tag = dict(mask_mode=mask_mode)
 
     def with_ft(o: OpOutcome, action, speed: float) -> OpOutcome:
         if ft_rule is None or o.text is None:
@@ -162,27 +207,32 @@ def run_phase1_frame(
         lat = lateral_follow_through(L.lateral_label(o.text), action)
         return dataclasses.replace(o, follow_through=lon, follow_through_lat=lat)
 
-    def held(name: str, p, txt: str, ms_extra: float = 0.0, speed: Optional[float] = None, **kw) -> OpOutcome:
-        r, ms = _timed(adapter.teacher_force, p, txt, append_eos=eos)
-        o = OpOutcome(name, "held", kw.pop("condition", "clean"), action_drift(r.action, a_self), ms + ms_extra,
-                      text=txt, n_tokens_vit=r.n_tokens_vit, n_tokens_llm=r.n_tokens_llm, **kw)
+    def held(name: str, p, txt: str, mask: Any, ms_extra: float = 0.0, speed: Optional[float] = None,
+             **kw) -> OpOutcome:
+        r, ms = _timed(adapter.teacher_force, p, txt, append_eos=eos, split_mask=mask)
+        o = OpOutcome(name, "held", kw.pop("condition", condition), action_drift(r.action, a_self), ms + ms_extra,
+                      text=txt, n_tokens_vit=r.n_tokens_vit, n_tokens_llm=r.n_tokens_llm, **tag, **kw)
         return with_ft(o, r.action, record.speed if speed is None else speed)
 
-    def regen(name: str, p, condition: str, ms_extra: float = 0.0, speed: Optional[float] = None, **kw) -> OpOutcome:
-        r, ms = _timed(adapter.generate, p)
-        o = OpOutcome(name, "regen", condition, action_drift(r.action, a_self), ms + ms_extra, text=r.text,
-                      label_after=L.longitudinal_label(r.text, lexicon),
-                      n_tokens_vit=r.n_tokens_vit, n_tokens_llm=r.n_tokens_llm, **kw)
+    def regen(name: str, p, mask: Any, ms_extra: float = 0.0, speed: Optional[float] = None, **kw) -> OpOutcome:
+        r, ms = _timed(adapter.generate, p, split_mask=mask)
+        o = OpOutcome(name, "regen", kw.pop("condition", condition), action_drift(r.action, a_self), ms + ms_extra,
+                      text=r.text, label_after=L.longitudinal_label(r.text, lexicon),
+                      n_tokens_vit=r.n_tokens_vit, n_tokens_llm=r.n_tokens_llm, **tag, **kw)
         return with_ft(o, r.action, record.speed if speed is None else speed)
+
+    def skipped(op: str, mode: str, why: str) -> OpOutcome:
+        return OpOutcome(op, mode, condition, None, 0.0, skipped=why, **tag)
 
     def donor_for(op: str):
         return donor_pool.pick(op, record, donor_rule, target_label=label, seed=seed)
 
     for op in ops:
         if op == "SELF":
-            out.append(with_ft(OpOutcome("SELF", "held", "clean", action_drift(a_self, gen.action), ms_self,
+            out.append(with_ft(OpOutcome("SELF", "held", condition, action_drift(a_self, gen.action), ms_self,
                                          text=gen.text, method="self", label_after=label,
-                                         n_tokens_vit=self_tf.n_tokens_vit, n_tokens_llm=self_tf.n_tokens_llm),
+                                         n_tokens_vit=self_tf.n_tokens_vit, n_tokens_llm=self_tf.n_tokens_llm,
+                                         **tag),
                                a_self, record.speed))
         elif op in TEXT_OPS:
             try:
@@ -193,23 +243,23 @@ def run_phase1_frame(
                 else:
                     edit = T.delete(gen.text, lexicon)
             except T.NotApplicable as e:
-                out.append(OpOutcome(op, "held", "clean", None, 0.0, skipped=str(e)))
+                out.append(skipped(op, "held", str(e)))
                 continue
-            out.append(held(op, prep, edit.text, method=edit.method, label_after=edit.label_after))
+            out.append(held(op, prep, edit.text, base_mask, method=edit.method, label_after=edit.label_after))
         elif op == "SWAP":
             try:
                 dn = donor_for(op)
                 edit = T.swap(gen.text, dn.commentary, lexicon)
             except T.NotApplicable as e:
-                out.append(OpOutcome(op, "held", "clean", None, 0.0, skipped=str(e)))
+                out.append(skipped(op, "held", str(e)))
                 continue
-            out.append(held(op, prep, edit.text, method="donor", label_after=edit.label_after, donor=dn.frame_id))
+            out.append(held(op, prep, edit.text, base_mask, method="donor", label_after=edit.label_after,
+                            donor=dn.frame_id))
         elif op in ("ES_SWAP_SPEED", "ES_SWAP_TP"):
             try:
                 dn = donor_for(op)
             except T.NotApplicable as e:
-                for mode in ("held", "regen"):
-                    out.append(OpOutcome(op, mode, "clean", None, 0.0, skipped=str(e)))
+                out += [skipped(op, mode, str(e)) for mode in ("held", "regen")]
                 continue
             if op == "ES_SWAP_SPEED":
                 p_e = ego.swap_speed(adapter, prep, dn.speed)
@@ -218,16 +268,17 @@ def run_phase1_frame(
             info = dict(donor=dn.frame_id, donor_speed=float(dn.speed),
                         donor_tps=(tuple(dn.target_point), tuple(dn.target_point_next)))
             v = float(dn.speed) if op == "ES_SWAP_SPEED" else record.speed  # the speed in the prompt
-            out.append(held(op, p_e, gen.text, method="donor", label_after=label, speed=v, **info))
-            out.append(regen(op, p_e, "clean", speed=v, **info))
+            out.append(held(op, p_e, gen.text, base_mask, method="donor", label_after=label, speed=v, **info))
+            out.append(regen(op, p_e, base_mask, speed=v, **info))
         elif op == "CAM_BLANK":
             blank = vision.cam_blank(prep)
-            out.append(held(op, blank, gen.text, method="zeros", label_after=label))
-            out.append(regen(op, blank, "clean"))
-        else:  # corruption
-            rng = frame_rng(seed, prep.frame_id, _SALT[op])
-            p_c, ms_prep = _timed(adapter.prepare, record, image_fn=lambda img, rng=rng, op=op: vision.apply_corruption(op, img, rng))
-            out.append(regen(op, p_c, op, ms_extra=ms_prep))
+            m = _vision_mask(adapter, mask_mode, clean_mask, blank, _MASK_SALT["CAM_BLANK"])
+            out.append(held(op, blank, gen.text, m, method="zeros", label_after=label))
+            out.append(regen(op, blank, m))
+        else:  # corruption op on the clean condition
+            p_c, ms_prep = corrupted(op)
+            m = _vision_mask(adapter, mask_mode, clean_mask, p_c, _MASK_SALT[op])
+            out.append(regen(op, p_c, m, ms_extra=ms_prep, condition=op))
     return FramePhase1(prep.frame_id, gen, self_tf, label, out, ms_gen)
 
 
@@ -241,17 +292,28 @@ def phase1_rows(
     scenario_name: str,
     gt_commentary: str,
     lexicon: L.Lexicon,
+    rho_target: Optional[float] = None,
+    full_tokens: Optional[int] = None,
 ) -> List[Dict[str, Any]]:
+    """Section 5.3 rows. Realised rho = LLM image tokens / ``full_tokens`` (vanilla's count);
+    on the ViT side 4 fine tokens make one LLM token (pixel-unshuffle), so rho_vit uses 4x."""
     nan = float("nan")
+
+    def realized(n: Optional[int], per: int) -> float:
+        if full_tokens is None or n is None:
+            return 1.0
+        return n / (per * full_tokens)
+
     rows = []
     for o in fp.outcomes:
         d = o.drift or {}
+        n_vit = o.n_tokens_vit if o.n_tokens_vit is not None else fp.gen.n_tokens_vit
+        n_llm = o.n_tokens_llm if o.n_tokens_llm is not None else fp.gen.n_tokens_llm
         rows.append(frame_row(
-            run_id=run_id, git_commit=git_commit, seed=seed, model=model, rho_target=None,
-            rho_vit_realized=1.0, rho_llm_realized=1.0,
-            n_tokens_vit=o.n_tokens_vit if o.n_tokens_vit is not None else fp.gen.n_tokens_vit,
-            n_tokens_llm=o.n_tokens_llm if o.n_tokens_llm is not None else fp.gen.n_tokens_llm,
-            intervention=o.intervention, condition=o.condition, mask_mode="none",
+            run_id=run_id, git_commit=git_commit, seed=seed, model=model, rho_target=rho_target,
+            rho_vit_realized=realized(n_vit, 4), rho_llm_realized=realized(n_llm, 1),
+            n_tokens_vit=n_vit, n_tokens_llm=n_llm,
+            intervention=o.intervention, condition=o.condition, mask_mode=o.mask_mode,
             commentary_mode=o.commentary_mode,
             ade_p=d.get("ade_p", nan), fde_p=d.get("fde_p", nan), ade_w=d.get("ade_w", nan), fde_w=d.get("fde_w", nan),
             decision_label=fp.decision_label, follow_through=o.follow_through, frame_id=fp.frame_id,
