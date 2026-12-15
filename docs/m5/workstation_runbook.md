@@ -79,3 +79,27 @@ python scripts/m5_phase1_report.py results/<run_id>
 ```
 
 Send back: the `report/` folder, `summary.json`, `frames.parquet` and the new CSV row of each run.
+
+## 6. Phase-1 grid (models × ρ × condition × mask mode × seed)
+Settings are in `causal.grid` (keys it leaves out come from `causal.phase1`, then `causal.phase0`).
+Defaults: vanilla and the random-split stub, ρ ∈ {0.7, 0.5, 0.35}, conditions clean, NOISE_30,
+NOISE_50, FOG_0.3, FOG_0.7, DARK, mask modes held and free, seeds 42/43/44, 200 frames. Vanilla runs
+once per seed at ρ = 1 with mask mode `none`. The model is loaded once.
+```bash
+M5_RUN_GPU=1 pytest -q -s tests/causal/test_phase1_gpu.py                    # incl. random split on the real model
+python -m drivesplit.causal.run_grid causal.grid.grid_id=smoke causal.grid.num_frames=2 causal.grid.seeds=42
+python -m drivesplit.causal.run_grid causal.grid.grid_id=g200                 # the full grid
+python scripts/m5_grid_report.py results/g200
+```
+Workload per frame, condition and mask mode: 4 generations and 8 teacher-forced passes (the
+phase-1 ops without the corruptions, which are the condition axis here). A random-split cell runs
+6 conditions × 2 mask modes = 12 of these per frame, a vanilla cell 6. The full default grid is 9
+random-split cells and 3 vanilla cells, 25,200 frame × condition × mask units: time the smoke grid
+first, then cut seeds, conditions or `num_frames` if needed (e.g. `causal.grid.seeds=42`).
+
+Output: `results/<grid_id>/<cell_id>/{frames.parquet, summary.json}` per cell (one summary per
+condition/mask mode), `results/<grid_id>/grid_summary.csv` (long format) and one
+`experiment_log.csv` row per cell × condition × mask mode (`rho` = target, `budget_error` =
+realised − target). Rerun with the same `grid_id` to resume: finished cells are skipped and
+the unfinished one resumes from its saved frames. Send back the whole `results/<grid_id>/` folder.
+

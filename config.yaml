@@ -155,6 +155,15 @@ causal:
       stopped_rule: "floor"            # literal | floor | exclude
     flush_every: 25                    # save rows every N frames; rerun with the same run_id to resume
     bootstrap_resamples: 10000         # CIs for rho/MS: M5 frame bootstrap (flagged, metrics.md C.10); 0 = off
+  grid:                                # handoff Phase 1 item 5; keys left out come from phase1, then phase0
+    grid_id: null                      # null -> m5_grid_<dtype>_<timestamp>; rerun with the same id to resume
+    models: ["vanilla", "random_split"]  # vanilla runs once per seed at rho 1, mask_mode none
+    rhos: [0.7, 0.5, 0.35]
+    conditions: ["clean", "NOISE_30", "NOISE_50", "FOG_0.3", "FOG_0.7", "DARK"]
+    mask_modes: ["mask_held", "mask_free"]
+    seeds: [42, 43, 44]
+    num_frames: 200
+    ops: null                          # null -> phase-1 ops without the corruptions (they are the conditions)
 
 # Member 6: Data Loader, GPU Profiling & Statistical Reporting
 profiling:
