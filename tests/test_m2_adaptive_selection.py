@@ -512,3 +512,34 @@ def test_multiscale_split_vision_stacked_mode_default_unchanged():
     assert "max_seqlen" not in aux
     for k in ["token_patch_size", "token_row", "token_col", "token_height", "token_width"]:
         assert aux[k].shape == area_k.shape
+
+
+def test_split_decision_head_accepts_bf16_input_keeps_fp32_params():
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if device.type == "cpu":
+        try:
+            # Capability probe only; test itself uses BF16 inputs (not converted to FP32).
+            torch.nn.Linear(4, 4, dtype=torch.float32)(torch.zeros(1, 4, dtype=torch.bfloat16))
+        except Exception as e:
+            pytest.skip(f"BF16 compute not supported on CPU in this environment: {e}")
+
+    torch.manual_seed(0)
+    head = SplitDecisionHead(in_dim=32, head_dim=16, num_heads=4, num_layers=2, ff_mult=2).to(device)
+    head.eval()
+    assert all(p.dtype == torch.float32 for p in head.parameters())
+
+    coarse_tokens = torch.randn(2, 8, 32, device=device, dtype=torch.bfloat16)
+    v_ego = torch.tensor([10.0, 5.0], device=device, dtype=torch.float32)
+    corridor_mask = torch.zeros(2, 8, device=device, dtype=torch.float32)
+
+    # Verify the test actually exercises BF16 input + FP32 head parameters.
+    assert coarse_tokens.dtype == torch.bfloat16
+    assert all(p.dtype == torch.float32 for p in head.parameters())
+
+    out = head(coarse_tokens, rho=0.7, v_ego=v_ego, corridor_mask=corridor_mask)
+
+    assert out.shape == (2, 8)
+    assert torch.isfinite(out).all()
+    assert ((out >= 0) & (out <= 1)).all()
+    # Head parameters must remain FP32 after forward (no whole-head cast).
+    assert all(p.dtype == torch.float32 for p in head.parameters())

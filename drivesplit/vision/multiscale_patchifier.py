@@ -222,19 +222,19 @@ class SplitDecisionHead(nn.Module if nn is not None else object):  # type: ignor
             raise ValueError(f"coarse_tokens must be [B,N,D], got {tuple(coarse_tokens.shape)}")
         bsz, n_regions, _ = coarse_tokens.shape
         device = coarse_tokens.device
-        dtype = coarse_tokens.dtype
+        compute_dtype = self.in_proj.weight.dtype
 
-        x = self.in_proj(coarse_tokens)  # [B, N, head_dim]
-        rho_t = torch.full((bsz, n_regions, 1), float(rho), device=device, dtype=dtype)
+        x = self.in_proj(coarse_tokens.to(dtype=compute_dtype))  # [B, N, head_dim]
+        rho_t = torch.full((bsz, n_regions, 1), float(rho), device=device, dtype=compute_dtype)
         if v_ego is None:
-            v_t = torch.zeros((bsz, n_regions, 1), device=device, dtype=dtype)
+            v_t = torch.zeros((bsz, n_regions, 1), device=device, dtype=compute_dtype)
         else:
-            v_t = torch.as_tensor(v_ego, device=device, dtype=dtype).reshape(bsz, 1, 1).expand(bsz, n_regions, 1)
+            v_t = torch.as_tensor(v_ego, device=device, dtype=compute_dtype).reshape(bsz, 1, 1).expand(bsz, n_regions, 1)
 
         if corridor_mask is None:
-            c_t = torch.zeros((bsz, n_regions, 1), device=device, dtype=dtype)
+            c_t = torch.zeros((bsz, n_regions, 1), device=device, dtype=compute_dtype)
         else:
-            c_t = torch.as_tensor(corridor_mask, device=device, dtype=dtype)
+            c_t = torch.as_tensor(corridor_mask, device=device, dtype=compute_dtype)
             if c_t.ndim == 1:
                 c_t = c_t.unsqueeze(0)
             if c_t.shape != (bsz, n_regions):
