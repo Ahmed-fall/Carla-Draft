@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from drivesplit.causal.adapters.base import Prepared, Rollout
 from drivesplit.causal.io import frame_row
@@ -75,6 +75,7 @@ def injection_rows(
     model: str,
     scenario_name: str,
     decision_label: str,
+    m6_decision_lon: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """Two Section-5.3 rows (id-level, string-level) plus injection diagnostics."""
     rows = []
@@ -90,6 +91,7 @@ def injection_rows(
                 ms_per_frame=fi.ms_generate + fi.ms_teacher_force,
                 extra={
                     "reinjection": level,
+                    "m6_decision_lon": m6_decision_lon,
                     "passed": res.passed,
                     "passed_p": res.passed_p,
                     "passed_w": res.passed_w,

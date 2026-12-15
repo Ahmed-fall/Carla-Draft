@@ -19,6 +19,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 # Must be set before the first cuBLAS call for deterministic GEMMs (handoff Section 6).
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 
+from drivesplit.causal import labels as L  # noqa: E402
 from drivesplit.causal.determinism import deterministic_mode, resolve_dtype  # noqa: E402
 from drivesplit.causal.injection import injection_rows, run_injection_frame  # noqa: E402
 from drivesplit.causal.io import summary_row_injection, write_frames  # noqa: E402
@@ -47,6 +48,7 @@ def main(
     *,
     adapter_factory: Callable[[Dict[str, Any]], Any] = _default_adapter,
     source_factory: Callable[[Dict[str, Any]], Iterable[Any]] = _default_source,
+    lexicon_factory: Optional[Callable[[], Any]] = None,
 ) -> int:
     ap = argparse.ArgumentParser(description="M5 Phase-0 injection check (SELF) on vanilla SimLingo")
     ap.add_argument("--config", default=None, help="Path to config.yaml (default: repo config.yaml)")
@@ -71,6 +73,8 @@ def main(
     git_commit = get_git_commit()
 
     adapter = adapter_factory(p0)
+    # metrics.md C.9 (decided): label = leading verb of the dataset commentary (M5 lexicon), not M6's decision_lon
+    lexicon = (lexicon_factory or L.load_lexicon)()
     rows: List[Dict[str, Any]] = []
     results = []
     with deterministic_mode(seed):
@@ -80,7 +84,8 @@ def main(
             results.append(fi)
             rows += injection_rows(
                 fi, run_id=run_id, git_commit=git_commit, seed=seed, model=adapter.name,
-                scenario_name=rec.scenario, decision_label=rec.decision_lon,
+                scenario_name=rec.scenario, decision_label=L.longitudinal_label(rec.commentary, lexicon),
+                m6_decision_lon=rec.decision_lon,
             )
             print(
                 f"[{i + 1}] {fi.frame_id} id={fi.res_id.passed} string={fi.res_str.passed} "

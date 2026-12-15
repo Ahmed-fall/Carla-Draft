@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import csv
 import sys
 import types
@@ -18,6 +20,7 @@ pytest.importorskip("pytorch_lightning")
 
 from drivesplit.causal import run_audit  # noqa: E402
 from drivesplit.causal.adapters.simlingo_adapter import SimLingoAdapter  # noqa: E402
+from drivesplit.causal import labels as L  # noqa: E402
 from drivesplit.causal.data import FrameRecord  # noqa: E402
 
 from . import simlingo_fakes as F  # noqa: E402
@@ -69,6 +72,7 @@ def test_cli_end_to_end(tmp_path: Path, fake_fcntl, capsys) -> None:
                                num_image_tokens=F.NUM_IMAGE_TOKENS, max_new_tokens=int(p0["max_new_tokens"]))
 
     recs = _records(tmp_path, 3)
+    recs[0] = dataclasses.replace(recs[0], commentary="Speed up to follow the road.")
     log_csv = tmp_path / "log.csv"
     code = run_audit.main(
         [
@@ -78,9 +82,13 @@ def test_cli_end_to_end(tmp_path: Path, fake_fcntl, capsys) -> None:
         ],
         adapter_factory=adapter_factory,
         source_factory=lambda p0: recs[: int(p0["num_frames"])],
+        lexicon_factory=lambda: L.Lexicon.from_subsentences({"accelerate": ["Speed up"]}),
     )
     df = pd.read_parquet(tmp_path / "test_run" / "frames.parquet")
     assert len(df) == 4  # 2 frames x (id, string)
+    # metrics.md C.9 (decided): M5's leading-verb label of the dataset commentary; M6's kept for comparison
+    assert list(df["decision_label"]) == ["accel", "accel", "unknown", "unknown"]
+    assert set(df["m6_decision_lon"]) == {"accel"}
     assert set(df["reinjection"]) == {"id", "string"}
     assert (df[df["reinjection"] == "id"]["max_abs_m"] == 0.0).all()
     with log_csv.open(newline="", encoding="utf-8") as fh:
