@@ -51,14 +51,19 @@ Each run writes `results/<run_id>/frames.parquet` and appends one row to `result
 
 Send back: the printed JSON summary of each run, the `frames.parquet` files, and the new CSV rows.
 
+Navigation prompt: `causal.phase0.route_as` is `command` (decided, metrics.md C.11), so Phase 0
+checks the injection in command mode (the plan's Phase-0 pass condition (d)). For a comparison with
+SimLingo's evaluation default, add a target-point run: `causal.phase0.route_as=target_point
+causal.phase0.num_frames=200`.
+
 ## 5. Phase 1 (offline interventions; only after the Phase-0 gate passes)
 ```bash
 python -m drivesplit.causal.run_phase1 causal.phase1.num_frames=5     # smoke test, all unblocked ops
 python -m drivesplit.causal.run_phase1 causal.phase1.num_frames=100   # timing check before the full run
 python -m drivesplit.causal.run_phase1                                # 1,000 frames, fp32, seed 42
 ```
-Per frame this runs 9 generations (clean, CAM_BLANK, 2 ego swaps, 5 corruptions) and 8
-teacher-forced passes (SELF, PARAPHRASE, NEGATE, SWAP, DELETE, CAM_BLANK, 2 ego swaps). Generation has no KV cache, so check
+Per frame this runs 10 generations (clean, CAM_BLANK, 2 ego swaps, CMD_SWAP, 5 corruptions) and 9
+teacher-forced passes (SELF, PARAPHRASE, NEGATE, SWAP, DELETE, CAM_BLANK, 2 ego swaps, CMD_SWAP). Generation has no KV cache, so check
 the per-frame time on the 100-frame run before starting the 1,000-frame run. Subsets:
 `causal.phase1.ops=SELF,NEGATE,DELETE,CAM_BLANK`.
 
@@ -91,7 +96,7 @@ python -m drivesplit.causal.run_grid causal.grid.grid_id=smoke causal.grid.num_f
 python -m drivesplit.causal.run_grid causal.grid.grid_id=g200                 # the full grid
 python scripts/m5_grid_report.py results/g200
 ```
-Workload per frame, condition and mask mode: 4 generations and 8 teacher-forced passes (the
+Workload per frame, condition and mask mode: 5 generations and 9 teacher-forced passes (the
 phase-1 ops without the corruptions, which are the condition axis here). A random-split cell runs
 6 conditions × 2 mask modes = 12 of these per frame, a vanilla cell 6. The full default grid is 9
 random-split cells and 3 vanilla cells, 25,200 frame × condition × mask units: time the smoke grid
