@@ -98,6 +98,12 @@ def ratio_table(summary: Dict[str, Any]) -> Any:
     t = pd.DataFrame(rows)
     if t.empty:
         return pd.DataFrame(columns=cols)
+    # Section 8: no ratio is reported from a d_CAMBLANK denominator < 0.05 m; raw value kept aside
+    t["value_raw"] = t["value"]
+    flag = t["flagged"].fillna(False).astype(bool)
+    for c in ("value", "log2", "ci_low", "ci_high"):
+        if c in t:
+            t.loc[flag, c] = float("nan")
     return t.sort_values(["metric", "op", "distance", "denominator"]).reset_index(drop=True)
 
 

@@ -71,7 +71,10 @@ def summary_row_injection(
     The gate (>= 99 % of frames pass on q_p AND q_w) is evaluated on the string-level
     re-injection, which is the one interventions use; the id-level rate is reported alongside.
     """
-    from drivesplit.utils.experiment_logger import log_experiment_run  # imports fcntl (Unix)
+    from drivesplit.causal.winlock import install
+
+    install()  # M6's logger imports fcntl (Unix only)
+    from drivesplit.utils.experiment_logger import log_experiment_run
 
     gate = "PASS" if rates_string["both"] >= INJECTION_GATE else "FAIL"
     notes = (
@@ -89,6 +92,8 @@ def summary_row_injection(
 def _r(entry: Optional[Mapping[str, Any]]) -> Optional[str]:
     if not entry or entry.get("value") is None:
         return None
+    if entry.get("flagged"):  # Section 8: no ratio from a d_CAMBLANK denominator < 0.05 m
+        return "flagged"
     v = float(entry["value"])
     if math.isnan(v):
         return "nan"
@@ -101,18 +106,31 @@ def _r(entry: Optional[Mapping[str, Any]]) -> Optional[str]:
 def summary_row_phase1(
     summary: Mapping[str, Any], *, run_id: str, seed: int, ms_per_frame: float,
     csv_path: Optional[Union[str, Path]] = None, git_commit: Optional[str] = None,
-    git_dirty: Optional[bool] = None, split: str = "phase0_sample_1000",
+    git_dirty: Optional[bool] = None, split: str = "phase0_sample_1000", rho: float = 1.0,
+    condition: Optional[str] = None, mask_mode: Optional[str] = None, rho_realized: Optional[float] = None,
 ) -> Dict[str, str]:
     """Append one Phase-1 summary row to M6's shared CSV (headline ratios, denominator CAM_BLANK regen).
 
-    ``shortcut_ratio`` = SR on path ADE (q_p); everything else (q_w, rho per op, MS, follow-through,
+    Ratios whose median d_CAMBLANK is < 0.05 m are written as "flagged", never as numbers
+    (handoff Section 8). ``shortcut_ratio`` = SR on path ADE (q_p); everything else (q_w, rho per op, MS, follow-through,
     CIs, flags) goes into ``notes``. ``injection_ade`` = median SELF residual (max of q_p, q_w ADE).
+    Grid cells pass ``rho`` (target), ``condition``, ``mask_mode`` and ``rho_realized``
+    (budget_error = realized - target).
     """
-    from drivesplit.utils.experiment_logger import log_experiment_run  # imports fcntl (Unix)
+    from drivesplit.causal.winlock import install
+
+    install()  # M6's logger imports fcntl (Unix only)
+    from drivesplit.utils.experiment_logger import log_experiment_run
 
     h = summary.get("headline") or {}
     parts = [f"phase1 n={summary.get('n_frames')} dtype={summary.get('dtype')} den={h.get('denominator')}",
              f"donor_rule={summary.get('donor_rule')}"]
+    if condition is not None or mask_mode is not None:
+        parts.insert(0, f"condition={condition} mask={mask_mode}")
+    budget_error = None
+    if rho_realized is not None:
+        parts.append(f"rho_realized={rho_realized:.3g}")
+        budget_error = rho_realized - rho
     ft_rule = summary.get("follow_through_rule") or {}
     if ft_rule:
         parts.append(f"ft_rule={ft_rule.get('speed_method')}+{ft_rule.get('stopped_rule')}")
@@ -121,7 +139,9 @@ def summary_row_phase1(
         if p or w:
             parts.append(f"rho_{op} p={p} w={w}")
     sr_p = h.get("sr__ade_p")
-    if sr_p:
+    if sr_p and sr_p.get("flagged"):
+        parts.append(f"SR p=flagged w={_r(h.get('sr__ade_w'))}")
+    elif sr_p:
         lg = math.log2(sr_p["value"]) if sr_p.get("value") and sr_p["value"] > 0 else float("nan")
         parts.append(f"SR p={_r(sr_p).split(' ')[0]} (log2 {lg:.3g}) ci={_r(sr_p)} w={_r(h.get('sr__ade_w'))}")
     if h.get("ms__ade_p") or h.get("ms__ade_w"):
@@ -136,9 +156,10 @@ def summary_row_phase1(
         parts.append(f"CI: {summary['bootstrap']['method']}")
     self_med = (summary.get("medians") or {}).get("SELF/held") or {}
     inj = max(self_med.get("ade_p", float("nan")), self_med.get("ade_w", float("nan"))) if self_med else None
-    sr_val = None if not sr_p else sr_p.get("value")
+    sr_val = None if not sr_p or sr_p.get("flagged") else sr_p.get("value")
     return log_experiment_run(
         run_id=run_id, member="M5", phase="phase1", method=str(summary.get("model", "vanilla")), seed=seed,
-        rho=1.0, eval_mode="offline", split=split, ms_per_frame=ms_per_frame, shortcut_ratio=sr_val,
+        rho=rho, eval_mode="offline", split=split, ms_per_frame=ms_per_frame, shortcut_ratio=sr_val,
+        budget_error=budget_error,
         injection_ade=inj, notes="; ".join(parts), csv_path=csv_path, git_commit=git_commit, git_dirty=git_dirty,
     )

@@ -149,5 +149,43 @@ def test_summary_row_phase1(tmp_path, fake_fcntl):
     assert float(r["injection_ade"]) == pytest.approx(2e-5)
     assert "den=CAM_BLANK_regen" in r["notes"] and "rho_NEGATE p=0.3 [0.2,0.4]" in r["notes"]
     assert "SR p=2 (log2 1)" in r["notes"] and "flagged=sr__ade_w" in r["notes"]
+    assert "w=flagged" in r["notes"]
     assert "follow_through SELF=0.8 (n=5)" in r["notes"] and "CI: M5 frame bootstrap (flagged)" in r["notes"]
     assert row["run_id"] == "r1"
+
+
+def test_summary_row_phase1_does_not_report_flagged_ratios(tmp_path, fake_fcntl):
+    import csv as _csv
+
+    from drivesplit.causal.io import summary_row_phase1
+
+    flagged = {"value": 7.0, "n": 10, "flagged": True, "ci": {"low": 5.0, "high": 9.0}}
+    summary = {"n_frames": 10, "dtype": "fp32", "model": "vanilla",
+               "headline": {"denominator": "CAM_BLANK_regen", "sr__ade_p": flagged,
+                            "rho_NEGATE__ade_p": flagged}}
+    log = tmp_path / "log.csv"
+    summary_row_phase1(summary, run_id="r2", seed=42, ms_per_frame=1.0, csv_path=log, git_commit="a",
+                       git_dirty=False)
+    with log.open(newline="", encoding="utf-8") as fh:
+        r = list(_csv.DictReader(fh))[0]
+    assert r["shortcut_ratio"] == ""
+    assert "7" not in r["notes"].split("flagged=")[0]
+    assert "rho_NEGATE p=flagged" in r["notes"] and "SR p=flagged" in r["notes"]
+
+
+def test_summary_row_phase1_grid_cell(tmp_path, fake_fcntl):
+    import csv as _csv
+
+    from drivesplit.causal.io import summary_row_phase1
+
+    summary = {"n_frames": 4, "dtype": "fp32", "model": "random_split", "headline": {"denominator": "CAM_BLANK_regen"}}
+    log = tmp_path / "log.csv"
+    summary_row_phase1(summary, run_id="g/c/FOG_0.7/mask_held", seed=43, ms_per_frame=1.0, csv_path=log,
+                       git_commit="a", git_dirty=False, rho=0.5, condition="FOG_0.7", mask_mode="mask_held",
+                       rho_realized=0.498, split="phase0_sample_200")
+    with log.open(newline="", encoding="utf-8") as fh:
+        r = list(_csv.DictReader(fh))[0]
+    assert r["rho"] == "0.5" and r["method"] == "random_split" and r["split"] == "phase0_sample_200"
+    assert "condition=FOG_0.7" in r["notes"] and "mask=mask_held" in r["notes"]
+    assert "rho_realized=0.498" in r["notes"]
+    assert float(r["budget_error"]) == pytest.approx(-0.002)

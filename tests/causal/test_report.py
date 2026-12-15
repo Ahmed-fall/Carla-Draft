@@ -91,3 +91,8 @@ def test_label_ratio_table(run_dir):
 def test_report_mentions_follow_through(run_dir):
     md = (R.write_report(run_dir) / "report.md").read_text(encoding="utf-8")
     assert "## Follow-through" in md and "not computed" in md
+
+
+def test_flagged_ratio_not_shown_in_markdown():
+    t = R.ratio_table({"sr__ade_p__regen": {"value": 7.0, "log2": 2.8, "n": 3, "flagged": True}})
+    assert math.isnan(t.loc[0, "value"]) and t.loc[0, "value_raw"] == 7.0
