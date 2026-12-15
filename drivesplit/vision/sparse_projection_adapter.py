@@ -62,3 +62,47 @@ class SparseProjectionAdapter(nn.Module if nn is not None else object):  # type:
 
     def extra_repr(self) -> str:
         return f"in_dim={self.in_dim}, out_dim={self.out_dim}"
+
+
+class Patch28ToMLP1Adapter(nn.Module if nn is not None else object):  # type: ignore[misc]
+    """Learned Patch-28 adapter: [B,N,1024] -> [B,N,4096] (pre-MLP1 feature space).
+
+    Purpose:
+    - Bridge M2 Patch-28 hidden states to the original InternVL/SimLingo MLP1
+      input space (pixel-shuffle output width = hidden_dim*4 = 4096 for 1024-d ViT).
+    - This is a genuine trainable projection (nn.Linear), NOT repeat/tile/copy.
+
+    Intended fixed first-pass contract (enforced by M2 integration when enabled):
+    - Patch-28 only (token_patch_size == 28)
+    - full 16x16 grid => N == 256 for 448x448
+    - rho == 1.0 (all-28 base selection)
+
+    The adapter outputs pre-MLP1 features; frozen pretrained mlp1 is applied
+    separately by the M2 integration when available.
+    """
+
+    def __init__(self, in_dim: int = 1024, out_dim: int = 4096, bias: bool = True) -> None:
+        _require_torch()
+        super().__init__()  # type: ignore[misc]
+        self.in_dim = int(in_dim)
+        self.out_dim = int(out_dim)
+        self.proj = nn.Linear(self.in_dim, self.out_dim, bias=bias)
+
+    def forward(self, x: Any) -> Any:
+        _require_torch()
+        if not isinstance(x, torch.Tensor):
+            raise TypeError(f"x must be a torch.Tensor, got {type(x).__name__}")
+        if x.ndim != 3:
+            raise ValueError(
+                f"x must have rank 3 [B,N,D], got shape {tuple(x.shape)} (ndim={x.ndim})"
+            )
+        if int(x.shape[-1]) != self.in_dim:
+            raise ValueError(
+                f"x last dimension must be {self.in_dim}, got {int(x.shape[-1])} for shape {tuple(x.shape)}"
+            )
+        if x.shape[1] == 0:
+            return x.new_empty((x.shape[0], 0, self.out_dim))
+        return self.proj(x)
+
+    def extra_repr(self) -> str:
+        return f"in_dim={self.in_dim}, out_dim={self.out_dim}"

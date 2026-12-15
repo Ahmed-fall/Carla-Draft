@@ -29,7 +29,7 @@ from drivesplit.vision.sparse_encoder import (
     project_sparse_tokens_guarded,
     run_internvit_encoder_persample,
 )
-from drivesplit.vision.sparse_projection_adapter import SparseProjectionAdapter
+from drivesplit.vision.sparse_projection_adapter import Patch28ToMLP1Adapter, SparseProjectionAdapter
 
 try:
     import torch
@@ -267,6 +267,7 @@ class MultiScaleSplitVision(BaseVisionModule):
         vision_model: Optional[Any] = None,
         mlp1: Optional[Any] = None,
         sparse_projection_adapter: Optional[Any] = None,
+        patch28_mlp1_adapter: Optional[Any] = None,
     ) -> None:
         super().__init__(cfg)
         if nn is None:
@@ -292,6 +293,9 @@ class MultiScaleSplitVision(BaseVisionModule):
         self.use_pretrained_sparse_encoder = bool(p_cfg.get("use_pretrained_sparse_encoder", False))
         # Experimental opt-in only. Default preserves existing 1024-d output contract.
         self.use_sparse_projection_adapter = bool(p_cfg.get("use_sparse_projection_adapter", False))
+        # New opt-in: Patch-28 [B,256,1024] -> learned adapter [B,256,4096] -> frozen mlp1 -> [B,256,896].
+        # Disabled by default; restricted to fixed Patch-28/rho=1.0 case.
+        self.use_patch28_mlp1_adapter = bool(p_cfg.get("use_patch28_mlp1_adapter", False))
         self.select_layer = int(p_cfg.get("select_layer", -1))
         self.sparse_projection_adapter = sparse_projection_adapter
         if self.sparse_projection_adapter is None and self.use_sparse_projection_adapter:
@@ -300,6 +304,14 @@ class MultiScaleSplitVision(BaseVisionModule):
             self.sparse_projection_adapter = SparseProjectionAdapter(
                 in_dim=adapter_in_dim,
                 out_dim=adapter_out_dim,
+            )
+        self.patch28_mlp1_adapter = patch28_mlp1_adapter
+        if self.patch28_mlp1_adapter is None and self.use_patch28_mlp1_adapter:
+            patch28_in_dim = int(p_cfg.get("patch28_mlp1_adapter_in_dim", self.embed_dim))
+            patch28_out_dim = int(p_cfg.get("patch28_mlp1_adapter_out_dim", self.embed_dim * 4))
+            self.patch28_mlp1_adapter = Patch28ToMLP1Adapter(
+                in_dim=patch28_in_dim,
+                out_dim=patch28_out_dim,
             )
 
     def _prepare_image(self, images: Any) -> Any:
@@ -448,6 +460,50 @@ class MultiScaleSplitVision(BaseVisionModule):
                 mlp1=self.mlp1,
             )
 
+        pre_mlp1_tokens = None
+
+        # New opt-in: Patch-28 [B,N,1024] -> learned adapter [B,N,4096] -> frozen mlp1 [B,N,896].
+        # Restricted to fixed full Patch-28 grid (rho=1.0 / all 28 tokens).
+        if self.use_patch28_mlp1_adapter:
+            if self.use_sparse_projection_adapter:
+                raise RuntimeError("use_patch28_mlp1_adapter and use_sparse_projection_adapter cannot both be enabled (ambiguous projection path)")
+            if projected is not None:
+                raise RuntimeError("use_patch28_mlp1_adapter cannot run after an existing projection (would double-project)")
+            if self.patch28_mlp1_adapter is None:
+                raise RuntimeError("use_patch28_mlp1_adapter=True but no patch28_mlp1_adapter is available")
+            if self.mlp1 is None:
+                raise RuntimeError("use_patch28_mlp1_adapter=True requires a pretrained mlp1 (frozen); refusing to create random replacement MLP1")
+            if self.pack_varlen:
+                raise RuntimeError("use_patch28_mlp1_adapter does not support pack_variable_length in this first-pass fixed-grid implementation")
+            if not isinstance(hidden_states, torch.Tensor) or hidden_states.ndim != 3:
+                raise ValueError(f"hidden_states must be [B,N,D] for patch28 mlp1 adapter, got {getattr(hidden_states, 'shape', None)}")
+            gh, gw = coarse_hw
+            expected_n = int(gh * gw)
+            if int(hidden_states.shape[1]) != expected_n:
+                raise ValueError(f"Patch-28 adapter requires fixed full 28-grid token count {expected_n} (got {int(hidden_states.shape[1])}); only rho=1.0/all-28 is supported")
+            if hidden_states.shape[1] != 256 or (gh, gw) != (16, 16):
+                # Allow non-448 layouts only if they are still a full 28-grid; but first-pass contract is 256/16x16.
+                # Keep strict to avoid silent wrong spatial assumptions.
+                raise ValueError(f"Patch-28 adapter first-pass supports only 16x16 full Patch-28 grid (256 tokens); got grid={coarse_hw} n={int(hidden_states.shape[1])}")
+            # Validate fixed Patch-28 full-grid metadata.
+            if not bool((token_patch_size == 28).all()):
+                raise ValueError("Patch-28 adapter requires all selected tokens to have patch_size==28 (mixed-scale/rho!=1.0 not supported)")
+            if not bool((token_height == 2).all()) or not bool((token_width == 2).all()):
+                raise ValueError("Patch-28 adapter requires full 28-token coverage metadata (height/width == 2 in fine-grid units)")
+            for b in range(hidden_states.shape[0]):
+                rows = token_row[b].reshape(-1)
+                cols = token_col[b].reshape(-1)
+                ps = token_patch_size[b].reshape(-1)
+                expected_rows = torch.arange(gh, device=rows.device, dtype=rows.dtype).repeat_interleave(gw) * 2
+                expected_cols = torch.arange(gw, device=cols.device, dtype=cols.dtype).repeat(gh) * 2
+                if not bool(torch.equal(rows.to(torch.long), expected_rows.to(torch.long)) and torch.equal(cols.to(torch.long), expected_cols.to(torch.long))):
+                    raise ValueError("Patch-28 adapter requires full 28-grid row-major token ordering/coverage; got non-canonical ordering")
+                if not bool((ps == 28).all()):
+                    raise ValueError("Patch-28 adapter requires patch_size==28 for all tokens")
+            pre_mlp1_tokens = self.patch28_mlp1_adapter(hidden_states)
+            projected = self.mlp1(pre_mlp1_tokens)
+            projection_mode = "patch28_learned_adapter_plus_frozen_mlp1"
+
         # Experimental opt-in sparse adapter (token-wise 1024->896). Applied only to
         # spatial tokens (CLS remains separate). Do not double-project.
         if self.use_sparse_projection_adapter and projected is None:
@@ -472,6 +528,7 @@ class MultiScaleSplitVision(BaseVisionModule):
             "projection_mode": projection_mode,
             "encoder_fallback": "per_sample_original_vision_model",
             "flash_attention": False,
+            "pre_mlp1_tokens": pre_mlp1_tokens,
         }
 
     def forward(
@@ -634,6 +691,9 @@ class MultiScaleSplitVision(BaseVisionModule):
             aux_timing["cls_tokens"] = encoder_info.get("cls_tokens")
             if encoder_info.get("projected_tokens") is not None:
                 aux_timing["projected_tokens"] = encoder_info.get("projected_tokens")
+            if encoder_info.get("pre_mlp1_tokens") is not None:
+                # New Patch-28 adapter pre-MLP1 features [B,N,4096] (before frozen mlp1).
+                aux_timing["patch28_pre_mlp1_tokens"] = encoder_info.get("pre_mlp1_tokens")
         if cu_seqlens is not None:
             aux_timing["cu_seqlens"] = cu_seqlens
             aux_timing["max_seqlen"] = int(max_seqlen)
