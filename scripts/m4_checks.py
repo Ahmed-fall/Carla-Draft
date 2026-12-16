@@ -34,7 +34,11 @@ def main(argv=None) -> int:
     if not Path(hydra).is_file():
         print(f"error: hydra config is not a file: {hydra}", file=sys.stderr)
         return 2
-    results = run_checks(hydra)
+    try:
+        results = run_checks(hydra)
+    except FileNotFoundError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     for r in results:
         print(f"{r.name:<4} {'OK  ' if r.ok else 'FAIL'}  {r.detail}")
     failed = [r.name for r in results if not r.ok]

@@ -42,3 +42,20 @@ def test_cli_short_ckpt_path_exits_2(monkeypatch, capsys):
     assert mod.main([]) == 2
     assert "SIMLINGO_CKPT_FILE" in capsys.readouterr().err
 
+
+
+def test_cli_missing_simlingo_exits_2_without_traceback(tmp_path, monkeypatch, capsys):
+    spec = importlib.util.spec_from_file_location("m4_checks", Path(C.__file__).parents[2] / "scripts" / "m4_checks.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text("data_module: {}\n", encoding="utf-8")
+
+    def boom(*a, **k):
+        raise FileNotFoundError("SimLingo not found at X")
+
+    monkeypatch.setattr(mod, "run_checks", boom)
+    assert mod.main(["--hydra-config", str(cfg)]) == 2
+    err = capsys.readouterr().err
+    assert "SimLingo not found" in err
+    assert "Traceback" not in err
