@@ -85,6 +85,7 @@ class _FakeInternVLChatModel(torch.nn.Module):
         self.ps_version = "v2"
         self.extract_feature_calls = 0
         self.pixel_shuffle_calls = 0
+        self.config = type("Cfg", (), {"output_attentions": False, "output_hidden_states": False, "use_return_dict": True})()
 
     def extract_feature(self, pixel_values):
         self.extract_feature_calls += 1

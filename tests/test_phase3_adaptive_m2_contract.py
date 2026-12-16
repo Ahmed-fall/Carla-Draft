@@ -62,6 +62,7 @@ def _make_inst():
     inst.model = type("M", (), {})()
     inst.model.vision_model = type("V", (), {})()
     inst.model.mlp1 = object()
+    inst.model.config = type("Cfg", (), {"output_attentions": False, "output_hidden_states": False, "use_return_dict": True})()
     inst.processor = _FakeProcessor()
     inst.num_embeddings = 999999
     inst.use_global_img = False
