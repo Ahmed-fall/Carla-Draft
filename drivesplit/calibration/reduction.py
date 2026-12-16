@@ -96,3 +96,31 @@ def apt_reduce(feats: torch.Tensor, tiles: torch.Tensor, rho: float, bins: int) 
     mask[np.argsort(ent, kind="stable")[:m]] = True
     red = merge_blocks(feats, mask)
     return Reduction(tokens=red.tokens, area_k=red.area_k, keep_mask=mask)
+
+
+def _lofi_keep_indices(feats: torch.Tensor, rho: float, rank: int) -> torch.Tensor:
+    """Raster-ordered indices of the n_kept_exact tokens with the highest rank-r leverage score."""
+    if rank < 1:
+        raise ValueError(f"rank must be >= 1, got {rank}")
+    x = feats.detach().reshape(-1, feats.shape[-1]).float()
+    n_tok = x.shape[0]
+    k = n_kept_exact(n_tok, rho)
+    x = x - x.mean(dim=0, keepdim=True)
+    u, s, _ = torch.linalg.svd(x, full_matrices=False)
+    if float(s[0]) == 0.0:  # all tokens equal after centring: leverage is 0, ties keep lowest indices
+        lev = torch.zeros(n_tok, dtype=torch.float32)
+    else:
+        r = max(1, min(rank, int((s > s[0] * 1e-6).sum()), n_tok, x.shape[1]))
+        lev = (u[:, :r] ** 2).sum(dim=1)
+    # stable: sort by (-leverage, index)
+    order = torch.sort(-lev.cpu(), stable=True).indices
+    return torch.sort(order[:k]).values
+
+
+def lofi_reduce(feats: torch.Tensor, rho: float, rank: int) -> Reduction:
+    """Keep the n_kept_exact(N, rho) tokens with the highest rank-`rank` SVD leverage score."""
+    keep = _lofi_keep_indices(feats, rho, rank).to(feats.device)
+    flat = feats.reshape(-1, feats.shape[-1])
+    tokens = flat[keep]
+    area_k = torch.ones(tokens.shape[0], dtype=torch.long, device=feats.device)
+    return Reduction(tokens=tokens, area_k=area_k, keep_mask=None)
