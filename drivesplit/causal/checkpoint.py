@@ -13,9 +13,9 @@ import json
 import math
 import shutil
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Set, Union
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Union
 
-from drivesplit.causal.io import write_frames
+from drivesplit.causal.io import FRAME_FIELDS, write_frames
 
 _NUMERIC = {"ade_p", "fde_p", "ade_w", "fde_w", "ms_per_frame", "rho_target", "rho_vit_realized",
             "rho_llm_realized", "donor_speed"}
@@ -53,11 +53,12 @@ def checkpoint_identity(path):
 
 class RunParts:
     def __init__(self, results_dir: Union[str, Path], run_id: str, meta: Mapping[str, Any], *,
-                 flush_every: int = 25):
+                 flush_every: int = 25, required_fields: Sequence[str] = FRAME_FIELDS):
         self.run_dir = Path(results_dir) / run_id
         self.parts = self.run_dir / "parts"
         self.run_id = run_id
         self.flush_every = max(1, int(flush_every))
+        self.required_fields = tuple(required_fields)
         if (self.run_dir / "frames.parquet").exists():
             raise FileExistsError(f"{self.run_dir / 'frames.parquet'} exists: run {run_id} is finished; use a new run_id")
         self.parts.mkdir(parents=True, exist_ok=True)
@@ -115,7 +116,7 @@ class RunParts:
 
     def finalize(self, rows: Optional[List[Dict[str, Any]]] = None) -> Path:
         rows = self.load_rows() if rows is None else rows
-        out = write_frames(rows, self.run_dir.parent, self.run_id)
+        out = write_frames(rows, self.run_dir.parent, self.run_id, required_fields=self.required_fields)
         shutil.copy(self.parts / "meta.json", self.run_dir / "run_meta.json")
         shutil.rmtree(self.parts)
         return out

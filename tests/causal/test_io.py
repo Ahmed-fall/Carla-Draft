@@ -72,6 +72,23 @@ def test_write_frames_empty_raises(tmp_path: Path) -> None:
         write_frames([], tmp_path, "run_x")
 
 
+def test_write_frames_raises_on_missing_required_column(tmp_path: Path) -> None:
+    row = dict(_row())
+    del row["ade_p"]
+    with pytest.raises(ValueError, match="ade_p"):
+        write_frames([row], tmp_path, "run_x")
+    assert not (tmp_path / "run_x" / "frames.parquet").exists()
+
+
+def test_write_frames_accepts_a_caller_schema(tmp_path: Path) -> None:
+    rows = [{"frame_id": "a", "method": "apt", "x_end": 1.0}, {"frame_id": "b", "method": "apt"}]
+    path = write_frames(rows, tmp_path, "run_m4", required_fields=("frame_id", "method"))
+    df = pd.read_parquet(path)
+    assert list(df.columns[:2]) == ["frame_id", "method"] and df["x_end"].isna().tolist() == [False, True]
+    with pytest.raises(ValueError, match="skip_reason"):
+        write_frames(rows, tmp_path, "run_m4b", required_fields=("frame_id", "skip_reason"))
+
+
 @pytest.fixture()
 def fake_fcntl(monkeypatch):
     """experiment_logger imports the Unix-only fcntl; provide a no-op on Windows for tests."""

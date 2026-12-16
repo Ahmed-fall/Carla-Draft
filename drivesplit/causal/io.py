@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Union
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Union
 
 # Handoff Section 5.3, in order: one row per frame x model x rho x intervention x condition x mask_mode x seed.
 FRAME_FIELDS = (
@@ -37,8 +37,14 @@ def frame_row(
     return row
 
 
-def write_frames(rows: Iterable[Mapping[str, Any]], results_dir: Union[str, Path], run_id: str) -> Path:
-    """Write rows to <results_dir>/<run_id>/frames.parquet (never overwrites)."""
+def write_frames(rows: Iterable[Mapping[str, Any]], results_dir: Union[str, Path], run_id: str, *,
+                 required_fields: Sequence[str] = FRAME_FIELDS) -> Path:
+    """Write rows to <results_dir>/<run_id>/frames.parquet (never overwrites).
+
+    Every column in ``required_fields`` must be present (default: the M5 frame schema, handoff
+    Section 5.3); a missing one raises instead of being dropped from the file. Callers with another
+    row schema (M4's offline audit) pass their own ``required_fields``.
+    """
     import pandas as pd
 
     rows = list(rows)
@@ -49,8 +55,12 @@ def write_frames(rows: Iterable[Mapping[str, Any]], results_dir: Union[str, Path
         raise FileExistsError(f"{out} exists; use a new run_id")
     out.parent.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(rows)
-    extras = [c for c in df.columns if c not in FRAME_FIELDS]
-    df = df[[c for c in FRAME_FIELDS if c in df.columns] + extras]
+    required = list(required_fields)
+    missing = [c for c in required if c not in df.columns]
+    if missing:
+        raise ValueError(f"rows for {run_id} are missing required columns {missing}")
+    extras = [c for c in df.columns if c not in required]
+    df = df[required + extras]
     tmp = out.with_suffix(".parquet.tmp")
     df.to_parquet(tmp, index=False)
     tmp.replace(out)

@@ -19,7 +19,7 @@ from matplotlib import pyplot as plt
 
 
 def generate_gap(suite, out, cfg):
-    df, dropped = load_junction_suite(suite)
+    df, counts = load_junction_suite(suite)
     options = cfg["calibration"]["final"]
     corridor = cfg["policy"]["corridor"]
     bins = options["closed_loop_distance_bins_m"]
@@ -27,7 +27,7 @@ def generate_gap(suite, out, cfg):
                             corridor["max_decel_mps2"], cfg["calibration"]["oracle"]["v_turn_mps"])
     out.mkdir(parents=True, exist_ok=True)
     table.to_csv(out / "commitment_gap.csv", index=False)
-    (out / "commitment_gap_counts.json").write_text(json.dumps({"n_attempts": len(df), **dropped}, indent=2),
+    (out / "commitment_gap_counts.json").write_text(json.dumps(counts, indent=2),
                                                     encoding="utf-8")
     fig, ax = plt.subplots()
     for speed, rows in table.groupby("speed_bin"):

@@ -16,6 +16,10 @@ from drivesplit.causal.command import JUNCTION_COMMANDS, swap_command
 from drivesplit.causal.metrics import ade_fde
 
 JUNCTION_SWAPS = {c: tuple(s for s in JUNCTION_COMMANDS if s != c) for c in JUNCTION_COMMANDS}
+# Columns every saved audit row carries, skipped frames included: audit_frame's row_base plus the
+# provenance run_m4 adds. frames.parquet refuses to be written without them.
+AUDIT_ROW_FIELDS = ("run_id", "git_commit", "method", "seed", "rho_target", "frame_id", "scenario",
+                    "command", "speed", "skip_reason")
 
 
 def command_span(ids_a, ids_b):

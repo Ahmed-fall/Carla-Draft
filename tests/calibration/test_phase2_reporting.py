@@ -22,19 +22,38 @@ def test_report_rejects_cis_from_shorter_smoke_grid(tmp_path):
         read_cis(grid, run=audit)
 
 
-def test_gap_uses_attempts_and_drops_missing_inputs(tmp_path):
-    trials = [{"junction_id": f"j{i}", "command": 1, "distance_m": d, "speed_mps": 10,
-               "no_infractions": True, "followed_command": d >= 10} for i, d in enumerate((2.5, 7.5, 12.5, 17.5))]
+def _attempts():
+    return [{"junction_id": f"j{i}", "command": 1, "distance_m": d, "speed_mps": 10,
+             "no_infractions": True, "followed_command": d >= 10} for i, d in enumerate((2.5, 7.5, 12.5, 17.5))]
+
+
+def _write(tmp_path, results):
     path = tmp_path / "attempts.json"
-    path.write_text(json.dumps({"config": "apt@0.5", "seed": 42, "results": [
-        *trials, {**trials[0], "speed_mps": None}, {**trials[-1], "distance_m": None},
-    ]}), encoding="utf-8")
-    data, stats = load_junction_suite(path)
-    assert stats == {"dropped_missing_speed": 1, "dropped_missing_distance": 1}
+    path.write_text(json.dumps({"config": "apt@0.5", "seed": 42, "results": results}), encoding="utf-8")
+    return path
+
+
+def test_gap_uses_attempts(tmp_path):
+    data, counts = load_junction_suite(_write(tmp_path, _attempts()))
+    assert counts == {"n_attempts": 4}
     row = closed_loop_gap(data, (0, 5, 10, 15, 20), (0, 5, 10, float("inf")), 1.5, 6, 5).iloc[0]
     assert row["n_attempts"] == 4
     assert row["d50_m"] == 10
     assert row["gap_m"] == pytest.approx(-11.25)
+
+
+@pytest.mark.parametrize("field, value", [("speed_mps", None), ("distance_m", None), ("speed_mps", -1.0)])
+def test_gap_raises_on_missing_or_invalid_values(tmp_path, field, value):
+    trials = _attempts()
+    trials[1][field] = value
+    with pytest.raises(ValueError, match=f"{field}.*j1"):
+        load_junction_suite(_write(tmp_path, trials))
+
+
+def test_gap_raises_when_speed_column_is_absent(tmp_path):
+    trials = [{k: v for k, v in t.items() if k != "speed_mps"} for t in _attempts()]
+    with pytest.raises(ValueError, match="speed_mps"):
+        load_junction_suite(_write(tmp_path, trials))
 
 
 def test_reproduction_pairs_common_frames_and_keeps_unmatched_gap(tmp_path):

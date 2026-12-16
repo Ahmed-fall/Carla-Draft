@@ -178,7 +178,7 @@ calibration:
     capture_attention: true
     replay_ade_m: 1.0e-6
     bootstrap_resamples: 10000
-    dtype: fp32
+    dtype: bf16                        # D8: offline tables match closed-loop precision; fp32 is only the Phase-0 injection gate
   final:
     best_baseline: null
     split_backend_factory: null        # Integrated M2/M3 loader as module:function
