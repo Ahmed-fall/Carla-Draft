@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 import torch
 
 from drivesplit.calibration.reduction import _lofi_keep_indices, lofi_reduce
@@ -51,3 +52,14 @@ def test_lofi_preserves_dtype():
     red = lofi_reduce(feats, rho=0.25, rank=4)
     assert red.tokens.dtype == torch.bfloat16
     assert red.tokens.shape == (16, 8)
+
+
+@pytest.mark.parametrize(
+    "shape,val",
+    [((2, 256, 64), 0.7), ((2, 256, 896), 0.7), ((1, 256, 2048), -2.71), ((1, 200, 64), 0.7)],
+)
+def test_lofi_identical_ties_keep_lowest_indices(shape, val):
+    feats = torch.full(shape, val)
+    n = shape[0] * shape[1]
+    k = n // 2
+    assert _lofi_keep_indices(feats, 0.5, 8).tolist() == list(range(k))

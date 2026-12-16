@@ -105,15 +105,17 @@ def _lofi_keep_indices(feats: torch.Tensor, rho: float, rank: int) -> torch.Tens
     x = feats.detach().reshape(-1, feats.shape[-1]).float()
     n_tok = x.shape[0]
     k = n_kept_exact(n_tok, rho)
-    x = x - x.mean(dim=0, keepdim=True)
-    u, s, _ = torch.linalg.svd(x, full_matrices=False)
-    if float(s[0]) == 0.0:  # all tokens equal after centring: leverage is 0, ties keep lowest indices
-        lev = torch.zeros(n_tok, dtype=torch.float32)
-    else:
-        r = max(1, min(rank, int((s > s[0] * 1e-6).sum()), n_tok, x.shape[1]))
-        lev = (u[:, :r] ** 2).sum(dim=1)
-    # stable: sort by (-leverage, index)
-    order = torch.sort(-lev.cpu(), stable=True).indices
+    lev = torch.zeros(n_tok, dtype=torch.float32)
+    # identical tokens are detected on the uncentred input: centring leaves float noise that would
+    # otherwise decide the "ties". Zero leverage -> ties keep the lowest indices.
+    if not torch.equal(x, x[:1].expand_as(x)):
+        x = x - x.mean(dim=0, keepdim=True)
+        u, s, _ = torch.linalg.svd(x, full_matrices=False)
+        if float(s[0]) > 0.0:
+            r = max(1, min(rank, int((s > s[0] * 1e-6).sum()), n_tok, x.shape[1]))
+            lev = (u[:, :r] ** 2).sum(dim=1).cpu()
+    # stable: sort by (-leverage, index), leverage rounded to 1e-6 so near-equal scores tie
+    order = torch.sort(-torch.round(lev / 1e-6), stable=True).indices
     return torch.sort(order[:k]).values
 
 
