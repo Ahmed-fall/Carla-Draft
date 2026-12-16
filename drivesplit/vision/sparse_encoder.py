@@ -270,3 +270,164 @@ def project_sparse_tokens_guarded(
         if can_use_dense_pixel_shuffle(token_patch_size=token_patch_size, token_row=token_row, token_col=token_col, grid_hw=grid_hw):
             return project_dense_tokens(spatial_tokens=spatial_tokens.unsqueeze(0), grid_hw=grid_hw, pixel_shuffle_fn=pixel_shuffle_fn, mlp1=mlp1), "dense_pixel_shuffle_mlp1"
     return None, "blocked_sparse_mixed_scale_no_dense_pixel_shuffle"
+
+
+def _pixel_shuffle_channel_order_indices() -> Tuple[Tuple[int, int], Tuple[int, int], Tuple[int, int], Tuple[int, int]]:
+    """(dr,dc) order used by InternVL v2 pixel shuffle inside each 2x2 fine group.
+
+    Derived from dense_internvit_reference.pixel_shuffle (v2):
+      view(H,W/2,C*2) splits W => dc=0 then dc=1 within C*2
+      view(H/2,W/2,C*4) splits H => dr=0 then dr=1 within C*4
+      final layout is (B,H/2,W/2,C*4) after v2 permute.
+    Channel order is therefore [(dr=0,dc=0),(dr=0,dc=1),(dr=1,dc=0),(dr=1,dc=1)].
+    """
+    return ((0, 0), (0, 1), (1, 0), (1, 1))
+
+
+def project_mixed_scale_tokens(
+    *,
+    spatial_tokens: Any,      # [B,N,D] (no CLS)
+    area_k: Any,              # [B,N]
+    token_patch_size: Any,    # [B,N]
+    token_row: Any,           # [B,N] fine-grid row (top-left, 14px units)
+    token_col: Any,           # [B,N] fine-grid col (top-left, 14px units)
+    token_height: Any,        # [B,N] height in fine-grid units
+    token_width: Any,         # [B,N] width in fine-grid units
+    grid_hw: Tuple[int, int], # fine grid (H,W), e.g. (32,32)
+    mlp1: Any,
+) -> Tuple[Optional[Any], str]:
+    """Project mixed-scale 14/28/56 spatial tokens through pretrained MLP1.
+
+    Exactness:
+    - Full dense 14-grid row-major: mathematically identical to original dense path
+      (delegates to `project_dense_tokens`).
+    - Mixed-scale 2x2 fine groups fully covered by four 14px tokens: exact per-group
+      assembly in original InternVL v2 pixel-shuffle channel order, then original MLP1.
+    - Groups covered by a single 28px/56px token: NOT mathematically equivalent to
+      original 4-fine-token pixel-shuffle input. We apply an explicit, documented
+      coarse expansion (repeat the 1024-d token into the 4 shuffle slots to form a
+      4096-d MLP1 input) and then apply the original pretrained MLP1. This preserves
+      pretrained MLP1 weights/semantics as much as possible but is NOT exact to the
+      dense fine-token projection. It is labeled via projection_mode.
+
+    Returns (projected_tokens, projection_mode). projected_tokens is [B, M, D_out]
+    where M = (grid_h/2)*(grid_w/2).
+    """
+    _require_torch()
+    if spatial_tokens.ndim != 3:
+        return None, "blocked_sparse_mixed_scale_no_dense_pixel_shuffle"
+    if mlp1 is None:
+        return None, "no_mlp1"
+
+    bsz, n, d = spatial_tokens.shape
+    gh, gw = grid_hw
+    if gh % 2 != 0 or gw % 2 != 0:
+        return None, "blocked_invalid_grid_for_pixel_shuffle"
+    out_h, out_w = gh // 2, gw // 2
+
+    # Fast exact path.
+    all_dense = True
+    for b in range(bsz):
+        if not can_use_dense_pixel_shuffle(
+            token_patch_size=token_patch_size[b], token_row=token_row[b], token_col=token_col[b], grid_hw=grid_hw,
+        ):
+            all_dense = False
+            break
+    if all_dense:
+        # Reuse original pixel shuffle+mlp1 logic via a minimal local shuffle equivalent to v2.
+        def _ps_v2(x: Any) -> Any:
+            scale = 0.5
+            n_, h_, w_, c_ = x.size()
+            x2 = x.view(n_, h_, int(w_ * scale), int(c_ / scale))
+            x2 = x2.permute(0, 2, 1, 3).contiguous()
+            x2 = x2.view(n_, int(w_ * scale), int(h_ * scale), int(c_ / (scale * scale)))
+            x2 = x2.permute(0, 2, 1, 3).contiguous()
+            return x2
+        return project_dense_tokens(spatial_tokens=spatial_tokens, grid_hw=grid_hw, pixel_shuffle_fn=_ps_v2, mlp1=mlp1), "dense_pixel_shuffle_mlp1"
+
+    order = _pixel_shuffle_channel_order_indices()
+    out_batches = []
+    used_non_equivalent_coarse = False
+
+    for b in range(bsz):
+        # Map fine-grid top-left (r,c) -> token index for this sample.
+        key_to_idx: Dict[Tuple[int, int], int] = {}
+        for i in range(n):
+            ps = int(token_patch_size[b, i].item())
+            r = int(token_row[b, i].item())
+            c = int(token_col[b, i].item())
+            th = int(token_height[b, i].item())
+            tw = int(token_width[b, i].item())
+            # Basic validity checks.
+            if ps not in (14, 28, 56):
+                raise ValueError(f"Unsupported token_patch_size {ps} at sample {b}, index {i}")
+            if r % (ps // 14) != 0 or c % (ps // 14) != 0:
+                raise ValueError(f"Token row/col ({r},{c}) not aligned to patch_size {ps}")
+            if th != ps // 14 or tw != ps // 14:
+                raise ValueError(f"Token height/width ({th},{tw}) inconsistent with patch_size {ps}")
+            key = (r, c)
+            if key in key_to_idx:
+                raise ValueError(f"Duplicate token at row/col {key} for sample {b}")
+            key_to_idx[key] = i
+
+        group_inputs = []
+        for oh in range(out_h):
+            for ow in range(out_w):
+                # The 4 fine cells covered by this post-shuffle group.
+                cells = [(oh * 2 + dr, ow * 2 + dc) for dr, dc in order]
+                owners = []
+                for (r, c) in cells:
+                    found = None
+                    # owner is a token whose top-left covers (r,c); for valid quadtree, top-left is aligned.
+                    # check 14,28,56 possible owners
+                    for ps in (14, 28, 56):
+                        step = ps // 14
+                        rr = (r // step) * step
+                        cc = (c // step) * step
+                        idx = key_to_idx.get((rr, cc))
+                        if idx is None:
+                            continue
+                        ps_i = int(token_patch_size[b, idx].item())
+                        if ps_i != ps:
+                            continue
+                        th = int(token_height[b, idx].item())
+                        tw = int(token_width[b, idx].item())
+                        if rr <= r < rr + th and cc <= c < cc + tw:
+                            found = (idx, ps_i, rr, cc)
+                            break
+                    if found is None:
+                        raise ValueError(f"No token covers fine cell {(r,c)} for sample {b}")
+                    owners.append(found)
+
+                # Determine group case.
+                idxs = [o[0] for o in owners]
+                pss = [o[1] for o in owners]
+                unique = list(dict.fromkeys(idxs))
+                if len(unique) == 4 and all(ps == 14 for ps in pss):
+                    # Exact case: 4 fine 14px tokens in pixel-shuffle channel order.
+                    parts = [spatial_tokens[b, idxs[k]] for k in range(4)]
+                    group_4096 = torch.cat(parts, dim=-1)
+                elif len(unique) == 1 and pss[0] in (28, 56):
+                    # One coarse token covers this whole 2x2 group.
+                    # Not mathematically equivalent to 4 fine tokens; explicit uniform expansion.
+                    used_non_equivalent_coarse = True
+                    tok = spatial_tokens[b, unique[0]]
+                    group_4096 = torch.cat([tok, tok, tok, tok], dim=-1)
+                else:
+                    raise ValueError(
+                        f"Unsupported mixed-scale group ownership at sample {b}, out_cell {(oh,ow)}: "
+                        f"owners={owners}. Expected 4x14 or one 28/56 covering full group."
+                    )
+                if group_4096.shape[-1] != d * 4:
+                    raise RuntimeError(f"Expected group feature dim {d*4}, got {tuple(group_4096.shape)}")
+                group_inputs.append(group_4096)
+
+        # [M, 4096]
+        sample_in = torch.stack(group_inputs, dim=0)
+        out_batches.append(sample_in)
+
+    # Apply original pretrained MLP1 per sample/batch.
+    batched = torch.stack(out_batches, dim=0)  # [B,M,4096]
+    projected = mlp1(batched)
+    mode = "mixed_scale_uniform_coarse_expand_plus_mlp1_non_equivalent_coarse" if used_non_equivalent_coarse else "mixed_scale_exact_14_groups_plus_mlp1"
+    return projected, mode

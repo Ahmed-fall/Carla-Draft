@@ -26,6 +26,7 @@ from drivesplit.vision.selection import select_multiscale_quadtree
 from drivesplit.vision.sparse_encoder import (
     build_sparse_positional_embeddings,
     can_use_dense_pixel_shuffle,
+    project_mixed_scale_tokens,
     project_sparse_tokens_guarded,
     run_internvit_encoder_persample,
 )
@@ -459,6 +460,21 @@ class MultiScaleSplitVision(BaseVisionModule):
                 pixel_shuffle_fn=_pixel_shuffle,
                 mlp1=self.mlp1,
             )
+            # Task 1: if dense guard blocked mixed-scale case, use explicit mixed-scale
+            # projection path that preserves original MLP1 for exact 14-groups and uses a
+            # documented non-equivalent coarse expansion for 28/56 groups.
+            if projected is None and projection_mode == "blocked_sparse_mixed_scale_no_dense_pixel_shuffle" and (not self.use_patch28_mlp1_adapter) and (not self.use_sparse_projection_adapter):
+                projected, projection_mode = project_mixed_scale_tokens(
+                    spatial_tokens=hidden_states,
+                    area_k=area_k,
+                    token_patch_size=token_patch_size,
+                    token_row=token_row,
+                    token_col=token_col,
+                    token_height=token_height,
+                    token_width=token_width,
+                    grid_hw=fine_hw,
+                    mlp1=self.mlp1,
+                )
 
         pre_mlp1_tokens = None
 
