@@ -1,0 +1,91 @@
+"""Token-reduction core shared by the matched-budget baselines (M4).
+
+All reducers act on SimLingo's LLM image tokens ([n_tiles, g*g, C], raster per tile) and use M5's
+2x2 block indexing and token order (``random_split.merge_tokens``), so budgets match SPLIT's.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Optional
+
+import numpy as np
+import torch
+
+from drivesplit.causal.adapters.random_split import merge_count, merge_tokens
+
+_IMAGENET_MEAN = (0.485, 0.456, 0.406)
+_IMAGENET_STD = (0.229, 0.224, 0.225)
+
+
+@dataclass(frozen=True)
+class Reduction:
+    tokens: torch.Tensor                 # [n_kept, C]
+    area_k: torch.Tensor                 # [n_kept] LongTensor: ViT-patch area each token covers
+    keep_mask: Optional[np.ndarray]      # APT: bool per 2x2 block, True = merged; other methods None
+
+
+def n_kept_merge(full: int, n_blocks: int, rho: float) -> int:
+    """Tokens left after 2x2 merging at ratio rho (= full - 3 * merge_count)."""
+    return full - 3 * merge_count(full, n_blocks, rho)
+
+
+def n_kept_exact(full: int, rho: float) -> int:
+    if not 0.0 < rho <= 1.0:
+        raise ValueError(f"rho must be in (0, 1], got {rho}")
+    return max(1, round(rho * full))
+
+
+def block_entropy(tiles: torch.Tensor, grid: int, bins: int) -> np.ndarray:
+    """Shannon entropy (bits) of the grayscale histogram of every 2x2-token block's pixels.
+
+    tiles [n_tiles, 3, H, W] ImageNet-normalised -> [n_tiles * (grid/2)^2], raster block order.
+    """
+    n_tiles, _, h, w = tiles.shape
+    half = grid // 2
+    mean = torch.tensor(_IMAGENET_MEAN, dtype=torch.float32).view(1, 3, 1, 1)
+    std = torch.tensor(_IMAGENET_STD, dtype=torch.float32).view(1, 3, 1, 1)
+    rgb = ((tiles.detach().float().cpu() * std + mean) * 255.0).clamp(0.0, 255.0)
+    gray = 0.299 * rgb[:, 0] + 0.587 * rgb[:, 1] + 0.114 * rgb[:, 2]  # [n, H, W]
+    bh, bw = h // half, w // half
+    blocks = gray[:, : bh * half, : bw * half].reshape(n_tiles, half, bh, half, bw)
+    blocks = blocks.permute(0, 1, 3, 2, 4).reshape(n_tiles * half * half, bh * bw).numpy()
+    idx = np.clip(np.floor(blocks * bins / 256.0).astype(np.int64), 0, bins - 1)
+    counts = np.zeros((idx.shape[0], bins), dtype=np.float64)
+    np.add.at(counts, (np.arange(idx.shape[0])[:, None], idx), 1.0)
+    p = counts / counts.sum(axis=1, keepdims=True)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        terms = np.where(p > 0, p * np.log2(p), 0.0)
+    return np.abs(-terms.sum(axis=1))  # abs only normalises -0.0
+
+
+def merge_blocks(feats: torch.Tensor, mask: np.ndarray) -> Reduction:
+    """2x2-average the blocks where mask is True; same tokens/order as M5's ``merge_tokens``."""
+    n_tiles, n, _ = feats.shape
+    g = int(math.isqrt(n))
+    half = g // 2
+    mask = np.asarray(mask, dtype=bool)
+    tokens = merge_tokens(feats, mask)
+    area = []
+    for t in range(n_tiles):
+        for r in range(g):
+            for c in range(g):
+                if not mask[t * half * half + (r // 2) * half + (c // 2)]:
+                    area.append(1)
+                elif r % 2 == 0 and c % 2 == 0:
+                    area.append(4)
+    return Reduction(tokens=tokens, area_k=torch.tensor(area, dtype=torch.long), keep_mask=None)
+
+
+def apt_reduce(feats: torch.Tensor, tiles: torch.Tensor, rho: float, bins: int) -> Reduction:
+    """Merge the merge_count(rho) lowest-pixel-entropy 2x2 blocks (ties: lower index first)."""
+    n_tiles, n, _ = feats.shape
+    g = int(math.isqrt(n))
+    n_blocks = n_tiles * (g // 2) ** 2
+    m = merge_count(n_tiles * n, n_blocks, rho)
+    ent = block_entropy(tiles, g, bins)
+    mask = np.zeros(n_blocks, dtype=bool)
+    mask[np.argsort(ent, kind="stable")[:m]] = True
+    red = merge_blocks(feats, mask)
+    return Reduction(tokens=red.tokens, area_k=red.area_k, keep_mask=mask)
