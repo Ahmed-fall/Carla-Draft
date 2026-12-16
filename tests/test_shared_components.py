@@ -10,11 +10,6 @@ from drivesplit.calibration.area_log_bias import (
     compute_area_log_bias,
     compute_visual_to_text_attention_ratio,
 )
-from drivesplit.causal.interventions import (
-    check_injection_fidelity,
-    compute_normalized_content_effect,
-    compute_shortcut_ratio,
-)
 from drivesplit.config import load_config
 from drivesplit.interfaces import validate_vision_output
 from drivesplit.policy.corridor_projector import project_stopping_corridor
@@ -30,6 +25,7 @@ def test_config_loading_and_overrides() -> None:
     assert cfg["vision"]["rho"] == pytest.approx(0.5)
     assert cfg["carla"]["eval_mode"] == "latency_injected"
     assert cfg["experiment"]["seeds"] == [42, 43, 44]
+    assert cfg["carla"]["junction_suite"]["max_junctions"] == 20
 
 
 def test_corridor_projector_non_empty_and_bounded() -> None:
@@ -66,21 +62,6 @@ def test_patch_area_log_bias_math() -> None:
 
     ratio = compute_visual_to_text_attention_ratio([0.3, 0.3, 0.2, 0.2], num_visual_tokens=2)
     assert ratio == pytest.approx(0.6 / 0.4)
-
-
-def test_causal_injection_check_and_shortcut_ratio() -> None:
-    traj = [(1.0, 0.0), (2.0, 0.1), (3.0, 0.2)]
-    res_ok = check_injection_fidelity(traj, [(1.0, 0.0001), (2.0, 0.1001), (3.0, 0.2001)])
-    assert res_ok.passed is True
-    assert res_ok.ade_m < 1e-3
-
-    res_fail = check_injection_fidelity(traj, [(1.0, 0.05), (2.0, 0.15), (3.0, 0.25)])
-    assert res_fail.passed is False
-
-    sr = compute_shortcut_ratio(d_eswap=0.4, d_camblank=0.8)
-    assert sr == pytest.approx(0.5)
-    rho_op = compute_normalized_content_effect(d_op=0.6, d_paraphrase=0.1, d_camblank=1.0)
-    assert rho_op == pytest.approx(0.5)
 
 
 def test_profiler_and_bootstrap_ci() -> None:

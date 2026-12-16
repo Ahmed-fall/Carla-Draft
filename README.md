@@ -2,83 +2,83 @@
 
 Shared baseline repository for the 6-member **DriveSPLIT** project built on **SimLingo** (`InternVL2-1B` / `InternViT-300M` + `Qwen2-0.5B`) and **CARLA 0.9.15 + Bench2Drive**.
 
+> **Workstation-First Execution Policy (No CARLA Locally):**
+> Local dev machines need **no CARLA installation at all** — daytime work happens locally with coding and short unit/synthetic tests (5–20 cached/synthetic frames). All CARLA 0.9.15 rollouts, PPO training, and CUDA profiling execute sequentially on the shared **24 GB+ GPU workstation** through the file-locked GPU queue (`scripts/workstation_queue.py`).
+
 ---
 
 ## 1. Repository Layout & Team Ownership
 
-Each member owns a self-contained package with a frozen shared interface:
+Each member owns a self-contained package behind one frozen vision interface:
 
 | Member | Ownership | Primary Directory / Files | Phase 0 Deliverable |
 | :--- | :--- | :--- | :--- |
-| **M1** | CARLA 0.9.15, Bench2Drive Splits, `LatencyInjectedAgent`, Closed-Loop Eval | `drivesplit/carla/`, `scripts/setup_carla_bench2drive.sh`, `scripts/prepare_route_splits.py`, `scripts/run_carla_eval.py`, `scripts/verify_latency_wrapper.py` | Vanilla SimLingo on Dev10 + verified 500 ms tick-delay wrapper |
+| **M1** | CARLA 0.9.15 (workstation), Bench2Drive Splits, `LatencyInjectedAgent`, Scoped Junction Command-Switching Suite (`PSR`, `D50`), Workstation GPU Queue | `drivesplit/carla/`, `drivesplit/utils/gpu_queue.py`, `scripts/setup_carla_bench2drive.sh`, `scripts/prepare_route_splits.py`, `scripts/prepare_junction_suite.py`, `scripts/run_carla_eval.py`, `scripts/verify_latency_wrapper.py`, `scripts/workstation_queue.py`, `scripts/workstation_sync.sh` | Vanilla SimLingo on Dev10 + verified 500 ms tick-delay wrapper |
 | **M2** | Multi-Scale Patchifier & Pre-ViT SPLIT Integration | `drivesplit/vision/vanilla.py`, `drivesplit/vision/multiscale_patchifier.py` | Multi-scale patch embed stub + FlashAttention varlen packing |
-| **M3** | Dynamic Budget Policy (PPO + Command-Aware Corridor) | `drivesplit/policy/` (`command_prior.py`, `conditioning.py`, `budget_policy.py`, `ppo_lagrangian.py`, `trainer.py`, `drivesplit_model.py`), `scripts/m3_*.py`, `docs/m3/` | Vision-only command/speed prior; budget-following `drivesplit` module |
-| **M4** | Patch-Area Log-Bias & Matched-Budget Baselines (APT / LoFi / ToMe) | `drivesplit/calibration/area_log_bias.py`, `drivesplit/calibration/baselines.py` | APT & LoFi baseline stubs + `+log(k)` calibration |
-| **M5** | Causal Interventions & Shortcut Audit | `drivesplit/causal/interventions.py` | Injection check (`ADE < 1e-3 m`) on vanilla SimLingo |
-| **M6** | 10K Offline DataLoader, CUDA Profiler, Bootstrap CIs, Shared CSV | `drivesplit/profiling/`, `results/experiment_log.csv` | 10K DataLoader + CUDA-event profiler |
+| **M3** | Dynamic Budget Policy (PPO-Lagrangian + map-free command/speed prior); CUDA-event stage profiler and shared bootstrap/plots (absorbed from M6, `docs/DECISIONS.md` D7) | `drivesplit/policy/` (`command_prior.py`, `conditioning.py`, `budget_policy.py`, `ppo_lagrangian.py`, `trainer.py`, `drivesplit_model.py`), `scripts/m3_*.py`, `docs/m3/`, `drivesplit/profiling/cuda_profiler.py` | Map-free command/speed prior; budget-following `drivesplit` module |
+| **M4** | Command Adherence Audit (Checks A–C, `CSI`, `CIS`, `D_feas`, commitment gap), matched-budget baselines (`APT` / `LoFi` / `ToMe`) on SimLingo, Patch-Area Log-Bias ablation row | `drivesplit/calibration/` (`checks.py`, `reduction.py`, `adapters.py`, `junctions.py`, `oracle.py`, `cost.py`, `area_log_bias.py`), `scripts/m4_*.py` | Checks A–C + APT/LoFi/ToMe adapters |
+| **M5** | Causal interventions (`CAM-blank`, SPEED-swap / TP-swap, `CMD-swap`, `PARAPHRASE`, `SWAP`, `NEGATE`, `DELETE`) & shortcut audit; 10K offline DataLoader + `frame_index_v2.csv` (absorbed from M6, D7) | `drivesplit/causal/`, `scripts/m5_*.py`, `docs/m5/`, `drivesplit/profiling/dataloader.py` | Injection check (`ADE < 1e-3 m`) on vanilla SimLingo |
+| **M6** | Unassigned: work absorbed by M3 and M5 (`docs/DECISIONS.md` D7) | – | – |
 
 Shared contracts (jointly governed):
 - `config.yaml` + `drivesplit/config.py` — Unified configuration & dot-notation CLI overrides.
 - `drivesplit/interfaces.py` + `drivesplit/registry.py` — Integration Rule 1 shared PyTorch vision contract.
-- `drivesplit/utils/experiment_logger.py` + `results/experiment_log.csv` — Integration Rule 3 shared CSV ledger.
+- `drivesplit/utils/gpu_queue.py` + `scripts/workstation_queue.py` — Integration Rule 2 sequential workstation GPU queue.
+- `drivesplit/utils/experiment_logger.py` + `results/experiment_log.csv` — Integration Rule 4 shared CSV ledger.
 
 ---
 
 ## 2. Integration Rules (Mandatory)
 
-1. **Shared Model Interface**: Every vision module (M2, M3, M4) MUST inherit `BaseVisionModule` and implement:
+1. **Shared Model Interface (map-free: camera, ego speed and Leaderboard route/command only)**: Every vision module (M2, M3, M4) MUST inherit `BaseVisionModule`. The code currently implements
    ```python
    forward(images, ego_state, target_points, rho) -> (tokens, area_k, aux_timing)
    ```
-   Swapping `vision.method` in `config.yaml` (`vanilla`, `split`, `drivesplit`, `apt`, `lofi`, `tome`) automatically swaps the model for Member 1 (CARLA) and Member 5 (Causal Harness) without touching evaluation code.
-2. **Pinned Commits & Fixed Seeds**: Use fixed seeds `(42, 43, 44)` and record pinned upstream commits in `config.yaml`.
-3. **Log Every Run**: Every GPU / CARLA run MUST log `run_id`, `git_commit`, `seed`, `rho`, `ADE/FDE` or `DS/SR`, and `ms/frame` into `results/experiment_log.csv` via `log_experiment_run(...)` before check-in discussion.
+   and contract v2 replaces the third argument with a `NavInput` (command, next command, target points, distance, `route_as`); see `docs/DECISIONS.md` D3. Swapping `vision.method` in `config.yaml` (`vanilla`, `split`, `drivesplit`, `apt`, `lofi`, `tome`) swaps the model for Member 1 (CARLA & Junction Suite) and Member 5 (Causal Harness) without touching evaluation code.
+2. **Workstation GPU Queue**: Daytime slots are for coding and short unit tests (5–20 cached frames). Long PPO training runs, CUDA profiling sweeps, and multi-seed CARLA rollouts run sequentially in the shared queue (`scripts/workstation_queue.py`) so concurrent jobs never crash VRAM.
+3. **Short Check-Ins**: Cover only three items: (a) latest commit hash and metric change from `results/experiment_log.csv`, (b) interface blockers, and (c) next target metric.
+4. **Log Every Run**: Every GPU / CARLA run writes `run_id`, `git_commit`, `seed`, `rho`, `ADE/FDE` or `DS/SR/PSR`, and `ms/frame` into `results/experiment_log.csv` via `log_experiment_run(...)` before results are discussed.
 
 ---
 
-## 3. Quickstart
+## 3. Workflow: Local Dev (No CARLA) vs. Shared Workstation
 
-### Step 1: Set up the Python environment (All Members)
+### A. Local Machine (All 6 Members — No CARLA Needed)
+Run unit tests, latency-wrapper verification, and interface checks directly on your laptop:
 ```bash
-bash scripts/setup_env.sh
+# Activate your local PyTorch env (or run `bash scripts/setup_env.sh --mode local`)
+PYTHONPATH=. pytest -v
+PYTHONPATH=. python3 scripts/verify_latency_wrapper.py --delay-ms 500 --speed-mps 15
+PYTHONPATH=. python3 scripts/check_interface.py
+PYTHONPATH=. python3 scripts/prepare_junction_suite.py
 ```
 
-### Step 2: Run baseline verification tests
+### B. Syncing & Submitting Jobs to the Shared Workstation
+1. Copy `configs/workstation.env.example` to `configs/workstation.env` (gitignored) and set your workstation SSH host, user, repo path, and conda env.
+2. Sync code and submit a queued GPU job from your laptop:
 ```bash
-pytest -q
-python3 scripts/verify_latency_wrapper.py --delay-ms 500 --speed-mps 15
-python3 scripts/check_interface.py
+bash scripts/workstation_sync.sh M1 carla_eval -- \
+  python3 scripts/run_carla_eval.py --split dev10 --method vanilla --rho 1.0 --eval-mode standard --seeds 42
 ```
 
-### Step 3: Member 1 Workstation Setup (CARLA 0.9.15 + Bench2Drive + SimLingo)
+### C. On the Shared 24 GB+ GPU Workstation (Member 1 Setup & Queue Worker)
+Run once on the workstation to install dependencies, clone `RenzKa/simlingo` + `Thinklab-SJTU/Bench2Drive`, link CARLA 0.9.15, and generate `dev10.xml`, `stratified44.xml`, and `junction_suite.json`:
 ```bash
+bash scripts/setup_env.sh --mode workstation
 bash scripts/setup_carla_bench2drive.sh
+python3 scripts/prepare_junction_suite.py
 ```
-This clones `RenzKa/simlingo` and `Thinklab-SJTU/Bench2Drive` into `third_party/`, prints the exact commits to pin in `config.yaml`, and builds:
-- `configs/routes/dev10.xml` (10-route debugging split)
-- `configs/routes/stratified44.xml` (Stratified 44-route split: 1 route per hazard skill)
-
-To test route split generation offline before cloning Bench2Drive:
+Then drain queued team jobs sequentially inside `tmux` on GPU 0:
 ```bash
-python3 scripts/prepare_route_splits.py --synthetic --output-dir configs/routes --seed 42
+python3 scripts/workstation_queue.py list
+python3 scripts/workstation_queue.py drain --gpu 0
 ```
-
-### Step 4: Run Closed-Loop CARLA Evaluation (Member 1)
-Inspect the exact commands first with `--dry-run`:
-```bash
-# Vanilla SimLingo on Dev10 (Standard synchronous mode, seed 42)
-python3 scripts/run_carla_eval.py --split dev10 --method vanilla --rho 1.0 --eval-mode standard --seeds 42 --dry-run
-
-# DriveSPLIT on Stratified 44-route split (Latency-Injected mode, 3 seeds)
-python3 scripts/run_carla_eval.py --split stratified44 --method drivesplit --rho 0.50 --eval-mode latency_injected --seeds 42 43 44 --dry-run
-```
-Remove `--dry-run` once CARLA 0.9.15 (`./CarlaUE4.sh -RenderOffScreen -carla-rpc-port=2000`) is running on the workstation.
 
 ---
 
 ## 4. Phase Gates
 
-- **Phase 0 (Setup & Profiling)**: CUDA events confirm `T_ViT` is a meaningful share of step time; Vanilla Dev10 DS/SR logged; Injection Check `ADE < 1e-3 m`; everyone uses M6's DataLoader.
-- **Phase 1 (Offline Vision Core)**: Merge M2 + M3 + M4 into `drivesplit`; Offline ADE/FDE beats APT and LoFi at `rho=0.50`; budget error `< 3%`; M6 confirms real ms speedup; M1 500 ms synthetic delay wrapper verified.
-- **Phase 2 (Closed-Loop & Causal)**: 3-seed Stratified 44-route CARLA runs finish; Latency-Injected DS improves over Vanilla; shortcut ratio stays bounded under compression; 95% paired bootstrap CIs computed.
+- **Phase 0 (Setup & Profiling)**: CUDA events confirm `T_ViT` is a meaningful share of step time; Vanilla Dev10 DS/SR logged; Injection Check `ADE < 1e-3 m`; Member 4 Checks A–C verify navigation prompt mode (`eval_route_as`, `user_flag`, `hist_len=1`).
+- **Phase 1 (Offline Vision Core)**: Merge M2 + M3 + M4 into `drivesplit`; Offline ADE/FDE and CSI beat APT and LoFi at `rho=0.50`; budget error `< 3%`; M6 confirms real ms speedup; M1 500 ms latency wrapper + scoped junction suite verified.
+- **Phase 2 (Closed-Loop & Causal)**: Lock *Vanilla*, *Best Baseline*, *Route-Only SPLIT* (`drivesplit` with `policy.prior_mode=route`), and *Command-Aware DriveSPLIT* (`drivesplit`) into the master table; 3 seeds finish on Stratified-44; Latency-Injected DS improves over Vanilla; PSR does not collapse under compression; speed-text shortcut ratio SR_speed stays bounded; 95% paired bootstrap CIs computed.
 - **Phase 3 (Writeup)**: 8-page IEEEtran paper (IEEE ITSC / IEEE IV) with reproducible table scripts.

@@ -7,6 +7,7 @@ import gzip
 import json
 import os
 from pathlib import Path
+from typing import Optional
 
 import pytest
 
@@ -130,14 +131,18 @@ def test_committed():
 # ---------------------------------------------------------------- real SimLingo files
 
 
-def _simlingo_templates_dir() -> Path:
+def _simlingo_templates_dir() -> Optional[Path]:
     from drivesplit.causal.adapters.simlingo_paths import simlingo_root
 
-    return simlingo_root() / "data" / "augmented_templates"
+    try:
+        return simlingo_root() / "data" / "augmented_templates"
+    except FileNotFoundError:  # evaluated at import time: must not crash collection
+        return None
 
 
+_TEMPLATES = _simlingo_templates_dir()
 needs_simlingo = pytest.mark.skipif(
-    not (_simlingo_templates_dir() / "commentary_subsentence.json").exists(),
+    _TEMPLATES is None or not (_TEMPLATES / "commentary_subsentence.json").exists(),
     reason="third_party/simlingo not cloned",
 )
 
@@ -153,7 +158,7 @@ def test_real_lexicon_has_no_cross_label_phrases():
 def test_real_paraphrases_keep_the_template_label():
     """Every augmented paraphrase of a template has the template's label."""
     lex = L.load_lexicon()
-    aug = json.loads((_simlingo_templates_dir() / "commentary_augmented.json").read_text("utf-8"))
+    aug = json.loads((_TEMPLATES / "commentary_augmented.json").read_text("utf-8"))
     checked = 0
     for template, paras in aug.items():
         want = L.longitudinal_label(template, lex)

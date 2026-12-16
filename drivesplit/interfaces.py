@@ -13,6 +13,7 @@ modifying evaluation code.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from enum import IntEnum
 from typing import Any, Dict, NamedTuple, Optional, Tuple
 
 try:
@@ -30,6 +31,24 @@ except ImportError:  # pragma: no cover - pure-Python fallback for non-GPU tools
     _BASE_MODULE = _FallbackModule
 
 
+class NavigationCommand(IntEnum):
+    """CARLA / Bench2Drive high-level navigation commands (RoadOption).
+
+    Values 1..6 match SimLingo's command prompt map (third_party/simlingo team_code/agent_simlingo.py
+    L492-499). The full NavInput contract replaces the third forward() argument in contract v2
+    (docs/DECISIONS.md, D3).
+    """
+
+    VOID = 0
+    LEFT = 1
+    RIGHT = 2
+    STRAIGHT = 3
+    LANE_FOLLOW = 4
+    CHANGE_LANE_LEFT = 5
+    CHANGE_LANE_RIGHT = 6
+
+
+NUM_NAV_COMMANDS = 7
 VALID_PATCH_AREAS = (1, 4, 16)
 REQUIRED_AUX_TIMING_KEYS = ("t_patch_ms", "t_vit_ms", "effective_rho", "num_tokens")
 

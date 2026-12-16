@@ -172,10 +172,14 @@ def test_delete(lex):
 
 # ------------------------------------------------------------------ real SimLingo files
 
-needs_simlingo = pytest.mark.skipif(
-    not (L.default_templates_dir() / "commentary_augmented.json").exists(),
-    reason="third_party/simlingo not cloned",
-)
+def _has_simlingo_templates() -> bool:
+    try:  # evaluated at import time: must not crash collection when SimLingo is absent
+        return (L.default_templates_dir() / "commentary_augmented.json").exists()
+    except FileNotFoundError:
+        return False
+
+
+needs_simlingo = pytest.mark.skipif(not _has_simlingo_templates(), reason="third_party/simlingo not cloned")
 SAMPLE_CSV = Path(os.environ.get("M5_SAMPLE_CSV", "data/simlingo_index/phase0_sample_1000.csv"))
 DATA_ROOT = Path(os.environ.get("M5_DATA_ROOT", "data/m5_extracted"))
 

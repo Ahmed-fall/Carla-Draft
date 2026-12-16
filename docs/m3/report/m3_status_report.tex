@@ -120,7 +120,7 @@ mean is exactly what the Lagrangian controls.\\\bottomrule
 \end{tabularx}
 
 \begin{figure}[h]\centering
-\includegraphics[width=0.82\linewidth]{fig_dual_curves.png}
+\includegraphics[width=0.82\linewidth]{../verification/dual_tuning_curves.png}
 \caption{\small Budget tracking during training on synthetic scenes (seed 42, 120 updates). The plan's update drifts to
 $-0.25$; a pure integral dual oscillates; the adopted PI form settles inside $\pm0.03$.}\label{fig:dual}
 \end{figure}
@@ -145,7 +145,7 @@ Seed & budget error at 0.70 / 0.50 / 0.35 & policy recall at 0.5 (exact) & margi
 \bottomrule\end{tabularx}\par\vspace{2pt}{\small Baselines at $\rho=0.5$ / 0.35 (deterministic, same scenes for every seed): uniform 0.445 / 0.307, APT 0.894 / 0.504, random 0.311 / 0.117, prior only 0.995 / 0.851. The prior alone is strong at generous budgets because relevance in these scenes follows the commanded path; the learned policy adds most at $\rho=0.35$ (0.995 vs 0.851).}
 
 \begin{figure}[h]\centering
-\includegraphics[width=\linewidth]{fig_recall.png}
+\includegraphics[width=\linewidth]{../verification/synthetic_3seeds_recall.png}
 \caption{\small Small-hazard recall at matched budget on held-out synthetic scenes (dot: mean over 3 seeds, bar: min to
 max). APT spends its budget on high-texture distractors; uniform resizing ignores where hazards are.}\label{fig:recall}
 \end{figure}
