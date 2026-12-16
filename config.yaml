@@ -42,7 +42,7 @@ upstream_pins:
   carla_version: "0.9.15"
 
 # Shared Vision Interface (Integration Rule 1)
-# forward(images, ego_state, target_points, rho) -> (tokens, area_k, aux_timing)
+# forward(images, ego_state, nav: NavInput, rho) -> (tokens, area_k, aux_timing)  (contract v2, docs/DECISIONS.md D3)
 vision:
   method: "vanilla"                    # vanilla | split | drivesplit | apt | lofi | tome
   rho: 1.0                             # Active token fraction relative to 512 dense tokens (0.35..0.85 when compressed)

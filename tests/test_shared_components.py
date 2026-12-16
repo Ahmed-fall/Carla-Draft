@@ -11,7 +11,7 @@ from drivesplit.calibration.area_log_bias import (
     compute_visual_to_text_attention_ratio,
 )
 from drivesplit.config import load_config
-from drivesplit.interfaces import validate_vision_output
+from drivesplit.interfaces import NavInput, validate_vision_output
 from drivesplit.policy.corridor_projector import project_stopping_corridor
 from drivesplit.policy.ppo_lagrangian import LagrangianBudgetController
 from drivesplit.profiling.bootstrap import paired_bootstrap_ci
@@ -93,7 +93,7 @@ def test_all_registered_vision_modules_comply_with_integration_rule_1() -> None:
 
     images = torch.randn(2, 2, 3, 224, 224)
     ego_state = torch.tensor([[10.0, 0.0], [5.0, 0.0]])
-    target_points = torch.tensor([[[15.0, 0.0]], [[12.0, -1.5]]])
+    nav = NavInput.build(torch.tensor([[[15.0, 0.0]], [[12.0, -1.5]]]), torch.tensor([3, 1]))
 
     for method in methods:
         cfg = load_config(
@@ -101,5 +101,5 @@ def test_all_registered_vision_modules_comply_with_integration_rule_1() -> None:
         )
         mod = build_vision_module(cfg)
         rho = 1.0 if method == "vanilla" else 0.50
-        out = mod(images, ego_state, target_points, rho=rho)
+        out = mod(images, ego_state, nav, rho=rho)
         validate_vision_output(out, expected_embed_dim=32, base_num_tokens=128)

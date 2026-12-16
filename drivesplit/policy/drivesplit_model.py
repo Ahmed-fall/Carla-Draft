@@ -3,15 +3,12 @@
 Registered as ``vision.method: "drivesplit"`` so M1 (CARLA) and M5 (causal harness) evaluate the full
 system with one flag. Integration Rule 1 signature:
 
-    forward(images, ego_state, target_points, rho) -> (tokens, area_k, aux_timing)
+    forward(images, ego_state, nav: NavInput, rho) -> (tokens, area_k, aux_timing)
 
-The third argument carries the navigation input. The updated plan names it ``command``; the shared
-contract in ``interfaces.py`` still says ``target_points``, so both are accepted (design.md D.12):
-
-* integer tensor ``[B]`` / ``[B, 1]`` or ``command=`` keyword -> SimLingo navigation command (1..6);
-  ``dist_to_command=`` (metres, ``[B]``) optionally gives the distance SimLingo writes in its prompt;
-* float tensor ``[B, K, 2]`` -> target points (ego frame); the distance is ``int(|tp_0|)`` and, with
-  ``policy.prior_mode: route``, the route-only corridor is used instead of the command prior.
+The third argument is a ``NavInput`` (contract v2, docs/DECISIONS.md D3; resolves design.md D.12):
+``policy.prior_mode: command`` uses ``nav.command`` and ``nav.dist_to_command_m`` (the distance
+SimLingo writes in its prompt); ``route`` uses ``nav.target_points`` (route-only corridor, the Phase-2
+ablation); ``none`` uses no prior.
 
 What it does: M2's 28 / 56 px embeddings -> M3 policy (M2's own ``decision_head`` wrapped with the
 command / kinematic conditioning, so M2's warm-started weights are the starting point) -> keep mask
@@ -33,7 +30,7 @@ import numpy as np
 import torch
 
 from drivesplit.calibration.area_log_bias import compute_area_log_bias
-from drivesplit.interfaces import VisionOutput
+from drivesplit.interfaces import NavInput, VisionOutput
 from drivesplit.policy.budget_policy import BudgetPolicy, tiles_to_canvas
 from drivesplit.policy.command_prior import (
     CommandPriorConfig,
@@ -47,20 +44,6 @@ from drivesplit.registry import register_vision_module
 from drivesplit.vision.multiscale_patchifier import MultiScaleSplitVision
 
 PRIOR_MODES = ("command", "route", "none")
-
-
-def split_navigation(nav: Any) -> Tuple[Optional[torch.Tensor], Optional[torch.Tensor]]:
-    """Third positional argument -> ``(command [B] long or None, target_points [B, K, 2] or None)``."""
-    if nav is None:
-        return None, None
-    t = torch.as_tensor(nav)
-    if t.dtype in (torch.int8, torch.int16, torch.int32, torch.int64, torch.uint8) and t.ndim <= 2:
-        return t.reshape(t.shape[0] if t.ndim else 1, -1)[:, 0].long(), None
-    if t.ndim == 3 and t.shape[-1] == 2:
-        return None, t.float()
-    if t.ndim == 2 and t.shape[-1] == 2:
-        return None, t.float()[:, None, :]
-    raise ValueError(f"navigation input must be a command [B] (int) or target points [B, K, 2], got {tuple(t.shape)} {t.dtype}")
 
 
 @register_vision_module("drivesplit")
@@ -108,26 +91,21 @@ class DriveSPLITVision(MultiScaleSplitVision):
         return coarse, sup, super_hw
 
     # ------------------------------------------------------------------ prior (M3)
-    def _prior(self, bsz: int, speed: torch.Tensor, command: Optional[torch.Tensor], target_points: Optional[torch.Tensor],
-               dist: Optional[Any], grid: RegionGrid) -> torch.Tensor:
+    def _prior(self, bsz: int, speed: torch.Tensor, command: torch.Tensor, target_points: torch.Tensor,
+               dist: torch.Tensor, grid: RegionGrid) -> torch.Tensor:
         if self.prior_mode == "none":
             return torch.zeros(bsz, grid.n_regions)
         if self.prior_mode == "route":
             return route_prior_tensor(speed, target_points, grid=grid, camera=self.camera, cfg=self.prior_cfg)
-        if dist is None and target_points is not None:
-            dist = torch.floor(torch.linalg.norm(target_points[:, 0, :2].double(), dim=-1))
-        cmd = command if command is not None else torch.zeros(bsz, dtype=torch.long)
-        return command_prior_tensor(speed, cmd, dist, grid=grid, camera=self.camera, cfg=self.prior_cfg)
+        return command_prior_tensor(speed, command, dist, grid=grid, camera=self.camera, cfg=self.prior_cfg)
 
     def forward(  # type: ignore[override]
         self,
         images: Any,
         ego_state: Optional[Any],
-        target_points: Optional[Any] = None,
+        nav: NavInput,
         rho: Any = 0.50,
         *,
-        command: Optional[Any] = None,
-        dist_to_command: Optional[Any] = None,
         decision_mode: Optional[str] = None,
         corridor_mask: Optional[Any] = None,
     ) -> Tuple[Any, Any, Dict[str, Any]]:
@@ -135,9 +113,7 @@ class DriveSPLITVision(MultiScaleSplitVision):
         x = self._canvas(images)
         bsz = int(x.shape[0])
         device = x.device
-        cmd_in, tps = split_navigation(target_points)
-        if command is not None:
-            cmd_in = torch.as_tensor(command).reshape(-1).long()
+        nav = nav.to("cpu")  # the prior is built on CPU; the policy gets the command on its device
         speed = (ego_state[:, 0].detach().float().cpu() if ego_state is not None and getattr(ego_state, "ndim", 0) >= 2
                  else torch.zeros(bsz))
 
@@ -148,8 +124,8 @@ class DriveSPLITVision(MultiScaleSplitVision):
         if corridor_mask is not None:
             prior = torch.as_tensor(corridor_mask, dtype=torch.float32).reshape(bsz, grid.n_regions)
         else:
-            prior = self._prior(bsz, speed, cmd_in, tps, dist_to_command, grid)
-        out = self.policy(sup, rho=rho, v_ego_mps=speed.to(device), command=None if cmd_in is None else cmd_in.to(device),
+            prior = self._prior(bsz, speed, nav.command, nav.target_points, nav.dist_to_command_m, grid)
+        out = self.policy(sup, rho=rho, v_ego_mps=speed.to(device), command=nav.command.to(device),
                           prior=prior.to(device), grid_hw=super_hw)
         mode = decision_mode or self.decision_mode
         keep = self.policy.decide(out, rho, mode=mode)

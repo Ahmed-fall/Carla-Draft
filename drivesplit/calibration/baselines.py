@@ -1,7 +1,7 @@
 """Member 4: Matched-Budget Visual Compression Baselines (APT, LoFi, ToMe).
 
 All three baselines conform to Integration Rule 1:
-    forward(images, ego_state, target_points, rho) -> (tokens, area_k, aux_timing)
+    forward(images, ego_state, nav: NavInput, rho) -> (tokens, area_k, aux_timing)
 
 Selection is computed by the same reduction functions as the SimLingo adapters
 (``drivesplit.calibration.reduction``), applied per batch item to the dense tokens split into two tiles.
@@ -52,11 +52,11 @@ class _MatchedBudgetBaselineBase(BaseVisionModule):
         self,
         images: Any,
         ego_state: Optional[Any],
-        target_points: Optional[Any],
+        nav: Any,
         rho: float = 0.50,
     ) -> Tuple[Any, Any, Dict[str, Any]]:
         t0 = time.perf_counter()
-        dense_tokens, _, dense_aux = self.dense_encoder(images, ego_state, target_points, rho=1.0)
+        dense_tokens, _, dense_aux = self.dense_encoder(images, ego_state, nav, rho=1.0)
         bsz, n_tok, dim = dense_tokens.shape
         per_tile = n_tok // _N_TILES
         grid = math.isqrt(per_tile)

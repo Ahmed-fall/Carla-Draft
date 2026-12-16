@@ -14,6 +14,7 @@ import argparse
 from pathlib import Path
 
 from drivesplit.config import load_config
+from drivesplit.interfaces import NavInput
 from drivesplit.profiling.cuda_profiler import StageLatencyProfiler, estimate_kv_cache_mb
 from drivesplit.profiling.dataloader import build_offline_dataloader
 from drivesplit.registry import build_vision_module
@@ -50,11 +51,13 @@ def main() -> None:
 
     images = batch["images"].to(device)
     ego_state = batch["ego_state"].to(device)
-    command = batch["command"].to(device)
+    # Contract v2: a NavInput. The offline loader has no command column yet (FU-5), so the command
+    # stays VOID unless the batch provides one.
+    nav = NavInput.build(batch["target_points"], batch.get("command"), route_as="target_point").to(device)
 
     with torch.no_grad():
         for _ in range(args.warmup):
-            _ = module(images, ego_state, command, rho=args.rho)
+            _ = module(images, ego_state, nav, rho=args.rho)
 
     profiler = StageLatencyProfiler(use_cuda=(device.type == "cuda"))
     profiler.reset()
@@ -62,7 +65,7 @@ def main() -> None:
     with torch.no_grad():
         for _ in range(args.iters):
             with profiler.measure("vision"):
-                _, _, last_aux = module(images, ego_state, command, rho=args.rho)
+                _, _, last_aux = module(images, ego_state, nav, rho=args.rho)
 
     stats = profiler.summarize()
     num_tokens = int(last_aux.get("num_tokens", cfg["vision"]["base_num_tokens"]))

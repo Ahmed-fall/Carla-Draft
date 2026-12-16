@@ -1,7 +1,7 @@
 """Vanilla 512-token SimLingo Vision Baseline (Reference Implementation).
 
 Conforms to Integration Rule 1:
-    forward(images, ego_state, target_points, rho) -> (tokens, area_k, aux_timing)
+    forward(images, ego_state, nav: NavInput, rho) -> (tokens, area_k, aux_timing)
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ class VanillaSimLingoVision(BaseVisionModule):
         self,
         images: Any,
         ego_state: Optional[Any],
-        target_points: Optional[Any],
+        nav: Any,
         rho: float = 1.0,
     ) -> Tuple[Any, Any, Dict[str, Any]]:
         if torch is None:

@@ -1,7 +1,7 @@
 """Member 2: Multi-Scale Adaptive Patchifier & Pre-ViT SPLIT (Batch 2).
 
 Implements the shared interface:
-    forward(images, ego_state, target_points, rho) -> (tokens, area_k, aux_timing)
+    forward(images, ego_state, nav: NavInput, rho) -> (tokens, area_k, aux_timing)
 
 Batch 2 adds deterministic adaptive token selection over 56/28/14 quadtree scales.
 It does NOT implement FlashAttention kernel integration, warm-start training, or
@@ -636,7 +636,7 @@ class MultiScaleSplitVision(BaseVisionModule):
         self,
         images: Any,
         ego_state: Optional[Any],
-        target_points: Optional[Any],
+        nav: Any,
         rho: float = 0.70,
         corridor_mask: Optional[Any] = None,
     ) -> Tuple[Any, Any, Dict[str, Any]]:
