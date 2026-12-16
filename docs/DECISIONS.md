@@ -43,8 +43,8 @@ Hardware target: one Ubuntu 22.04 workstation, RTX 4070 Ti (12 GB), CARLA 0.9.15
 | D5c | Budget rounding | M5's `merge_count` moved to `drivesplit/budget.py`; single source. | M5 |
 | D5d | `n_tokens_vit` | Logs the tokens the ViT actually processed. | M5, M4 |
 | D6a | Naming | `ES_SWAP_SPEED` / `ES_SWAP_TP` kept in code; paper: SPEED-swap / TP-swap, SR_speed. Legacy "ego-history" stub deleted. | M5, M1 |
-| D6b | `frame_index_v2.csv` | Language and kinematic labels in separate columns; `decision_lon` removed; tracked in git with a SHA-256. | M5 |
-| D7 | M6 work across 5 members | M5 loader + index; M3 profiler + statistics; M4 own runner; M2 D1; M1 CARLA + integration. | all |
+| D6b | `frame_index_v2.csv` | Language and kinematic labels in separate columns; `decision_lon` removed; tracked in git with a SHA-256. | M6 |
+| D7 | M6 deliverables | M6 keeps every item the plan gives him: 10K loader + index v2, CUDA stage profiler, shared bootstrap CIs and plots. M4 own runner; M2 D1; M1 CARLA + integration. | M6 (+ all) |
 | D8 | 12 GB VRAM | bf16 everywhere except the fp32 injection gate; no flash-attn; SimLingo memory fraction 0.38 alongside CARLA; peak ≤ 11.0 GiB gate. | M1, M2, M3 |
 | D9 | Git integration | Merge #3 → #2 → M2 PR; reset local `main`; rebuild M1 as `m1/integration` from M1-owned paths; hygiene PR; follow-ups. | M1 |
 
@@ -494,16 +494,19 @@ loudly.
 
 ---
 
-## 8. D7: Absorbing M6 (5 active members)
+## 8. D7: M6 deliverables (ownership confirmed 2026-12-16)
 
-M6 (`Amr-Mohsen-Ali`) has write access and zero commits on any branch. M6's loader still raises
-`NotImplementedError` (`main:drivesplit/profiling/dataloader.py:89-93`).
+M6 (`Amr-Mohsen-Ali`) keeps all of his plan items; nothing is moved to other members. As of
+2026-12-16 none of them is in git yet: the loader still raises `NotImplementedError`
+(`main:drivesplit/profiling/dataloader.py:89-93`) and `frame_index.csv` exists only outside git.
+The loader blocks M2's warm-start and the D1b gate, and the profiler blocks Phase-0 condition (a),
+so these two come first.
 
 | Work | Owner | Basis |
 |---|---|---|
-| 10K shard DataLoader + `frame_index_v2.csv` | **M5** | generalise `main:drivesplit/causal/data.py` (selective tar extraction, frame source) and `labels.py` |
-| CUDA-event stage profiler (`T_ViT`, `T_prefill`, `T_decode`, peak VRAM) | **M3** | `main:drivesplit/profiling/cuda_profiler.py` (`StageLatencyProfiler`) wired into `SimLingoAdapter.generate`; replaces `m1:scripts/run_cuda_profile.py`, which times the vision stub only |
-| Shared paired bootstrap (10,000 resamples) + Pareto plots + patch overlays | **M3** | M5 frame bootstrap and M3 bootstrap merged into one module; `scripts/m3_visualize_prior.py` |
+| 10K shard DataLoader + `frame_index_v2.csv` (D6b) | **M6** | may reuse M5's `main:drivesplit/causal/data.py` (selective tar extraction, frame source) and `labels.py` (leading-verb labels) |
+| CUDA-event stage profiler (`T_ViT`, `T_prefill`, `T_decode`, peak VRAM) | **M6** | `main:drivesplit/profiling/cuda_profiler.py` (`StageLatencyProfiler`) wired into `SimLingoAdapter.generate`; replaces `m1:scripts/run_cuda_profile.py`, which times the vision stub only |
+| Shared paired bootstrap (10,000 resamples) + Pareto plots + patch overlays | **M6** | merge M5's frame bootstrap and M3's bootstrap into one module; overlays can reuse `scripts/m3_visualize_prior.py` |
 | `run_m4` (CSI, Log-Bias 4-D additive mask, attention mass) | **M4** | `docs/m4/design.md` §5.3-5.8 (moved from `docs/superpowers/specs/` in the hygiene PR) |
 | D1 pre-ViT path, warm-start | **M2** | §2 |
 | CARLA proxy, latency fixes, junction suite, Dev10/44 runs, integration lead, this file | **M1** | §3, §5, §10 |
@@ -563,7 +566,9 @@ upstream_pins:
      `config`, `seed`, `speed_mps` per attempt (§10.4).
    - **FU-3 (M2 + M3):** pre-ViT backend for M4's `DriveSplitAdapter` (D1, §2.3).
    - **FU-4 (M3):** policy rewire + APT fix (D1, D5b).
-   - **FU-5 (M5):** `drivesplit/budget.py` + `n_tokens_vit` + 10K loader + index v2 (D5c, D5d, D6b).
+   - **FU-5 (M5):** `drivesplit/budget.py` + `n_tokens_vit` (D5c, D5d).
+   - **FU-6 (M6):** 10K loader + `frame_index_v2.csv` (D6b), CUDA stage profiler, shared bootstrap and
+     plots (D7). Loader and profiler first: they block M2's warm-start and Phase-0 condition (a).
 
 Rejected: rebasing `m1/carla-latency` (it would replay superseded edits to M2/M3/M4/M6 files;
 interactive rebase is not available in this environment).
@@ -660,3 +665,4 @@ Plan conditions: (a) → G5, (b) → G8, (c) → G3, (d) → G2.
 | 2026-12-16 | Approval adjustments: (1) `encode_previt` fully vectorised, one host sync per frame (§2.3, now §2.4); (2) proxy `__getattr__` delegation, ids + both masks edited with `<img>`/`</img>` preserved and stock-identical at ρ = 1, `tick()` side-effect audit, blocking schedule asserted (§3.2, §3.3, §5.2, §5.3); (3) memory fraction 0.30 → 0.38, `output_attentions=False` asserted in G5/G8, PPO K = rollout buffer (§9); (4) G5 logs CoT-on and action-only breakdowns, tile-launch diagnostic (§11); (5) `t+4` lookup guarded by route id and `dt ≈ 1.0 s` (§7.2); (6) Git order and branch-safety limits (§10.1). |
 | 2026-12-16 | Added from the PR descriptions and code verification: Bench2Drive `metric_info` gap on held ticks (§5.3); `n_tokens_vit` convention (D5d); third and fourth test files needing a SimLingo skip guard (§10.3); `main` stays unprotected, no PR comments (§0). |
 | 2026-12-16 | D1 amended: DriveSPLIT is delivered as a backend for M4's `DriveSplitAdapter` (`select_mask` + `encode` → `SplitEncoding(tokens, area_k, n_tokens_vit)`), no separate pre-ViT adapter; `merged_mask` (tile-major, True = merged) is the only mask that crosses an interface, and `encode_previt` is specified on it (`not merged.any()` → vanilla shortcut, `keep = ~merged` derived inside) (§2.3, §2.4, §2.6, D3 aux key). PR #5 follow-ups recorded and partly fixed (§10.4); D8 precision row updated; follow-up PRs renamed FU-1…FU-5 (§10.1). |
+| 2026-12-16 | D7 reversed: M6 keeps all his plan items (10K loader, frame index v2, CUDA stage profiler, shared statistics); nothing moves to M3 or M5. FU-5 split into FU-5 (M5: budget module, `n_tokens_vit`) and FU-6 (M6). D3 contract v2 merged (PR #8) with a staged migration: integer tensors and `None` raise; raw float target points convert with a `FutureWarning` until FU-3, then raise. |
