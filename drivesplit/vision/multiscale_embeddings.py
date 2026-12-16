@@ -110,15 +110,15 @@ def _validate_source_embeddings(embeddings: Any) -> None:
 
 
 def _derive_conv(source_conv: Any, *, scale: int) -> Any:
-    """Derive larger-patch Conv2d from 14x14 patch Conv2d by repeat/scale.
+    """Derive larger-patch Conv2d from a base patch Conv2d by repeat/scale.
 
-    scale=1 -> exact copy
-    scale=2 -> 28x28
-    scale=4 -> 56x56
+    scale=1 -> exact copy; scale>1 -> larger patch (e.g. 2=>28x28 from 14, 4=>56x56 from 14).
+    Generic positive integer scales are supported when geometry is valid.
     """
     _require_torch()
-    if scale not in (1, 2, 4):
-        raise ValueError(f"Unsupported scale={scale}. Expected one of (1,2,4) for 14/28/56.")
+    scale = int(scale)
+    if scale <= 0:
+        raise ValueError(f"scale must be a positive integer, got {scale}")
 
     ks = tuple(int(x) for x in source_conv.kernel_size)
     st = tuple(int(x) for x in source_conv.stride)
@@ -364,17 +364,19 @@ class InternViTMultiScalePatchEmbedder(nn.Module if nn is not None else object):
                 f"Child/base grid {(h14, w14)} does not match parent grid {(hp, wp)} for scale={scale}."
             )
 
-        if ps == 28:
-            # 28: four base 14x14 children (2x2) -> one downsampling stage.
+        if scale == 2:
+            # 2x parent (e.g. 28 from 14): four base children (2x2) -> one downsampling stage.
             agg = self.apt_downsample_28(child_base_grid)
             zero_mlp = self.apt_zero_mlp_28
-        elif ps == 56:
-            # 56: sixteen base 14x14 children (4x4) -> two downsampling stages.
+        elif scale == 4:
+            # 4x parent (e.g. 56 from 14): sixteen base children (4x4) -> two downsampling stages.
             agg = self.apt_downsample_56_stage1(child_base_grid)
             agg = self.apt_downsample_56_stage2(agg)
             zero_mlp = self.apt_zero_mlp_56
         else:
-            raise ValueError(f"APT dual-path currently supports patch sizes 14/28/56, got {ps}")
+            raise ValueError(
+                f"APT dual-path currently supports relative scales 2 and 4 (1x uses base path), got scale={scale} for patch_size={ps}"
+            )
 
         if tuple(agg.shape[-2:]) != (hp, wp):
             raise ValueError(

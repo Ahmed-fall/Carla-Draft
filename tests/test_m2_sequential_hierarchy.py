@@ -128,10 +128,41 @@ def test_sequential_batch_independent():
         fine_grid_hw=fine_hw, coarse_grid_hw=coarse_hw, super_grid_hw=super_hw,
         split_probs_56=p56, split_probs_28=p28,
     )
-    # batch 0: no splits => 4 tokens
-    assert int((sel.token_patch_size[0] == 56).sum().item()) == 4
-    assert torch.all(_coverage(sel, fine_hw, b=0) == 1)
-    # batch 1: one 56 split, one of its 28 children split
-    assert torch.all(_coverage(sel, fine_hw, b=1) == 1)
+
+    def _covered_from_flat(ps, rows, cols, hs, ws):
+        covered = torch.zeros(fine_hw, dtype=torch.int32)
+        for i in range(len(ps)):
+            r = int(rows[i]); c = int(cols[i]); h = int(hs[i]); w = int(ws[i])
+            covered[r:r+h, c:c+w] += 1
+        return covered
+
+    if sel.tokens.ndim == 3:
+        # Stacked [B,N,...]
+        b0_ps = sel.token_patch_size[0]
+        b1_ps = sel.token_patch_size[1]
+        cov0 = _coverage(sel, fine_hw, b=0)
+        cov1 = _coverage(sel, fine_hw, b=1)
+    else:
+        # Packed [sum_N,...] for variable-length batch: batch 0 then batch 1.
+        n0 = int((sel.selected_mask_summary["num_active_28_parents"][0] == 0) and 4)  # no splits => 4 kept 56
+        # Compute n0/n1 from actual split counts in summary.
+        n_split56_0 = int(sel.selected_mask_summary["num_split_56"][0])
+        n_split28_0 = int(sel.selected_mask_summary["num_split_28"][0])
+        n_split56_1 = int(sel.selected_mask_summary["num_split_56"][1])
+        n_split28_1 = int(sel.selected_mask_summary["num_split_28"][1])
+        n0 = (n56 - n_split56_0) + (n_split56_0 * 4 - n_split28_0) + (n_split28_0 * 4)
+        n1 = (n56 - n_split56_1) + (n_split56_1 * 4 - n_split28_1) + (n_split28_1 * 4)
+        assert n0 + n1 == sel.tokens.shape[0]
+        b0_ps = sel.token_patch_size[:n0]
+        b1_ps = sel.token_patch_size[n0:n0+n1]
+        cov0 = _covered_from_flat(b0_ps.tolist(), sel.token_row[:n0].tolist(), sel.token_col[:n0].tolist(), sel.token_height[:n0].tolist(), sel.token_width[:n0].tolist())
+        cov1 = _covered_from_flat(b1_ps.tolist(), sel.token_row[n0:n0+n1].tolist(), sel.token_col[n0:n0+n1].tolist(), sel.token_height[n0:n0+n1].tolist(), sel.token_width[n0:n0+n1].tolist())
+
+    # batch 0: no splits => 4 tokens, all 56, full coverage
+    assert int((b0_ps == 56).sum().item()) == 4
+    assert b0_ps.numel() == 4
+    assert torch.all(cov0 == 1)
+    # batch 1: one 56 split, one of its 28 children split; full coverage
+    assert torch.all(cov1 == 1)
     assert int(sel.selected_mask_summary["num_active_28_parents"][0]) == 0
     assert int(sel.selected_mask_summary["num_active_28_parents"][1]) == 4
