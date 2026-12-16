@@ -50,8 +50,10 @@ def write_frames(rows: Iterable[Mapping[str, Any]], results_dir: Union[str, Path
     out.parent.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(rows)
     extras = [c for c in df.columns if c not in FRAME_FIELDS]
-    df = df[list(FRAME_FIELDS) + extras]
-    df.to_parquet(out, index=False)
+    df = df[[c for c in FRAME_FIELDS if c in df.columns] + extras]
+    tmp = out.with_suffix(".parquet.tmp")
+    df.to_parquet(tmp, index=False)
+    tmp.replace(out)
     return out
 
 

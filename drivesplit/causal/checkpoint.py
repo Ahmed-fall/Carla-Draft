@@ -36,6 +36,21 @@ def _clean(value: Any, key: str) -> Any:
     return value
 
 
+def read_parquet_rows(paths):
+    import pandas as pd
+
+    df = pd.concat([pd.read_parquet(path) for path in paths], ignore_index=True)
+    return [{k: _clean(v, k) for k, v in row.items()} for row in df.to_dict("records")]
+
+
+def checkpoint_identity(path):
+    """Record file identity so an overwritten checkpoint invalidates an audit resume."""
+    if not path or not Path(path).is_file():
+        return None
+    stat = Path(path).stat()
+    return {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
+
+
 class RunParts:
     def __init__(self, results_dir: Union[str, Path], run_id: str, meta: Mapping[str, Any], *,
                  flush_every: int = 25):
@@ -94,14 +109,9 @@ class RunParts:
         self._buffer, self._buffer_ids = [], []
 
     def load_rows(self) -> List[Dict[str, Any]]:
-        import pandas as pd
-
         self.flush()
         files = self._part_files()
-        if not files:
-            return []
-        df = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
-        return [{k: _clean(v, k) for k, v in rec.items()} for rec in df.to_dict("records")]
+        return read_parquet_rows(files) if files else []
 
     def finalize(self, rows: Optional[List[Dict[str, Any]]] = None) -> Path:
         rows = self.load_rows() if rows is None else rows

@@ -23,8 +23,12 @@ _IMAGENET_STD = (0.229, 0.224, 0.225)
 class Reduction:
     tokens: torch.Tensor                 # [n_kept, C]
     area_k: torch.Tensor                 # [n_kept] LongTensor: ViT-patch area each token covers
-    keep_mask: Optional[np.ndarray]      # APT only, else None. True = block merged (APT); name kept for
-                                         # M5 split_mask parity
+    merge_mask: Optional[np.ndarray]     # APT only: True = block merged.
+
+    @property
+    def keep_mask(self) -> Optional[np.ndarray]:
+        """Compatibility alias for callers of the Phase 0 reducers."""
+        return self.merge_mask
 
 
 def n_kept_merge(full: int, n_blocks: int, rho: float) -> int:
@@ -78,7 +82,7 @@ def merge_blocks(feats: torch.Tensor, mask: np.ndarray) -> Reduction:
                     area.append(1)
                 elif r % 2 == 0 and c % 2 == 0:
                     area.append(4)
-    return Reduction(tokens=tokens, area_k=torch.tensor(area, dtype=torch.long, device=feats.device), keep_mask=None)
+    return Reduction(tokens=tokens, area_k=torch.tensor(area, dtype=torch.long, device=feats.device), merge_mask=None)
 
 
 def apt_reduce(feats: torch.Tensor, tiles: torch.Tensor, rho: float, bins: int) -> Reduction:
@@ -95,7 +99,7 @@ def apt_reduce(feats: torch.Tensor, tiles: torch.Tensor, rho: float, bins: int) 
     mask = np.zeros(n_blocks, dtype=bool)
     mask[np.argsort(ent, kind="stable")[:m]] = True
     red = merge_blocks(feats, mask)
-    return Reduction(tokens=red.tokens, area_k=red.area_k, keep_mask=mask)
+    return Reduction(tokens=red.tokens, area_k=red.area_k, merge_mask=mask)
 
 
 def _lofi_keep_indices(feats: torch.Tensor, rho: float, rank: int) -> torch.Tensor:
@@ -125,7 +129,7 @@ def lofi_reduce(feats: torch.Tensor, rho: float, rank: int) -> Reduction:
     flat = feats.reshape(-1, feats.shape[-1])
     tokens = flat[keep]
     area_k = torch.ones(tokens.shape[0], dtype=torch.long, device=feats.device)
-    return Reduction(tokens=tokens, area_k=area_k, keep_mask=None)
+    return Reduction(tokens=tokens, area_k=area_k, merge_mask=None)
 
 
 def _tome_merge(x: torch.Tensor, size: torch.Tensor, first: torch.Tensor, target: int):
@@ -164,7 +168,7 @@ def _tome_merge(x: torch.Tensor, size: torch.Tensor, first: torch.Tensor, target
 
 
 def tome_reduce(feats: torch.Tensor, rho: float) -> Reduction:
-    """Post-ViT single-shot ToMe: merge down to n_kept_exact(N, rho) tokens; area_k = cluster sizes."""
+    """Inference-only post-ViT ToMe; area_k records each cluster's original token count."""
     if feats.dim() != 3:
         raise ValueError(f"feats must be [n_tiles, n, C], got shape {tuple(feats.shape)}")
     n_tiles, n, c = feats.shape
@@ -174,4 +178,4 @@ def tome_reduce(feats: torch.Tensor, rho: float) -> Reduction:
     size = torch.ones(total, dtype=torch.long, device=feats.device)
     first = torch.arange(total, device=feats.device)
     x, size, _ = _tome_merge(x, size, first, target)
-    return Reduction(tokens=x.to(feats.dtype), area_k=size, keep_mask=None)
+    return Reduction(tokens=x.to(feats.dtype), area_k=size, merge_mask=None)
