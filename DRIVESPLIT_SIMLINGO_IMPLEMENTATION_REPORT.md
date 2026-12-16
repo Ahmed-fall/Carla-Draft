@@ -426,3 +426,12 @@ Covers:
 - Phase 6: TESTS/PACKAGE PREPARED / RUNTIME PENDING KAGGLE
 - Phase 7: STATIC AUDIT COMPLETED WITH LIMITATIONS
 - Phase 8: PACKAGE PREPARED
+
+## Post-Phase 8 Update — Self-contained vendored SimLingo (migration)
+- SimLingo source was vendored into the DriveSPLIT repo at `simlingo/` (tracked copy) so clean-clone Kaggle users do not need access to the original SimLingo repo.
+- Original nested `third_party/simlingo/` repo and its git metadata were left untouched.
+- Preserved licenses: `simlingo/LICENSE` (Apache-2.0) and `simlingo/LICENCE_Dataset`.
+- The 5 integration-modified SimLingo files were copied from local SimLingo integration commit `842ebdab93f25296e9c5a8fedccc1b659bb6531c` and verified by hash match.
+- Large binary/map/dataset artifacts (`.h5/.npy/.zip/.mp4` etc., 86 files) were excluded and documented in `DRIVESPLIT_SIMLINGO_VENDORED_MIGRATION_REPORT.md`.
+- Tests/Kaggle script updated to prefer vendored `simlingo/` path (fallback to `third_party/simlingo/`).
+- Runtime validation still pending Kaggle.

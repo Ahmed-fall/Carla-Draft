@@ -9,7 +9,12 @@ torch = pytest.importorskip("torch")
 
 def _load_internvl2_model_module():
     repo_root = Path(__file__).resolve().parents[1]
-    mod_path = repo_root / "third_party" / "simlingo" / "simlingo_training" / "models" / "encoder" / "internvl2_model.py"
+    # Prefer vendored self-contained copy; fall back to nested third_party/simlingo.
+    candidates = [
+        repo_root / "simlingo" / "simlingo_training" / "models" / "encoder" / "internvl2_model.py",
+        repo_root / "third_party" / "simlingo" / "simlingo_training" / "models" / "encoder" / "internvl2_model.py",
+    ]
+    mod_path = next((p for p in candidates if p.exists()), candidates[0])
     spec = importlib.util.spec_from_file_location("simlingo_internvl2_model_phase3_test", mod_path)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None

@@ -57,7 +57,10 @@ def main():
         code = r'''
 import json, os, torch
 from transformers import AutoModel
-from third_party.simlingo.simlingo_training.models.encoder.internvl2_model import LingoInternVLModel
+try:
+    from simlingo.simlingo_training.models.encoder.internvl2_model import LingoInternVLModel
+except Exception:
+    from third_party.simlingo.simlingo_training.models.encoder.internvl2_model import LingoInternVLModel
 
 model_id = os.environ["MODEL_ID"]
 device = os.environ.get("DEVICE","cuda")
