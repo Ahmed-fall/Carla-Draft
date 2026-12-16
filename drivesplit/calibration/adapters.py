@@ -22,6 +22,7 @@ from drivesplit.causal.adapters.simlingo_adapter import SimLingoAdapter
 
 class ReducingAdapter(SimLingoAdapter):
     name = "reducing"
+    required_cfg: Tuple[str, ...] = ()  # keys of cfg["calibration"]["baselines"] this method needs
 
     def __init__(self, model: Any, tokenizer: Any, get_conv_template: Any, *, rho: float,
                  cfg: Optional[dict] = None, num_image_tokens: int = 512, n_tiles: int = 2,
@@ -35,6 +36,9 @@ class ReducingAdapter(SimLingoAdapter):
         self.n_blocks = self.n_tiles_ * (g // 2) ** 2
         self.rho = float(rho)
         self.cfg = cfg or {}
+        for key in self.required_cfg:
+            if key not in self._baseline_cfg():
+                raise ValueError(f"{self.name} needs cfg['calibration']['baselines']['{key}'] (config.yaml)")
         self.last_reduction: Optional[Reduction] = None
         super().__init__(model, tokenizer, get_conv_template, num_image_tokens=self._slots(),
                          n_tiles=n_tiles, **kwargs)
@@ -50,7 +54,7 @@ class ReducingAdapter(SimLingoAdapter):
         return self.n_kept()
 
     def _baseline_cfg(self) -> dict:
-        return self.cfg.get("calibration", {}).get("baselines", {})
+        return (self.cfg.get("calibration") or {}).get("baselines") or {}
 
     @classmethod
     def from_adapter(cls, base: SimLingoAdapter, *, rho: float, cfg: Optional[dict] = None) -> "ReducingAdapter":
@@ -97,22 +101,24 @@ class ReducingAdapter(SimLingoAdapter):
 
 class APTAdapter(ReducingAdapter):
     name = "apt"
+    required_cfg = ("apt_entropy_bins",)
 
     def n_kept(self) -> int:
         return n_kept_merge(self.full_tokens, self.n_blocks, self.rho)
 
     def reduce(self, feats: torch.Tensor, tiles: torch.Tensor) -> Reduction:
-        return apt_reduce(feats, tiles, self.rho, int(self._baseline_cfg().get("apt_entropy_bins", 16)))
+        return apt_reduce(feats, tiles, self.rho, int(self._baseline_cfg()["apt_entropy_bins"]))
 
 
 class LoFiAdapter(ReducingAdapter):
     name = "lofi"
+    required_cfg = ("lofi_svd_rank",)
 
     def n_kept(self) -> int:
         return n_kept_exact(self.full_tokens, self.rho)
 
     def reduce(self, feats: torch.Tensor, tiles: torch.Tensor) -> Reduction:
-        return lofi_reduce(feats, self.rho, int(self._baseline_cfg().get("lofi_svd_rank", 16)))
+        return lofi_reduce(feats, self.rho, int(self._baseline_cfg()["lofi_svd_rank"]))
 
 
 class ToMeAdapter(ReducingAdapter):

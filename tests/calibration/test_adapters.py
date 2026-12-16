@@ -72,6 +72,8 @@ def test_injection_holds_under_reduction(tiny, name):
     tf = ad.teacher_force(p, token_ids=gen.token_ids)
     ade = np.linalg.norm(np.asarray(tf.action.q_p) - np.asarray(gen.action.q_p), axis=-1).mean()
     assert ade < 1e-6
+    ade_w = np.linalg.norm(np.asarray(tf.action.q_w) - np.asarray(gen.action.q_w), axis=-1).mean()
+    assert ade_w < 1e-6
 
 
 def test_apt_merges_the_flat_tile(tiny):
@@ -88,3 +90,29 @@ def test_last_reduction_area_k_sum(tiny, name):
     assert ad.last_reduction is None
     ad.generate(_prep(ad))
     assert int(ad.last_reduction.area_k.sum()) == 8
+
+
+@pytest.mark.parametrize("name,bad", [("apt", {}), ("lofi", {}),
+                                      ("apt", {"calibration": {"baselines": {"lofi_svd_rank": 4}}}),
+                                      ("lofi", {"calibration": {"baselines": {"apt_entropy_bins": 4}}})])
+def test_missing_hyperparameter_raises(tiny, name, bad):
+    with pytest.raises(ValueError):
+        A.build_m4_adapter(name, _base(tiny), 0.5, bad)
+    with pytest.raises(ValueError):
+        A._ADAPTERS[name].from_adapter(_base(tiny), rho=0.5)  # cfg=None
+
+
+def test_tome_needs_no_cfg(tiny):
+    assert A._ADAPTERS["tome"].from_adapter(_base(tiny), rho=0.5).n_kept() == 4
+
+
+def test_cfg_values_reach_reduce(tiny, monkeypatch):
+    seen = {}
+    real_apt, real_lofi = A.apt_reduce, A.lofi_reduce
+    monkeypatch.setattr(A, "apt_reduce", lambda f, t, rho, bins: seen.update(bins=bins) or real_apt(f, t, rho, bins))
+    monkeypatch.setattr(A, "lofi_reduce", lambda f, rho, rank: seen.update(rank=rank) or real_lofi(f, rho, rank))
+    cfg = {"calibration": {"baselines": {"apt_entropy_bins": 8, "lofi_svd_rank": 1}}}
+    for n in ("apt", "lofi"):
+        ad = A.build_m4_adapter(n, _base(tiny), 0.5, cfg)
+        ad.generate(_prep(ad))
+    assert seen == {"bins": 8, "rank": 1}
