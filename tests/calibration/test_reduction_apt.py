@@ -97,3 +97,35 @@ def test_n_kept_exact() -> None:
     for bad in (0.0, -0.1, 1.5):
         with pytest.raises(ValueError):
             n_kept_exact(512, bad)
+
+
+def test_block_entropy_integer_gray_binning_is_exact() -> None:
+    gray = np.full((1, 8, 8), 16.0)
+    gray[0, 0:4, 4:8] = np.tile([16.0, 17.0], (4, 2))  # block 1 mixes 16 and 17 (same bin of 16)
+    ent = block_entropy(_tiles(gray), grid=4, bins=16)
+    assert np.all(ent == 0.0)
+
+
+def test_apt_ties_merge_lowest_index_first() -> None:
+    feats = torch.randn(2, 16, 4)
+    rho = (32 - 3 * 3) / 32  # merge 3 of 8 equally flat blocks
+    red = apt_reduce(feats, _tiles(np.full((2, 8, 8), 128.0)), rho, bins=16)
+    assert np.array_equal(red.keep_mask, np.arange(8) < 3)
+
+
+def test_apt_tile_count_mismatch_raises() -> None:
+    with pytest.raises(ValueError):
+        apt_reduce(torch.randn(2, 16, 4), _tiles(np.full((1, 8, 8), 128.0)), 0.5, bins=16)
+
+
+def test_apt_block_count_mismatch_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    import drivesplit.calibration.reduction as red_mod
+
+    monkeypatch.setattr(red_mod, "block_entropy", lambda *a, **k: np.zeros(7))
+    with pytest.raises(ValueError):
+        apt_reduce(torch.randn(2, 16, 4), _tiles(np.full((2, 8, 8), 128.0)), 0.5, bins=16)
+
+
+def test_block_entropy_indivisible_tile_raises() -> None:
+    with pytest.raises(ValueError):
+        block_entropy(_tiles(np.full((1, 9, 9), 128.0)), grid=4, bins=16)

@@ -23,7 +23,8 @@ _IMAGENET_STD = (0.229, 0.224, 0.225)
 class Reduction:
     tokens: torch.Tensor                 # [n_kept, C]
     area_k: torch.Tensor                 # [n_kept] LongTensor: ViT-patch area each token covers
-    keep_mask: Optional[np.ndarray]      # APT: bool per 2x2 block, True = merged; other methods None
+    keep_mask: Optional[np.ndarray]      # APT only, else None. True = block merged (APT); name kept for
+                                         # M5 split_mask parity
 
 
 def n_kept_merge(full: int, n_blocks: int, rho: float) -> int:
@@ -44,6 +45,8 @@ def block_entropy(tiles: torch.Tensor, grid: int, bins: int) -> np.ndarray:
     """
     n_tiles, _, h, w = tiles.shape
     half = grid // 2
+    if half < 1 or h % half or w % half:
+        raise ValueError(f"tile size {h}x{w} not divisible by grid/2={half}")
     mean = torch.tensor(_IMAGENET_MEAN, dtype=torch.float32).view(1, 3, 1, 1)
     std = torch.tensor(_IMAGENET_STD, dtype=torch.float32).view(1, 3, 1, 1)
     rgb = ((tiles.detach().float().cpu() * std + mean) * 255.0).clamp(0.0, 255.0)
@@ -51,7 +54,7 @@ def block_entropy(tiles: torch.Tensor, grid: int, bins: int) -> np.ndarray:
     bh, bw = h // half, w // half
     blocks = gray[:, : bh * half, : bw * half].reshape(n_tiles, half, bh, half, bw)
     blocks = blocks.permute(0, 1, 3, 2, 4).reshape(n_tiles * half * half, bh * bw).numpy()
-    idx = np.clip(np.floor(blocks * bins / 256.0).astype(np.int64), 0, bins - 1)
+    idx = np.clip(np.floor(np.rint(blocks) * bins / 256.0).astype(np.int64), 0, bins - 1)
     counts = np.zeros((idx.shape[0], bins), dtype=np.float64)
     np.add.at(counts, (np.arange(idx.shape[0])[:, None], idx), 1.0)
     p = counts / counts.sum(axis=1, keepdims=True)
@@ -75,7 +78,7 @@ def merge_blocks(feats: torch.Tensor, mask: np.ndarray) -> Reduction:
                     area.append(1)
                 elif r % 2 == 0 and c % 2 == 0:
                     area.append(4)
-    return Reduction(tokens=tokens, area_k=torch.tensor(area, dtype=torch.long), keep_mask=None)
+    return Reduction(tokens=tokens, area_k=torch.tensor(area, dtype=torch.long, device=feats.device), keep_mask=None)
 
 
 def apt_reduce(feats: torch.Tensor, tiles: torch.Tensor, rho: float, bins: int) -> Reduction:
@@ -83,8 +86,12 @@ def apt_reduce(feats: torch.Tensor, tiles: torch.Tensor, rho: float, bins: int) 
     n_tiles, n, _ = feats.shape
     g = int(math.isqrt(n))
     n_blocks = n_tiles * (g // 2) ** 2
+    if tiles.shape[0] != n_tiles:
+        raise ValueError(f"tiles has {tiles.shape[0]} tiles but feats has {n_tiles}")
     m = merge_count(n_tiles * n, n_blocks, rho)
     ent = block_entropy(tiles, g, bins)
+    if ent.shape != (n_blocks,):
+        raise ValueError(f"entropy has {ent.shape[0]} blocks, expected {n_blocks}")
     mask = np.zeros(n_blocks, dtype=bool)
     mask[np.argsort(ent, kind="stable")[:m]] = True
     red = merge_blocks(feats, mask)
