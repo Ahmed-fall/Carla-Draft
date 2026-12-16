@@ -103,6 +103,28 @@ calibration:
     junction_bins_m: [0, 5, 10, 15, 20]
     n_frames: 500
     frames_csv: "data/m4/junction_frames.csv"
+    data_root: "${M4_DATA_ROOT:-data/m4_extracted}"
+    run_id: null
+    methods: [vanilla, random_split, apt, lofi, tome, apt+logbias, tome+logbias, random_split+logbias]
+    rhos: [0.7, 0.5, 0.35]
+    method_rhos: {}                    # Optional per-method cuts after timing the smoke run
+    seeds: [42, 43, 44]
+    stochastic_methods: [random_split, random_split+logbias]
+    num_frames: null
+    flush_every: 25
+    capture_attention: true
+    replay_ade_m: 1.0e-6
+    bootstrap_resamples: 10000
+    dtype: fp32
+  final:
+    best_baseline: null
+    split_backend_factory: null        # Integrated M2/M3 loader as module:function
+    methods: [vanilla, best_baseline, split_route_only, drivesplit, drivesplit+logbias]
+    rhos: [0.7, 0.5, 0.35]
+    method_rhos: {}
+    # Bin centres match the M1 capped-suite distances (15, 30, and 50 m).
+    closed_loop_distance_bins_m: [10, 20, 40, 60]
+    junction_config_ids: {}            # Maps "method@rho" to a differently named M1 configuration
 
 # Member 1: CARLA Simulation, Closed-Loop Evaluation, & Latency Wrapper
 carla:
@@ -173,6 +195,13 @@ causal:
     seeds: [42, 43, 44]
     num_frames: 200
     ops: null                          # null -> phase-1 ops without the corruptions (they are the conditions)
+  grid_m4:                             # python -m drivesplit.causal.run_grid --m4
+    grid_id: null
+    conditions: [clean]
+    mask_modes: [none]
+    ops: "CAM_BLANK,ES_SWAP_SPEED,CMD_SWAP"
+    donor_rule: same_shard_other_route
+    follow_road_csv: null              # Optional pinned command-4 supplement, extracted under M4_DATA_ROOT
 
 # Member 6: Data Loader, GPU Profiling & Statistical Reporting
 profiling:
