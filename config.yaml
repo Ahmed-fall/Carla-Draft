@@ -13,10 +13,21 @@ experiment:
   log_csv: "results/experiment_log.csv"
   output_dir: "outputs"
 
+# Workstation & sequential GPU queue (Integration Rule 2; scripts/workstation_queue.py, workstation_sync.sh)
+workstation:
+  host: "${WORKSTATION_HOST:-workstation}"
+  user: "${WORKSTATION_USER:-ahmed}"
+  remote_repo_dir: "${WORKSTATION_REPO_DIR:-~/projects/drivesplit}"
+  conda_env: "${WORKSTATION_CONDA_ENV:-drivesplit}"
+  queue_dir: "${DRIVESPLIT_QUEUE_DIR:-.gpu_queue}"
+  gpu_id: 0
+  daytime_max_frames: 20               # Daytime slots: short tests (5-20 cached frames)
+
 paths:
   carla_root: "${CARLA_ROOT:-third_party/CARLA_0.9.15}"
   bench2drive_root: "${BENCH2DRIVE_ROOT:-third_party/Bench2Drive}"
   simlingo_root: "${SIMLINGO_ROOT:-third_party/simlingo}"
+  l2d_root: "${L2D_ROOT:-third_party/CARLA-Language2Drive}"
   simlingo_checkpoint: "${SIMLINGO_CKPT:-checkpoints/simlingo}"
   offline_data_dir: "${OFFLINE_DATA_DIR:-data/simlingo_10k}"
   route_splits_dir: "configs/routes"
@@ -172,6 +183,13 @@ carla:
     synthetic_delay_ms: null           # Set e.g. 500.0 for synthetic 500 ms delay verification
     warmup_ticks: 0
     log_step_telemetry: true
+  junction_suite:
+    # Scoped junction command-switching suite (top 4 checkpoints only)
+    reuse_l2d_pcus: true               # Reuse CARLA-Language2Drive PCUs if compatible with 0.9.15
+    max_junctions: 20                  # Capped at 20 junctions x 3 distances x 2 exits = 120 runs
+    distances_m: [15.0, 30.0, 50.0]    # Start distances before junction for D50 curve
+    exits_per_junction: 2              # Paired feasible commands (e.g., LEFT vs STRAIGHT / RIGHT)
+    top_k_checkpoints: 4
   timeout_s: 300.0
   fps_render: 20
 
