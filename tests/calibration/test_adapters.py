@@ -11,6 +11,13 @@ pytest.importorskip("pytorch_lightning")
 
 from drivesplit.calibration import adapters as A  # noqa: E402
 from drivesplit.causal.adapters.simlingo_adapter import SimLingoAdapter  # noqa: E402
+from drivesplit.causal.adapters.simlingo_paths import ensure_simlingo_importable  # noqa: E402
+
+try:
+    ensure_simlingo_importable()
+except (FileNotFoundError, ImportError):
+    pytest.skip("SimLingo not found: clone third_party/simlingo (see README)", allow_module_level=True)
+
 from tests.causal import simlingo_fakes as F  # noqa: E402
 
 TP, TPN = (10.0, 0.5), (20.0, -1.0)

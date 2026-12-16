@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import pytest
-import torch
+
+torch = pytest.importorskip("torch")
 
 from drivesplit.calibration.reduction import _lofi_keep_indices, lofi_reduce
 

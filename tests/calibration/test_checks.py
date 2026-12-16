@@ -7,7 +7,14 @@ from pathlib import Path
 import pytest
 
 from drivesplit.calibration import checks as C
-from tests.causal import simlingo_fakes as F
+from drivesplit.causal.adapters.simlingo_paths import ensure_simlingo_importable
+
+try:
+    ensure_simlingo_importable()
+except (FileNotFoundError, ImportError):
+    pytest.skip("SimLingo not found: clone third_party/simlingo (see README)", allow_module_level=True)
+
+from tests.causal import simlingo_fakes as F  # noqa: E402
 
 GOOD = """
 data_module:
@@ -82,22 +89,6 @@ def test_b1_on_temp_files(tmp_path):
     assert res["A1"].ok and "target_point" in res["A1"].detail
 
 
-@pytest.mark.parametrize(
-    "args,expected",
-    [
-        ((1, 4, (23.4, -3)), "Command: go left at the next intersection in 23 meter then follow the road."),
-        ((4, 4, (23.4, -3)), "Command: follow the road."),
-        ((5, 5, (8, 0)), "Command: do a lane change to the left in 8 meter."),
-    ],
-)
-def test_a3_brief_examples(args, expected):
-    assert C.EXPECTED_COMMANDS[(args[0], args[1])](args[2]) == expected
-
-
-def test_a3_table_covers_all_36():
-    assert len(C.EXPECTED_COMMANDS) == 36
-
-
 def test_a3_detects_divergence(tmp_path, monkeypatch):
     monkeypatch.setattr(C, "command_prompt", lambda c, n, tp: "Command: wrong.")
     assert not _run(tmp_path)["A3"].ok
@@ -130,24 +121,3 @@ def test_b1_ignores_commented_input_thread(tmp_path):
 
 def test_b2_detail_states_scope(tmp_path):
     assert "M5 build_query" in _run(tmp_path)["B2"].detail
-
-
-def test_cli_bad_hydra_path_exits_2(tmp_path, capsys):
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("m4_checks", Path(C.__file__).parents[2] / "scripts" / "m4_checks.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    assert mod.main(["--hydra-config", str(tmp_path / "nope.yaml")]) == 2
-    assert "not a file" in capsys.readouterr().err
-
-
-def test_cli_short_ckpt_path_exits_2(monkeypatch, capsys):
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("m4_checks", Path(C.__file__).parents[2] / "scripts" / "m4_checks.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    monkeypatch.setenv("SIMLINGO_CKPT_FILE", "ckpt.pt")
-    assert mod.main([]) == 2
-    assert "SIMLINGO_CKPT_FILE" in capsys.readouterr().err

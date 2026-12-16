@@ -1,4 +1,4 @@
-"""M5 test configuration: GPU/model tests are opt-in via the M5_RUN_GPU=1 env var."""
+"""M4 calibration test configuration: GPU/model tests are opt-in via M5_RUN_GPU=1 (same rule as tests/causal)."""
 
 from __future__ import annotations
 
