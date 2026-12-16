@@ -72,6 +72,27 @@ class TinyVisionModel(nn.Module):
         self.embeddings = TinyEmbeddings(image_size=image_size, patch_size=patch_size, hidden_size=hidden_size)
         self.encoder = nn.Identity()
 
+    def forward(
+        self,
+        pixel_values=None,
+        pixel_embeds=None,
+        output_hidden_states=False,
+        return_dict=True,
+    ):
+        # Minimal InternVisionModel-like forward contract for DenseInternViTReference:
+        # it calls vision_model(pixel_values=None, pixel_embeds=embeddings, ...).
+        if pixel_embeds is None:
+            if pixel_values is None:
+                raise ValueError("pixel_values or pixel_embeds is required")
+            pixel_embeds = self.embeddings(pixel_values)
+        hidden = self.encoder(pixel_embeds)
+        from types import SimpleNamespace
+
+        out = SimpleNamespace(last_hidden_state=hidden)
+        if output_hidden_states:
+            out.hidden_states = (hidden,)
+        return out
+
 
 def _manual_avg_of_fine_patch_embeds(pixel_values, fine_conv: nn.Conv2d, coarse_patch: int, fine_patch: int):
     # Computes average of fine patch embeddings over each coarse patch region.
