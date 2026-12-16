@@ -1,23 +1,7 @@
-"""Member 5: Causal Interventions and Shortcut Audit."""
+"""Member 5: causal interventions and shortcut audit.
 
-from drivesplit.causal.interventions import (
-    CausalAuditMetrics,
-    InjectionCheckResult,
-    apply_cam_blank,
-    apply_e_swap,
-    check_injection_fidelity,
-    compute_normalized_content_effect,
-    compute_shortcut_ratio,
-    compute_waypoint_ade_fde,
-)
-
-__all__ = [
-    "CausalAuditMetrics",
-    "InjectionCheckResult",
-    "apply_cam_blank",
-    "apply_e_swap",
-    "check_injection_fidelity",
-    "compute_normalized_content_effect",
-    "compute_shortcut_ratio",
-    "compute_waypoint_ade_fde",
-]
+The audit harness lives in the submodules (adapters/, phase1.py, metrics.py, ...). The Phase-0
+placeholder module ``interventions.py`` was removed (docs/DECISIONS.md D6a): its "ego-history"
+wording was inaccurate for SimLingo (hist_len = 1, speed enters only as prompt text) and every
+function in it is superseded by ``drivesplit.causal.metrics`` and the intervention modules.
+"""

@@ -61,8 +61,9 @@ done
 ```
 
 Resumable: rerun the same command after an interruption. Outputs in `results/m3_ppo_s<seed>/`.
-Defaults come from `config.yaml: policy` (dual mode, eta, clip chosen by
-`docs/m3/verification/dual_tuning.json`). After M2's branch is merged, switch the encoder to
+Defaults come from `config.yaml: policy` (dual mode, eta, clip chosen in
+`docs/m3/verification/dual_tuning.md`; the raw JSON is regenerated with
+`python scripts/m3_tune_dual.py --out docs/m3/verification/dual_tuning.json --updates 120` and is not tracked). After M2's branch is merged, switch the encoder to
 SimLingo's own 56 px InternViT patch embedding with `policy.encoder=m2_internvit`.
 
 ## 5. Evaluation (held-out routes)

@@ -27,7 +27,9 @@ conda-meta/
 third_party/
 external/
 carla_0.9.15/
-data/
+# data: everything ignored except the tracked frame index (docs/DECISIONS.md D6b)
+data/*
+!data/index/
 database/
 checkpoints/
 weights/
@@ -55,7 +57,14 @@ docs/m5/papers/
 # Local-only files (personal copies, not shared work)
 # InternVL2-1B download used by M5's SimLingo loader
 pretrained/
-# Root-level PDFs (personal copies of plans/reports); docs/m5 PDFs stay tracked
+# Root-level PDFs (personal copies of plans/reports); docs/plan/ holds the one tracked copy
 /*.pdf
-# Local working plans (execution notes, not team docs); the design spec stays tracked
-docs/superpowers/plans/
+
+# Workstation queue state and personal workstation settings (M1)
+.gpu_queue/
+configs/workstation.env
+
+# Training / logging frameworks
+lightning_logs/
+wandb/
+.hydra/

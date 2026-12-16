@@ -14,11 +14,16 @@ from typing import Dict, List, Sequence, Union
 import torch
 from torch import nn
 
+import pytest
+
 from drivesplit.causal.adapters.simlingo_paths import ensure_simlingo_importable
 
-ensure_simlingo_importable()
-
-import pytorch_lightning as pl  # noqa: E402
+try:
+    ensure_simlingo_importable()
+    import pytorch_lightning as pl  # noqa: E402
+except (FileNotFoundError, ImportError):
+    # Skips every test module that imports these fakes (same rule as tests/calibration, commit 8d89ab8).
+    pytest.skip("SimLingo not found: clone third_party/simlingo (see README)", allow_module_level=True)
 from simlingo_training.models.adaptors.adaptors import (  # noqa: E402
     AdaptorList,
     DrivingAdaptor,
