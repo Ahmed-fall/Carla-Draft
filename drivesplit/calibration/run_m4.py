@@ -25,7 +25,7 @@ from drivesplit.calibration.audit_metrics import (
     csi_ci,
     d50,
 )
-from drivesplit.calibration.command_audit import JUNCTION_SWAPS, audit_frame
+from drivesplit.calibration.command_audit import AUDIT_ROW_FIELDS, JUNCTION_SWAPS, audit_frame
 from drivesplit.causal.checkpoint import RunParts, checkpoint_identity
 from drivesplit.causal.data import Phase0FrameSource
 from drivesplit.causal.determinism import deterministic_mode, resolve_dtype
@@ -200,7 +200,7 @@ def _run(run_dir, run_id, commit, cfg, p, cells, records, adapter_factory, phase
             if abs(adapter.num_image_tokens - cell.rho * base.num_image_tokens) > 3:
                 raise ValueError(f"Budget outside one merge unit for {cell.cell_id}")
             parts = RunParts(run_dir, cell.cell_id, {"git_commit": commit, "cell": vars(cell)},
-                             flush_every=p["flush_every"])
+                             flush_every=p["flush_every"], required_fields=AUDIT_ROW_FIELDS)
             done = parts.done_ids()
             print(f"{cell.cell_id}: {len(done)}/{len(records)} frames saved", flush=True)
             with deterministic_mode(cell.seed):

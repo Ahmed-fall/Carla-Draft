@@ -32,7 +32,7 @@ Hardware target: one Ubuntu 22.04 workstation, RTX 4070 Ti (12 GB), CARLA 0.9.15
 
 | ID | Topic | Decision | Owner |
 |---|---|---|---|
-| D1 | Pre-ViT speedup path | Kept 56 px region = 16 vanilla 14 px ViT patches → 4 LLM tokens; merged region = 4 coarse patches (2×2-avg-pooled image + original 14 px conv) → 1 LLM token; both through the **unchanged** pixel shuffle + `mlp1`. ρ = 1 ≡ vanilla bit for bit. | M2, M3 |
+| D1 | Pre-ViT speedup path | Kept 56 px region = 16 vanilla 14 px ViT patches → 4 LLM tokens; merged region = 4 coarse patches (2×2-avg-pooled image + original 14 px conv) → 1 LLM token; both through the **unchanged** pixel shuffle + `mlp1`. ρ = 1 ≡ vanilla bit for bit. Delivered as a backend for M4's `DriveSplitAdapter` (`select_mask` + `encode`); masks are `merged_mask`, tile-major, **True = merged**, everywhere. | M2, M3 |
 | D1b | Coarse-token fidelity | Training-free first; gate = offline waypoint L2 at ρ = 0.7 within 5 % of vanilla. On failure only: distil the coarse conv. | M2 |
 | D2 | CARLA compression hook | `CompressedDrivingModel` proxy replaces `agent.model` for **every** method (vanilla included); six hard guards. | M1 |
 | D3 | Interface contract | `forward(images, ego_state, nav: NavInput, rho)`; LLM-space tokens `[B, n_llm, 896]`, `area_k ∈ {1, 4}`, M5 token order. | M1 (draft), M2/M3/M4 |
@@ -77,31 +77,56 @@ Hardware target: one Ubuntu 22.04 workstation, RTX 4070 Ti (12 GB), CARLA 0.9.15
 | SimLingo has no KV cache: every decode step re-runs the full sequence | `sl:simlingo_training/models/language_model/llm.py:217-234` |
 | M5's LLM token order: raster per tile, merged 2×2 block emitted once at its top-left | `main:drivesplit/causal/adapters/random_split.py:46-66` |
 
-### 2.3 Specification (`drivesplit/vision/sparse_encoder.py::encode_previt`)
+### 2.3 Mask convention, backend contract and specification
 
-Inputs: `x` normalised tiles `[2, 3, 448, 448]`; keep mask `K` `[2, 8, 8]` bool in M5 tile-major
-order (from M3's `canvas_to_tile_major`, `m3:drivesplit/policy/geometry.py:155-167`).
+**Mask convention (every interface, every member).** A split decision is a `merged_mask`: 1-D
+bool, tile-major, shape `[n_tiles · 8 · 8] = [128]`, one entry per 56 px region (= one 2×2 block of
+LLM tokens), **True = merged**. This is already the convention of M5's `split_mask`
+(`main:drivesplit/causal/adapters/random_split.py:46-66`), M3's `m5_split_mask`
+(`canvas_to_tile_major(~keep)`, `m3:drivesplit/policy/drivesplit_model.py`) and M4's
+`DriveSplitAdapter._check_mask` (`main:drivesplit/calibration/adapters.py:175`). A keep mask exists
+only inside a function and is always derived there as `keep = ~merged_mask`; it never crosses an
+interface.
+
+**Backend contract (M4, adopted 2026-12-16).** DriveSPLIT reaches SimLingo through M4's
+`DriveSplitAdapter` (`main:drivesplit/calibration/adapters.py:152-231`; contract text in
+`main:docs/m4/phase2_contracts.md`). No second adapter is written.
+
+| Piece | Contract | Owner |
+|---|---|---|
+| Factory | `calibration.final.split_backend_factory: "drivesplit.vision.previt_backend:build_backend"`, called as `build_backend(base=, cfg=, checkpoint_path=)` with `vision.checkpoint_path` (`adapters.py:237-253`) | M2 + M3 |
+| `select_mask(tiles, *, speed, target_points, command, rho, frame_id, seed, salt)` | returns `np.ndarray[bool]` `(128,)` merged_mask with exactly `merge_count(512, 128, rho)` True entries (D5c); `command=None` means route-only SPLIT; deterministic given `(frame_id, seed, salt)` | M3 (policy, `exact` mode) |
+| `encode(tiles, merged_mask)` | returns `SplitEncoding(tokens [n_llm, 896] in M5 LLM order, area_k [n_llm] ∈ {1, 4} summing to 512, n_tokens_vit)`; this is `encode_previt` below | M2 |
+| Checks already in M4's adapter | mask dtype/shape/count (`adapters.py:175-184`), token shape, area values and sum, `n_tokens_vit > 0` (`:198-213`); the runner checks the backend at ρ = 1 against dense SimLingo before any compressed cell (`main:drivesplit/calibration/run_m4.py:82`) | M4 |
+
+### 2.4 `encode_previt` (`drivesplit/vision/sparse_encoder.py`)
+
+Inputs: `x` normalised tiles `[2, 3, 448, 448]`; `merged_mask` `[128]` bool (convention above).
 
 **Synchronisation rule (G5 timing integrity):** exactly **one** device→host copy per frame
-(`K_cpu = K.cpu()`, charged to `T_policy`). All index tensors are built from `K_cpu` with
-vectorised CPU ops, staged in pinned memory and moved once with `non_blocking=True`. No `.item()`,
-`nonzero()` or boolean-mask indexing on CUDA tensors anywhere in the path, and no Python loop over
-mask elements.
+(`merged_cpu = torch.as_tensor(merged_mask).cpu()`, charged to `T_policy`; free when the mask
+already comes from NumPy). All index tensors are built from `merged_cpu` with vectorised CPU ops,
+staged in pinned memory and moved once with `non_blocking=True`. No `.item()`, `nonzero()` or
+boolean-mask indexing on CUDA tensors anywhere in the path, and no Python loop over mask elements.
 
 ```python
+merged = merged_cpu.reshape(2, 8, 8)                              # True = merged (convention)
+
+# --- shortcut: rho = 1 (nothing merged) is vanilla, bit for bit --------------------------
+if not bool(merged.any()):
+    return SplitEncoding(model.extract_feature(x).reshape(512, 896),
+                         torch.ones(512, dtype=torch.long), n_tokens_vit=2 * 1025)
+
+keep = ~merged                                                    # derived here, never passed in
 # --- indices (CPU, vectorised) ---------------------------------------------------------
-Kf = K_cpu.repeat_interleave(4, 1).repeat_interleave(4, 2)        # [2,32,32] fine patches kept
-Kc = (~K_cpu).repeat_interleave(2, 1).repeat_interleave(2, 2)     # [2,16,16] coarse patches used
+Kf = keep.repeat_interleave(4, 1).repeat_interleave(4, 2)         # [2,32,32] fine patches kept
+Kc = merged.repeat_interleave(2, 1).repeat_interleave(2, 2)       # [2,16,16] coarse patches used
 fine_idx   = [Kf[t].flatten().nonzero().squeeze(1) for t in (0, 1)]   # CPU tensors, raster order
 coarse_idx = [Kc[t].flatten().nonzero().squeeze(1) for t in (0, 1)]
-Mf = K_cpu.repeat_interleave(2, 1).repeat_interleave(2, 2)        # [2,16,16] fine LLM positions
-A  = torch.zeros(2, 16, 16, dtype=torch.bool); A[:, ::2, ::2] = ~K_cpu   # coarse anchors
+Mf = keep.repeat_interleave(2, 1).repeat_interleave(2, 2)         # [2,16,16] fine LLM positions
+A  = torch.zeros(2, 16, 16, dtype=torch.bool); A[:, ::2, ::2] = merged   # coarse anchors
 emit_idx = (Mf | A).flatten().nonzero().squeeze(1)                 # LLM order (= M5 order)
 # ... all moved to GPU in one pinned, non_blocking transfer
-
-# --- shortcut: rho = 1 is vanilla, bit for bit -----------------------------------------
-if bool(K_cpu.all()):
-    return model.extract_feature(x).reshape(512, 896)
 
 # --- embeddings ------------------------------------------------------------------------
 E_f   = vm.embeddings(x)                                           # [2,1025,1024] CLS+pos (vanilla)
@@ -126,7 +151,12 @@ Zfull = torch.where(Mf_gpu[..., None], PS_f, up_c)                 # [2,16,16,40
 Z = Zfull.reshape(-1, 4096).index_select(0, emit_idx_gpu)          # [n_llm, 4096]
 V = model.mlp1(Z)                                                  # [n_llm, 896]
 area_k = torch.where(Mf.flatten()[emit_idx], 1, 4)                 # LLM-token units
+return SplitEncoding(V, area_k, n_tokens_vit=2 + sum(f.numel() + c.numel() for f, c in zip(fine_idx, coarse_idx)))
 ```
+
+Mask-inversion guard (test, M2): for a mask with exactly one True entry at region r, the encoding has
+511 − 3 = 509 tokens and `area_k == 4` only at r's anchor; for the all-False mask it equals
+`extract_feature` exactly.
 
 Coarse patch rationale: `avg_pool2d(x, 2)` followed by the original 14 px conv is exactly a 28 px
 conv whose kernel is the 14 px kernel spread over 2×2 blocks / 4. It is a real downscaled image,
@@ -134,7 +164,7 @@ the content scale InternViT already sees on InternVL's thumbnail tile. M2's tile
 (`m2:drivesplit/vision/multiscale_embeddings.py:23,168`) overlays four sub-patches instead and is
 rejected. Coarse positions are the exact centroids in the fine frame (2×2 average of the fine grid).
 
-### 2.4 Contracts and expected savings
+### 2.5 Contracts and expected savings
 
 - ρ = 1: guaranteed bit-identical by the shortcut. The general path at all-keep is the same
   math but calls the ViT at batch 1 per tile instead of batch 2; GEMM shapes can change rounding
@@ -146,13 +176,13 @@ rejected. Coarse positions are the exact centroids in the fine frame (2×2 avera
   for every position (`sl:simlingo_training/models/language_model/llm.py:133-141`).
 - Real milliseconds are measured by G5; these are analytic expectations only.
 
-### 2.5 Minimal edits
+### 2.6 Minimal edits
 
 **M2**
 
 - `multiscale_embeddings.py`: `coarse_mode="downsample"` (avg-pool + original conv) and
   avg-pooled coarse positions become the only DriveSPLIT path.
-- `sparse_encoder.py`: add `encode_previt` (§2.3); reuse the per-sample `pixel_embeds` loop
+- `sparse_encoder.py`: add `encode_previt` (§2.4); reuse the per-sample `pixel_embeds` loop
   (`m2:drivesplit/vision/sparse_encoder.py:169-200`).
 - `selection.py`: remove the ρ > 1 refine branch and the 56 px ViT level from the DriveSPLIT path;
   ρ is LLM tokens / 512.
@@ -162,21 +192,24 @@ rejected. Coarse positions are the exact centroids in the fine frame (2×2 avera
   `tests/test_m2_mixed_scale_patch28_adapter.py`, `tests/test_m2_patch28_mlp1_adapter_integration.py`).
 - Warm-start target (plan item 4) per region r: `y_r = 1 - cos(mean of r's 4 fine LLM tokens, r's
   coarse LLM token)`, computed once on cached frames (128 floats per frame).
-- New `drivesplit/vision/previt_adapter.py::PreViTSplitAdapter(SimLingoAdapter)`: `_prompt_embeds`
-  splices `encode_previt` output; the mask source is pluggable (M3 policy or random).
+- New `drivesplit/vision/previt_backend.py::build_backend`: the factory of §2.3, returning an object
+  whose `encode` is `encode_previt` and whose `select_mask` calls M3's policy. No new adapter: M4's
+  `DriveSplitAdapter` does the prompt splice, budget checks and Log-Bias.
 
 **M3**
 
 - New region encoder `coarse28_mean` (mean of the region's 4 `E_c` tokens), replacing
   `m2_internvit` (`m3:drivesplit/policy/checkpoint.py:30,33-46`).
-- `m5_bridge`: `path: previt` (default) | `postvit_emulation`.
-- The final policy is trained and evaluated on the pre-ViT path. The random-split control uses the
-  same pre-ViT path with random masks; M5's post-ViT averaging stays as one ablation row.
+- `select_mask` for the backend: the policy in `exact` mode, returned as `merged_mask`
+  (`canvas_to_tile_major(~keep)`), `command=None` → route-only prior.
+- The final policy is trained and evaluated through `DriveSplitAdapter` with the pre-ViT backend
+  (`m5_bridge`'s post-ViT emulation stays only as an ablation). The random-split control uses the
+  same backend with random merged masks; M5's post-ViT averaging stays as one ablation row.
 
-### 2.6 D1b: fidelity gate and fallback
+### 2.7 D1b: fidelity gate and fallback
 
 Gate: offline waypoint L2 vs vanilla at ρ = 0.7 within 5 % (plan's M2 target), on the 10K loader.
-If it fails, and only then: train the coarse conv alone (init = §2.3 kernel, 2.4 M parameters) to
+If it fails, and only then: train the coarse conv alone (init = §2.4 kernel, 2.4 M parameters) to
 match M5's post-ViT averaged token (mean of the region's 4 dense LLM tokens) with MSE in 896-d,
 ViT/`mlp1`/LLM frozen, gradient checkpointing on, micro-batch 4 tiles (`scripts/m2_distill_coarse.py`).
 
@@ -279,7 +312,7 @@ class NavInput(NamedTuple):
 
 def forward(images, ego_state, nav: NavInput, rho: float) -> VisionOutput
 # tokens [B, n_llm, 896] post-mlp1 in M5 order; area_k [B, n_llm] in {1, 4};
-# aux: n_tokens_vit, n_tokens_llm, realized_rho, keep_mask_tile_major, t_* timings
+# aux: n_tokens_vit, n_tokens_llm, realized_rho, merged_mask (tile-major, True = merged), t_* timings
 ```
 
 - Equal `n_llm` across a batch is required (`exact` mode); adapters run B = 1.
@@ -485,7 +518,7 @@ action-query forward.
 
 | Item | Decision | Basis |
 |---|---|---|
-| Precision | bf16 for closed loop and all offline tables; fp32 only for the Phase-0 injection gate (+ 50-frame bf16 check) | agent runs bf16 (`sl:team_code/agent_simlingo.py:164,657`); M5 adapter defaults to fp32 and must be told |
+| Precision | bf16 for closed loop and all offline tables; fp32 only for the Phase-0 injection gate (+ 50-frame bf16 check). M4's audit default switched to bf16 (`config.yaml: calibration.audit.dtype`). Attention capture does not need fp32: the capture replay feeds the same ids to the same full-sequence action forward, eager Qwen2 computes softmax in fp32, and weights are copied to fp32 on CPU; if the bf16 replay check (`replay_ade_m`) ever fails, the frame's attention fields are skipped with a stated reason, and fp32 becomes a recorded exception here. M5's Phase-1 and grid runs still inherit fp32 from `causal.phase0.dtype` (tracked, §10.4) | agent runs bf16 (`sl:team_code/agent_simlingo.py:164,657`); M5 adapter defaults to fp32 and must be told |
 | Attention kernels | **flash-attn must not be installed**; ViT `_naive_attn`, Qwen2 `eager` | SimLingo env has no flash-attn (`sl:environment.yaml`); InternVL then forces eager (`hf:modeling_internvl_chat.py:55-57`, `hf:modeling_intern_vit.py:185-186,247`) |
 | HF remote code | pin `OpenGVLab/InternVL2-1B` to revision `0d75ccd…`; download into `pretrained/` | agent `snapshot_download` is unpinned (`sl:team_code/agent_simlingo.py:586-592`); raised by M4 in PR #2 |
 | SimLingo beside CARLA | `torch.cuda.set_per_process_memory_fraction(0.38)` (≈ 4.5 GiB), configurable | weights ≈ 0.94 B params ≈ 1.9 GB bf16; plan measured 2.03 GB |
@@ -524,9 +557,13 @@ upstream_pins:
    `m5/phase1-audit` (all at `c8404ed`), each after `git merge-base --is-ancestor <branch> origin/main`.
 5. Keep `m1/carla-latency`, `m2-patchifier`, `m3/ppo-corridor`, `m4/logbias-baselines` until
    `m1/integration` and the follow-up PRs clear Gate 0 (§11).
-6. Follow-up PRs, in order: contract v2 + `check_interface` guards (D2, D3) → CARLA proxy + latency
-   fixes (D2, D4) → M2 pre-ViT path (D1) → M3 rewire + APT fix (D1, D5b) → `drivesplit/budget.py` +
-   `n_tokens_vit` + index v2 (D5c, D5d, D6b).
+6. Follow-up PRs, in order (status 2026-12-16: #2–#6 merged; this list continues from there):
+   - **FU-1 (M1):** contract v2 (`NavInput`) + `check_interface` budget guards (D2, D3).
+   - **FU-2 (M1):** CARLA proxy + latency fixes (D2, D4), including the junction-suite export of
+     `config`, `seed`, `speed_mps` per attempt (§10.4).
+   - **FU-3 (M2 + M3):** pre-ViT backend for M4's `DriveSplitAdapter` (D1, §2.3).
+   - **FU-4 (M3):** policy rewire + APT fix (D1, D5b).
+   - **FU-5 (M5):** `drivesplit/budget.py` + `n_tokens_vit` + 10K loader + index v2 (D5c, D5d, D6b).
 
 Rejected: rebasing `m1/carla-latency` (it would replay superseded edits to M2/M3/M4/M6 files;
 interactive rebase is not available in this environment).
@@ -581,6 +618,20 @@ interactive rebase is not available in this environment).
 
 ---
 
+### 10.4 PR #5 (M4 offline audit) follow-ups
+
+PR #5 merged at `d02f506` (merge `6204c66`). Fixed in the PR that carries this D1 amendment unless
+marked otherwise.
+
+| Item | Decision | Status |
+|---|---|---|
+| `write_frames` silently dropped missing required columns (`drivesplit/causal/io.py`) | Required columns are a parameter (`required_fields`, default M5's `FRAME_FIELDS`); a missing one raises. `RunParts` forwards it; M4's `run_m4` declares `AUDIT_ROW_FIELDS` (`drivesplit/calibration/command_audit.py`). A plain revert was rejected: M4's audit rows go through `RunParts` and do not carry M5's columns, so it would break `run_m4`. | fixed |
+| M4 audit default `dtype: fp32` | `bf16` per D8; fp32 is not needed for attention capture (§9) | fixed |
+| Commitment-gap loader dropped attempts with no speed (all of them if `speed_mps` was absent) | `speed_mps` is a required column; any missing or invalid `speed_mps`, distance, `config`, `seed` or `junction_id` raises with the affected junction ids (`drivesplit/calibration/closed_loop_gap.py`) | fixed |
+| M1 `JunctionTrialResult` lacks `config`, `seed`, `speed_mps` (M4 contract C3, `docs/m4/phase2_contracts.md`) | add them to the export | FU-2 (M1) |
+| PR #5 changed M5 code without M5 review: `drivesplit/causal/run_grid.py` (+144/−61: `--m4` / `--final` modes, resume rebuilds a missing `summary.json`, log de-duplication, M4 adapters as default cell models), `drivesplit/causal/adapters/simlingo_adapter.py` (`_action_from` moves head outputs to CPU under deterministic CUDA because the pinned torch has no deterministic CUDA `cumsum`), `checkpoint.py`, `io.py`, `phase1.py` (mask fallback via `free_mask`) | M5 (Yassin) reviews these before his next PR; relayed by M1 | open |
+| M5 Phase-1 and grid runs inherit `fp32` from `causal.phase0.dtype` | set `causal.phase1.dtype` / `causal.grid.dtype: bf16` explicitly, keep Phase 0 at fp32 (D8); M5's call since it owns those runs | open (M5) |
+
 ## 11. Phase-0 closure gate (RTX 4070 Ti, after the merges)
 
 Plan conditions: (a) → G5, (b) → G8, (c) → G3, (d) → G2.
@@ -606,5 +657,6 @@ Plan conditions: (a) → G5, (b) → G8, (c) → G3, (d) → G2.
 | Date | Change |
 |---|---|
 | 2026-12-16 | Initial lock (review of 16 Dec). |
-| 2026-12-16 | Approval adjustments: (1) `encode_previt` fully vectorised, one host sync per frame (§2.3); (2) proxy `__getattr__` delegation, ids + both masks edited with `<img>`/`</img>` preserved and stock-identical at ρ = 1, `tick()` side-effect audit, blocking schedule asserted (§3.2, §3.3, §5.2, §5.3); (3) memory fraction 0.30 → 0.38, `output_attentions=False` asserted in G5/G8, PPO K = rollout buffer (§9); (4) G5 logs CoT-on and action-only breakdowns, tile-launch diagnostic (§11); (5) `t+4` lookup guarded by route id and `dt ≈ 1.0 s` (§7.2); (6) Git order and branch-safety limits (§10.1). |
+| 2026-12-16 | Approval adjustments: (1) `encode_previt` fully vectorised, one host sync per frame (§2.3, now §2.4); (2) proxy `__getattr__` delegation, ids + both masks edited with `<img>`/`</img>` preserved and stock-identical at ρ = 1, `tick()` side-effect audit, blocking schedule asserted (§3.2, §3.3, §5.2, §5.3); (3) memory fraction 0.30 → 0.38, `output_attentions=False` asserted in G5/G8, PPO K = rollout buffer (§9); (4) G5 logs CoT-on and action-only breakdowns, tile-launch diagnostic (§11); (5) `t+4` lookup guarded by route id and `dt ≈ 1.0 s` (§7.2); (6) Git order and branch-safety limits (§10.1). |
 | 2026-12-16 | Added from the PR descriptions and code verification: Bench2Drive `metric_info` gap on held ticks (§5.3); `n_tokens_vit` convention (D5d); third and fourth test files needing a SimLingo skip guard (§10.3); `main` stays unprotected, no PR comments (§0). |
+| 2026-12-16 | D1 amended: DriveSPLIT is delivered as a backend for M4's `DriveSplitAdapter` (`select_mask` + `encode` → `SplitEncoding(tokens, area_k, n_tokens_vit)`), no separate pre-ViT adapter; `merged_mask` (tile-major, True = merged) is the only mask that crosses an interface, and `encode_previt` is specified on it (`not merged.any()` → vanilla shortcut, `keep = ~merged` derived inside) (§2.3, §2.4, §2.6, D3 aux key). PR #5 follow-ups recorded and partly fixed (§10.4); D8 precision row updated; follow-up PRs renamed FU-1…FU-5 (§10.1). |
