@@ -30,11 +30,11 @@ Shared contracts (jointly governed):
 
 ## 2. Integration Rules (Mandatory)
 
-1. **Shared Model Interface (map-free: camera, ego speed and Leaderboard route/command only)**: Every vision module (M2, M3, M4) MUST inherit `BaseVisionModule`. The code currently implements
+1. **Shared Model Interface (contract v2, map-free: camera, ego speed and Leaderboard route/command only)**: Every vision module (M2, M3, M4) MUST inherit `BaseVisionModule` and implement
    ```python
-   forward(images, ego_state, target_points, rho) -> (tokens, area_k, aux_timing)
+   forward(images, ego_state, nav: NavInput, rho) -> (tokens, area_k, aux_timing)
    ```
-   and contract v2 replaces the third argument with a `NavInput` (command, next command, target points, distance, `route_as`); see `docs/DECISIONS.md` D3. Swapping `vision.method` in `config.yaml` (`vanilla`, `split`, `drivesplit`, `apt`, `lofi`, `tome`) swaps the model for Member 1 (CARLA & Junction Suite) and Member 5 (Causal Harness) without touching evaluation code.
+   Build the navigation input with `NavInput.build(target_points, command, route_as=...)` (`drivesplit/interfaces.py`); it carries the command, next command, the two target points, the distance SimLingo writes in its prompt and `route_as`. Integer tensors and `None` are rejected; raw float target points still work with a `FutureWarning` until FU-3 (`docs/DECISIONS.md` D3). `python scripts/check_interface.py` checks the contract and the token budget of every module and audit adapter. Swapping `vision.method` in `config.yaml` (`vanilla`, `split`, `drivesplit`, `apt`, `lofi`, `tome`) swaps the model for Member 1 (CARLA & Junction Suite) and Member 5 (Causal Harness) without touching evaluation code.
 2. **Workstation GPU Queue**: Daytime slots are for coding and short unit tests (5–20 cached frames). Long PPO training runs, CUDA profiling sweeps, and multi-seed CARLA rollouts run sequentially in the shared queue (`scripts/workstation_queue.py`) so concurrent jobs never crash VRAM.
 3. **Short Check-Ins**: Cover only three items: (a) latest commit hash and metric change from `results/experiment_log.csv`, (b) interface blockers, and (c) next target metric.
 4. **Log Every Run**: Every GPU / CARLA run writes `run_id`, `git_commit`, `seed`, `rho`, `ADE/FDE` or `DS/SR/PSR`, and `ms/frame` into `results/experiment_log.csv` via `log_experiment_run(...)` before results are discussed.
