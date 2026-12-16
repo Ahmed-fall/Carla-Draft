@@ -76,7 +76,7 @@ policy:
     camera_width: 1024
     camera_height: 512
     fov_deg: 110.0
-    cam_pos_xyz: [1.3, 0.0, 2.3]       # Ego-frame front camera mount (m)
+    cam_pos_xyz: [-1.5, 0.0, 2.0]      # SimLingo camera, team_code/config_simlingo.py L55 (was a TransFuser rig: [1.3, 0.0, 2.3])
     lane_half_width_m: 1.75
     reaction_time_s: 1.5
     max_decel_mps2: 6.0
