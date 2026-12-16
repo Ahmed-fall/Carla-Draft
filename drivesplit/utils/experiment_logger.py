@@ -7,7 +7,13 @@ and ms/frame into `results/experiment_log.csv` before results are discussed.
 from __future__ import annotations
 
 import csv
-import fcntl
+try:
+    import fcntl
+except ImportError:  # Windows: M5's msvcrt stand-in (drivesplit/causal/winlock.py)
+    from drivesplit.causal.winlock import install
+
+    install()
+    import fcntl
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
