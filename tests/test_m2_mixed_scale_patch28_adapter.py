@@ -207,10 +207,11 @@ def test_invalid_metadata_rejected():
         project_mixed_scale_tokens(spatial_tokens=fine, area_k=bad_area, token_patch_size=ps,
             token_row=row, token_col=col, token_height=th, token_width=tw, grid_hw=(H, W), mlp1=mlp1, patch28_adapter=adapter)
 
-    bad_row = row.clone(); bad_row[0, 1] = 0  # duplicate (0,0)
+    bad_row = row.clone(); bad_col_dup = col.clone()
+    bad_row[0, 1] = 0; bad_col_dup[0, 1] = 0  # duplicate (0,0) at index 1 (same as index 0)
     with pytest.raises(ValueError, match="Duplicate token"):
         project_mixed_scale_tokens(spatial_tokens=fine, area_k=area, token_patch_size=ps,
-            token_row=bad_row, token_col=col, token_height=th, token_width=tw, grid_hw=(H, W), mlp1=mlp1, patch28_adapter=adapter)
+            token_row=bad_row, token_col=bad_col_dup, token_height=th, token_width=tw, grid_hw=(H, W), mlp1=mlp1, patch28_adapter=adapter)
 
     bad_col = col.clone(); bad_col[0, 0] = 99
     with pytest.raises(ValueError):

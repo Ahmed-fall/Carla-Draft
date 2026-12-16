@@ -333,6 +333,7 @@ def project_mixed_scale_tokens(
     # Validate metadata up front (also for all-dense fast path).
     for b in range(bsz):
         seen: set = set()
+        covered = [[False for _ in range(gw)] for _ in range(gh)]
         for i in range(n):
             ps = int(token_patch_size[b, i].item())
             r = int(token_row[b, i].item())
@@ -354,6 +355,13 @@ def project_mixed_scale_tokens(
             if key in seen:
                 raise ValueError(f"Duplicate token at row/col {key} for sample {b}")
             seen.add(key)
+            for rr in range(r, r + th):
+                for cc in range(c, c + tw):
+                    if covered[rr][cc]:
+                        raise ValueError(f"Overlapping token coverage at fine cell {(rr,cc)} for sample {b}")
+                    covered[rr][cc] = True
+        if not all(all(row_cov) for row_cov in covered):
+            raise ValueError(f"Incomplete token coverage for sample {b}: some fine cells are not covered")
 
     # Fast exact path.
     all_dense = True
