@@ -24,7 +24,7 @@ from drivesplit.interfaces import BaseVisionModule, VisionOutput
 from drivesplit.registry import register_vision_module
 from drivesplit.vision.selection import (
     select_multiscale_quadtree,
-    select_multiscale_quadtree_budgeted_faithful,
+    select_multiscale_quadtree_faithful_budgeted,
     select_multiscale_quadtree_sequential,
 )
 from drivesplit.vision.decision_head_split import SplitDecisionHeadSPLIT
@@ -323,6 +323,9 @@ class MultiScaleSplitVision(BaseVisionModule):
         self.pack_varlen = bool(p_cfg.get("pack_variable_length", False))
         # Explicit opt-in only. Default preserves existing behavior.
         self.use_pretrained_sparse_encoder = bool(p_cfg.get("use_pretrained_sparse_encoder", False))
+        # Phase 4: when True, expose projected 896-d LLM-ready tokens as VisionOutput.tokens (if available).
+        # Default False preserves existing hidden-state contract for M2 consumers.
+        self.return_projected_tokens = bool(p_cfg.get("return_projected_tokens", False))
         # Experimental opt-in only. Default preserves existing 1024-d output contract.
         self.use_sparse_projection_adapter = bool(p_cfg.get("use_sparse_projection_adapter", False))
         # New opt-in: Patch-28 [B,256,1024] -> learned adapter [B,256,4096] -> frozen mlp1 -> [B,256,896].
@@ -690,7 +693,7 @@ class MultiScaleSplitVision(BaseVisionModule):
 
             merge_scores_56 = split_probs_56
             split_scores_28 = split_probs_28
-            sel = select_multiscale_quadtree_budgeted_faithful(
+            sel = select_multiscale_quadtree_faithful_budgeted(
                 fine_tokens=fine_tokens,
                 coarse_tokens=coarse_tokens,
                 super_tokens=super_tokens,
@@ -746,7 +749,19 @@ class MultiScaleSplitVision(BaseVisionModule):
                 coarse_hw=coarse_hw,
                 super_hw=super_hw,
             )
-            tokens = encoder_info["hidden_states"]
+            # Preserve hidden states in aux; optionally expose projected LLM-ready tokens as primary output.
+            aux_timing["hidden_states"] = encoder_info["hidden_states"]
+            return_projected = bool(getattr(self, "return_projected_tokens", False))
+            projected = encoder_info.get("projected_tokens")
+            if return_projected:
+                if projected is None:
+                    raise RuntimeError(
+                        "return_projected_tokens=True but encoder did not produce projected_tokens. "
+                        f"projection_mode={encoder_info.get('projection_mode')!r}"
+                    )
+                tokens = projected
+            else:
+                tokens = encoder_info["hidden_states"]
             # Patch-28 adapter canonicalizes to row-major for teacher alignment; keep metadata consistent.
             if encoder_info.get("projection_mode") == "patch28_learned_adapter_plus_frozen_mlp1":
                 area_k = encoder_info["area_k"]
