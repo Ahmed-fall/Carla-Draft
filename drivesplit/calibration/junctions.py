@@ -22,7 +22,7 @@ def sample_junction_frames(index_csv: Path, bins: list[float], n_total: int, see
     Returns (frames, counts). Bins are half-open [edge_i, edge_i+1); frames outside
     [bins[0], bins[-1]) and commands other than 1/2/3 are dropped.
     """
-    df = pd.read_csv(index_csv)
+    df = pd.read_csv(index_csv, dtype={"scenario": str, "route": str})
     missing = [c for c in REQUIRED if c not in df.columns]
     if missing:
         raise KeyError(f"index CSV missing columns {missing}; available columns: {list(df.columns)}")

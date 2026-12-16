@@ -11,6 +11,10 @@ def d_feas(speed_mps: float, reaction_s: float, max_decel: float, v_turn: float)
     """Distance needed to reach turn speed: v*t_r + max(0, v^2 - v_turn^2) / (2*a_max)."""
     if speed_mps < 0:
         raise ValueError(f"speed_mps must be >= 0, got {speed_mps}")
+    if max_decel <= 0:
+        raise ValueError(f"max_decel must be > 0, got {max_decel}")
+    if reaction_s < 0:
+        raise ValueError(f"reaction_s must be >= 0, got {reaction_s}")
     return speed_mps * reaction_s + max(0.0, speed_mps**2 - v_turn**2) / (2.0 * max_decel)
 
 

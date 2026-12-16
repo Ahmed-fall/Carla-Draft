@@ -67,7 +67,7 @@ def test_waterfilling_redistribution(tmp_path):
     assert len(frames) == 24
     assert list(counts["taken"][:2]) == [1, 2]
     assert counts["taken"].sum() == 24
-    # 21 leftover over 10 cells -> 2 each + 1 extra to the first spare cell
+    # quota 2 each; cell 0 is short by 1, so the single leftover goes to the first spare cell
     assert list(counts["taken"][2:]) == [3] + [2] * 9
 
 
@@ -108,3 +108,25 @@ def test_sampler_is_seeded(tmp_path):
     c, _ = sample_junction_frames(p, BINS, 60, 8)
     pd.testing.assert_frame_equal(a, b)
     assert list(a["frame"]) != list(c["frame"])
+
+
+def test_multi_round_waterfill(tmp_path):
+    # 12 cells, quota 3. Cells 0-3 empty (shortfall 12); cell 4 has only 4 frames.
+    # Round 1: 12 over 8 spare cells -> 1 each, extra to cells 4-7; cell 4 caps at 4, 1 left over.
+    # Round 2: that 1 goes to the first remaining spare cell (cell 5).
+    spec = [(2, 0.5, 4)] + [(c, b + 0.5, 50) for c in (2, 3) for b in (0, 5, 10, 15)][1:]
+    p = _write(tmp_path, spec)
+    frames, counts = sample_junction_frames(p, BINS, 36, 0)
+    assert list(counts["taken"]) == [0, 0, 0, 0, 4, 6, 5, 5, 4, 4, 4, 4]
+    assert len(frames) == 36
+
+
+def test_string_ids_survive_roundtrip(tmp_path):
+    p = _full(tmp_path)
+    df = pd.read_csv(p, dtype={"scenario": str, "route": str})
+    df["route"] = "0012"
+    df["scenario"] = "007"
+    df.to_csv(p, index=False)
+    frames, _ = sample_junction_frames(p, BINS, 12, 0)
+    assert set(frames["route"]) == {"0012"}
+    assert set(frames["scenario"]) == {"007"}

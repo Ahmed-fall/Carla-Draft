@@ -32,3 +32,11 @@ def test_exit_offset_unknown_command_raises():
 
 def test_oracle_separation_left_right():
     assert oracle_separation(1, 2, 10, 10, 20) == pytest.approx(9.194, abs=1e-3)
+
+
+def test_d_feas_bad_decel_or_reaction_raises():
+    for a in (0.0, -6.0):
+        with pytest.raises(ValueError):
+            d_feas(10.0, 1.5, a, 5.0)
+    with pytest.raises(ValueError):
+        d_feas(10.0, -0.1, 6.0, 5.0)
