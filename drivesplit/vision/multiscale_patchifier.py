@@ -359,8 +359,8 @@ class MultiScaleSplitVision(BaseVisionModule):
             super_out.grid_hw,
         )
 
-    def _build_scale_pos_embeds(self, *, x: Any, fine_hw: Tuple[int, int], coarse_hw: Tuple[int, int], super_hw: Tuple[int, int]) -> Tuple[Any, Dict[int, Any], Dict[int, Tuple[int, int]]]:
-        """Build pretrained CLS/pos embeddings per scale using original embedder components.
+    def _build_scale_pos_embeds(self, *, x: Any, fine_hw: Tuple[int, int], coarse_hw: Tuple[int, int], super_hw: Tuple[int, int]) -> Tuple[Any, Any, Dict[int, Any], Dict[int, Tuple[int, int]]]:
+        """Build pretrained CLS token, CLS pos, and per-scale patch pos embeddings.
 
         Uses Batch 1 embedder/source embeddings (original class_embedding,
         position_embedding, _get_pos_embed). No random weights.
@@ -368,17 +368,16 @@ class MultiScaleSplitVision(BaseVisionModule):
         if self.embedder is None or not hasattr(self.embedder, "source_embeddings"):
             raise RuntimeError("use_pretrained_sparse_encoder requires an InternViTMultiScalePatchEmbedder with source_embeddings")
         src = self.embedder.source_embeddings
-        # CLS+pos: use original position embedding CLS slot; patch pos from original _get_pos_embed.
-        cls_pos = torch.cat([src.position_embedding[:, :1, :], src.position_embedding[:, :1, :]], dim=1)[:, :1, :]
-        # Actually cls pos is position_embedding[:, :1, :]
-        cls_pos = src.position_embedding[:, :1, :].to(device=x.device, dtype=src.patch_embedding.weight.dtype)
+        target_dtype = src.patch_embedding.weight.dtype
+        cls_tok = src.class_embedding[:, :1, :].to(device=x.device, dtype=target_dtype)
+        cls_pos = src.position_embedding[:, :1, :].to(device=x.device, dtype=target_dtype)
         pos_by_ps: Dict[int, Any] = {}
         grid_by_ps = {14: fine_hw, 28: coarse_hw, 56: super_hw}
         for ps, (gh, gw) in grid_by_ps.items():
             patch_pos = self.embedder._get_pos_embed(src.position_embedding[:, 1:, :], gh, gw)
             pos_full = torch.cat([src.position_embedding[:, :1, :], patch_pos], dim=1)
-            pos_by_ps[ps] = pos_full.to(device=x.device, dtype=src.patch_embedding.weight.dtype)
-        return cls_pos, pos_by_ps, grid_by_ps
+            pos_by_ps[ps] = pos_full.to(device=x.device, dtype=target_dtype)
+        return cls_tok, cls_pos, pos_by_ps, grid_by_ps
 
     def _run_pretrained_sparse_encoder(
         self,
@@ -408,7 +407,7 @@ class MultiScaleSplitVision(BaseVisionModule):
             # only stacked path supported for encoder execution
             raise ValueError("Pretrained sparse encoder currently requires stacked [B,N,D] token tensors (disable packing or pack after encoding)")
 
-        cls_pos, pos_by_ps, grid_by_ps = self._build_scale_pos_embeds(x=x, fine_hw=fine_hw, coarse_hw=coarse_hw, super_hw=super_hw)
+        cls_tok, cls_pos, pos_by_ps, grid_by_ps = self._build_scale_pos_embeds(x=x, fine_hw=fine_hw, coarse_hw=coarse_hw, super_hw=super_hw)
         # Build per-sample embeddings with CLS+pos.
         emb_list = []
         for b in range(tokens.shape[0]):
@@ -420,6 +419,7 @@ class MultiScaleSplitVision(BaseVisionModule):
                 pos_embed_by_patch_size=pos_by_ps,
                 cls_pos_embed=cls_pos,
                 grid_hw_by_patch_size=grid_by_ps,
+                cls_token_embed=cls_tok,
             )
             if emb.ndim == 2:
                 emb = emb.unsqueeze(0)

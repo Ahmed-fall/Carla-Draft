@@ -72,6 +72,7 @@ def build_sparse_positional_embeddings(
     pos_embed_by_patch_size: Dict[int, Any],  # patch_size -> [1, 1+H*W, D] or [B,1+H*W,D]
     cls_pos_embed: Any,              # [1,1,D] or [B,1,D]
     grid_hw_by_patch_size: Dict[int, Tuple[int, int]],
+    cls_token_embed: Any = None,     # optional learned class embedding [D]/[1,D]/[1,1,D]/[B,1,D]
 ) -> Any:
     """Assemble [CLS+pos, selected_patch+pos] embeddings for one or batch samples.
 
@@ -79,6 +80,11 @@ def build_sparse_positional_embeddings(
     class/position embedding + original _get_pos_embed) indexed by row-major grid
     position. This preserves the pretrained positional source; it is a sparse
     selection of that source, not a newly learned positional scheme.
+
+    When `cls_token_embed` is provided, the CLS token is composed as
+    `class_embedding + cls_pos_embed` (matching DenseInternViTReference /
+    InternViT embedding composition). When omitted, legacy behavior is preserved
+    (cls_pos_embed only) for backward compatibility.
     """
     _require_torch()
     if selected_patch_embeds.ndim == 2:
@@ -102,9 +108,31 @@ def build_sparse_positional_embeddings(
         cls_pos = cls_pos.expand(bsz, -1, -1)
     cls_pos = _to_device_dtype(cls_pos[:, :1, :], device=device, dtype=dtype)
 
+    cls_tok = None
+    if cls_token_embed is not None:
+        cls_tok = cls_token_embed
+        if hasattr(cls_tok, "ndim") and cls_tok.ndim == 1:
+            cls_tok = cls_tok.unsqueeze(0).unsqueeze(0)
+        elif hasattr(cls_tok, "ndim") and cls_tok.ndim == 2:
+            cls_tok = cls_tok.unsqueeze(0)
+        elif not hasattr(cls_tok, "ndim") or cls_tok.ndim != 3:
+            raise ValueError(
+                f"cls_token_embed must be [D], [1,D], [1,1,D], or [B,1,D]; got shape {getattr(cls_tok, 'shape', None)}"
+            )
+        if cls_tok.shape[0] == 1 and bsz > 1:
+            cls_tok = cls_tok.expand(bsz, -1, -1)
+        if cls_tok.shape[0] != bsz:
+            raise ValueError(f"cls_token_embed batch dim {cls_tok.shape[0]} does not match batch size {bsz}")
+        cls_tok = _to_device_dtype(cls_tok[:, :1, :], device=device, dtype=dtype)
+        if cls_tok.shape[-1] != d:
+            raise ValueError(f"cls_token_embed hidden dim {cls_tok.shape[-1]} does not match token dim {d}")
+
     out = []
     for b in range(bsz):
-        toks = [cls_pos[b, 0]]  # [D] CLS+pos
+        if cls_tok is None:
+            toks = [cls_pos[b, 0]]  # [D] legacy: CLS pos only
+        else:
+            toks = [cls_tok[b, 0] + cls_pos[b, 0]]  # [D] CLS = class_embedding + cls_pos
         for i in range(n):
             ps = int(selected_patch_size[b, i].item())
             row = int(selected_row[b, i].item())
