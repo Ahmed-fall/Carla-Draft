@@ -83,11 +83,11 @@ policy:
   gae_lambda: 0.95                     # unused (one decision per frame), kept for compatibility
   # Lagrangian (D.6)
   lagrangian_init: 1.0
-  lagrangian_eta: 0.05                 # dual step size eta_lambda
+  lagrangian_eta: 1.0                  # dual step size eta_lambda (tuned: docs/m3/verification/dual_tuning.md)
   lambda_max: 50.0
   dual_bins: 10                        # one multiplier per rho bin over rho_range
-  dual_mode: "inequality"              # inequality: [.]_+ as in the plan | equality: lambda in R
-  augmented_coef: 0.0                  # c in -(c/2)(rho_real - rho)^2
+  dual_mode: "equality"                # equality: lambda in R, tracks rho from both sides (tuned, D.6) | inequality: [.]_+ as in the plan
+  augmented_coef: 10.0                 # c in -(c/2)(rho_real - rho)^2: the proportional term that stops dual oscillation (D.6)
   total_updates: 300
   seed: 42
   freeze_vit: true
