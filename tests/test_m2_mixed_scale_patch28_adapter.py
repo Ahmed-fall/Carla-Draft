@@ -73,7 +73,7 @@ def test_exact_14_groups_match_dense_reference_with_and_without_patch28_adapter(
     grid = fine.reshape(B, H, W, D)
     ref_pre = _pixel_shuffle_v2(grid).reshape(B, -1, D * 4)
     ref = mlp1(ref_pre)
-    assert mode == "mixed_scale_exact_14_groups_plus_mlp1"
+    assert mode in ("mixed_scale_exact_14_groups_plus_mlp1", "dense_pixel_shuffle_mlp1")
     assert proj.shape == ref.shape == (B, 4, 8)
     assert len(rec.inputs) == 1
     assert torch.equal(rec.inputs[0], ref_pre)
@@ -322,14 +322,15 @@ def test_mixed_mode_integration_mixed_14_28_path_and_aux():
     images = torch.randn(1, 1, 3, 448, 448)
     ego = torch.zeros(1, 2); tps = torch.zeros(1, 2, 2)
     m = _make_m2(use_mixed=True)
-    out = m(images, ego, tps, rho=0.5)
+    # rho>1.0 splits some 28 tokens into 14 (mixed 14+28, no 56). rho<1.0 would merge to 56.
+    out = m(images, ego, tps, rho=1.5)
     assert out.tokens.shape[-1] == 8  # main contract unchanged (hidden states)
     assert out.aux_timing["projection_mode"] == "mixed_scale_exact14_plus_learned28_patch28adapter_plus_frozen_mlp1"
     proj = out.aux_timing["projected_tokens"]
     assert proj.shape == (1, 256, 16)  # 16x16 output groups
     assert torch.isfinite(proj).all()
     assert out.aux_timing["mixed_projection_num_learned_28_groups"] > 0
-    assert out.aux_timing["mixed_projection_num_exact_14_groups"] >= 0
+    assert out.aux_timing["mixed_projection_num_exact_14_groups"] > 0
     assert out.aux_timing["mixed_projection_num_56_tokens_rejected_or_unsupported"] == 0
 
 

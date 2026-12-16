@@ -464,10 +464,9 @@ class MultiScaleSplitVision(BaseVisionModule):
                 pixel_shuffle_fn=_pixel_shuffle,
                 mlp1=self.mlp1,
             )
-            # Task 1: if dense guard blocked mixed-scale case, use explicit mixed-scale
-            # projection path. Default legacy fallback keeps prior behavior (non-equivalent
-            # coarse expansion for 28/56) for backward compatibility. New opt-in uses
-            # Patch28ToMLP1Adapter for 28px groups and rejects 56px.
+            # Mixed-scale projection is opt-in only. When the dense guard blocks (mixed
+            # 14/28/56 layout), do not silently fall back to non-equivalent coarse expansion.
+            # The new opt-in uses Patch28ToMLP1Adapter for 28px groups and rejects 56px.
             if projected is None and projection_mode == "blocked_sparse_mixed_scale_no_dense_pixel_shuffle" and (not self.use_patch28_mlp1_adapter) and (not self.use_sparse_projection_adapter):
                 if self.use_patch28_mixed_scale_adapter:
                     if self.patch28_mlp1_adapter is None:
@@ -483,18 +482,6 @@ class MultiScaleSplitVision(BaseVisionModule):
                         grid_hw=fine_hw,
                         mlp1=self.mlp1,
                         patch28_adapter=self.patch28_mlp1_adapter,
-                    )
-                else:
-                    projected, projection_mode = project_mixed_scale_tokens(
-                        spatial_tokens=hidden_states,
-                        area_k=area_k,
-                        token_patch_size=token_patch_size,
-                        token_row=token_row,
-                        token_col=token_col,
-                        token_height=token_height,
-                        token_width=token_width,
-                        grid_hw=fine_hw,
-                        mlp1=self.mlp1,
                     )
 
         pre_mlp1_tokens = None

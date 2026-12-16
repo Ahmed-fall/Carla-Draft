@@ -330,6 +330,31 @@ def project_mixed_scale_tokens(
         return None, "blocked_invalid_grid_for_pixel_shuffle"
     out_h, out_w = gh // 2, gw // 2
 
+    # Validate metadata up front (also for all-dense fast path).
+    for b in range(bsz):
+        seen: set = set()
+        for i in range(n):
+            ps = int(token_patch_size[b, i].item())
+            r = int(token_row[b, i].item())
+            c = int(token_col[b, i].item())
+            th = int(token_height[b, i].item())
+            tw = int(token_width[b, i].item())
+            ak = int(area_k[b, i].item())
+            if ps not in (14, 28, 56):
+                raise ValueError(f"Unsupported token_patch_size {ps} at sample {b}, index {i}")
+            if r % (ps // 14) != 0 or c % (ps // 14) != 0:
+                raise ValueError(f"Token row/col ({r},{c}) not aligned to patch_size {ps}")
+            if th != ps // 14 or tw != ps // 14:
+                raise ValueError(f"Token height/width ({th},{tw}) inconsistent with patch_size {ps}")
+            if ak != th * tw:
+                raise ValueError(f"Token area_k {ak} inconsistent with height/width ({th},{tw}) at sample {b}, index {i}")
+            if r < 0 or c < 0 or (r + th) > gh or (c + tw) > gw:
+                raise ValueError(f"Token row/col/size ({r},{c},{th},{tw}) out of bounds for grid {grid_hw} at sample {b}, index {i}")
+            key = (r, c)
+            if key in seen:
+                raise ValueError(f"Duplicate token at row/col {key} for sample {b}")
+            seen.add(key)
+
     # Fast exact path.
     all_dense = True
     for b in range(bsz):
