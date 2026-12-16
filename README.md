@@ -12,7 +12,7 @@ Each member owns a self-contained package with a frozen shared interface:
 | :--- | :--- | :--- | :--- |
 | **M1** | CARLA 0.9.15, Bench2Drive Splits, `LatencyInjectedAgent`, Closed-Loop Eval | `drivesplit/carla/`, `scripts/setup_carla_bench2drive.sh`, `scripts/prepare_route_splits.py`, `scripts/run_carla_eval.py`, `scripts/verify_latency_wrapper.py` | Vanilla SimLingo on Dev10 + verified 500 ms tick-delay wrapper |
 | **M2** | Multi-Scale Patchifier & Pre-ViT SPLIT Integration | `drivesplit/vision/vanilla.py`, `drivesplit/vision/multiscale_patchifier.py` | Multi-scale patch embed stub + FlashAttention varlen packing |
-| **M3** | Dynamic Budget Policy (PPO + Kinematic Corridor) | `drivesplit/policy/corridor_projector.py`, `drivesplit/policy/ppo_lagrangian.py`, `drivesplit/policy/drivesplit_model.py` | 3D-to-2D stopping corridor projector |
+| **M3** | Dynamic Budget Policy (PPO + Command-Aware Corridor) | `drivesplit/policy/` (`command_prior.py`, `conditioning.py`, `budget_policy.py`, `ppo_lagrangian.py`, `trainer.py`, `drivesplit_model.py`), `scripts/m3_*.py`, `docs/m3/` | Vision-only command/speed prior; budget-following `drivesplit` module |
 | **M4** | Patch-Area Log-Bias & Matched-Budget Baselines (APT / LoFi / ToMe) | `drivesplit/calibration/area_log_bias.py`, `drivesplit/calibration/baselines.py` | APT & LoFi baseline stubs + `+log(k)` calibration |
 | **M5** | Causal Interventions & Shortcut Audit | `drivesplit/causal/interventions.py` | Injection check (`ADE < 1e-3 m`) on vanilla SimLingo |
 | **M6** | 10K Offline DataLoader, CUDA Profiler, Bootstrap CIs, Shared CSV | `drivesplit/profiling/`, `results/experiment_log.csv` | 10K DataLoader + CUDA-event profiler |

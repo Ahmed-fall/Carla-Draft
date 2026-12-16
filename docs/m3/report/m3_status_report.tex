@@ -1,0 +1,267 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[a4paper,margin=2.1cm]{geometry}
+\usepackage{fontspec}
+\setmainfont{Inter}[UprightFont=*-Regular,BoldFont=*-SemiBold,ItalicFont=*-Italic,BoldItalicFont=*-SemiBoldItalic]
+\setmonofont{DejaVu Sans Mono}[Scale=0.86]
+\usepackage{xcolor,graphicx,booktabs,tabularx,array,enumitem,microtype,tikz,fancyhdr,titlesec,longtable}
+\usepackage[hidelinks]{hyperref}
+\usetikzlibrary{positioning,arrows.meta,fit,shapes.geometric}
+\definecolor{ink}{HTML}{191919}\definecolor{ink2}{HTML}{666666}\definecolor{rule}{HTML}{CCCCCC}
+\definecolor{blue}{HTML}{257DE0}\definecolor{okbg}{HTML}{E6F4EA}\definecolor{ok}{HTML}{0A7A2A}
+\definecolor{wbg}{HTML}{FFF4E0}\definecolor{warn}{HTML}{9A5B00}\definecolor{bbg}{HTML}{FDE8E8}\definecolor{bad}{HTML}{B42318}
+\definecolor{nbg}{HTML}{EAF2FC}
+\color{ink}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.18}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{12pt}{4pt}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\small\color{ink2}DriveSPLIT -- Member 3: Dynamic Budget Policy}\fancyfoot[R]{\small\color{ink2}\thepage}
+\newcommand{\tag}[3]{\colorbox{#1}{\scriptsize\bfseries\color{#2}\strut\,#3\,}}
+\newcommand{\done}{\tag{okbg}{ok}{DONE}}
+\newcommand{\gpu}{\tag{wbg}{warn}{NEEDS GPU RUN}}
+\newcommand{\blocked}{\tag{bbg}{bad}{BLOCKED}}
+\newcommand{\team}{\tag{nbg}{blue}{TEAM DECISION}}
+\newcommand{\pass}{\tag{okbg}{ok}{PASS}}
+\newcommand{\fail}{\tag{bbg}{bad}{FAIL}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\begin{document}
+\sloppy
+{\LARGE\bfseries Member 3 status report}\par\vspace{2pt}
+{\large Dynamic budget policy (PPO + command-aware corridor) for DriveSPLIT (SimLingo)}\par\vspace{4pt}
+{\color{ink2}Moamen A. Fouad Ali \,·\, branch \code{m3/ppo-corridor} (from \code{main} at \code{d6ad625}) \,·\, 16 December 2026}
+
+\vspace{6pt}
+\fcolorbox{rule}{white}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small
+\textbf{Bottom line.} Everything Member 3 owns is built, tested and committed: the vision-only command/speed
+prior, the command-conditioned wrapper around M2's decision head, the PPO trainer with a Lagrangian budget
+controller, the three M3 metrics with bootstrap CIs and the matched-budget baselines, a SimLingo reward and
+evaluation path through M5's harness, and a \code{drivesplit} vision module that now follows $\rho$ (the Phase-0
+module returned all 512 tokens for any $\rho$). On CPU, on synthetic scenes drawn with SimLingo's camera, the full
+loop meets both M3 targets on all three seeds. \textbf{The M3 baseline target on real SimLingo is not met yet}: as
+for M5, no run on the SimLingo weights has happened because the 24\,GB workstation has not arrived. The code path
+for that run is tested end to end on M5's tiny SimLingo (real SimLingo classes) and needs only GPU time.
+Three findings change the plan: the corridor used the wrong camera, M2's head cannot localise a per-region prior,
+and the plan's dual update as written fails the budget target (Section 3).}}
+
+\vspace{4pt}
+\begin{center}
+\begin{tabular}{ccccc}
+{\huge\bfseries 22} & {\huge\bfseries 54} & {\huge\bfseries +5,752} & {\huge\bfseries 366} & {\huge\bfseries 0.016}\\
+{\small\color{ink2}commits} & {\small\color{ink2}files changed} & {\small\color{ink2}lines added (no result data)} & {\small\color{ink2}tests passing (CPU)} & {\small\color{ink2}worst budget error (synthetic)}
+\end{tabular}
+\end{center}
+
+\section{What Member 3 has to deliver}
+From the updated plan (\emph{DriveSPLIT Project Plan \& Team Division}, updated):
+
+\begin{tabularx}{\linewidth}{@{}p{2.6cm}L@{}}\toprule
+Goal & Train the splitting policy so token allocation adapts to the target budget $\rho$, ego speed and the
+navigation command, without retraining per budget or leaking HD maps.\\
+Work & (1) vision-only spatial prior from $v_{ego}$ and the command direction; (2) condition M2's decision head on
+$(\rho, v_{ego}, \mathrm{command\_emb})$ with random $\rho\in[0.35,0.85]$ in training; (3) PPO with the Lagrangian dual
+update $\lambda_{t+1}=[\lambda_t+\eta_\lambda(\bar P_t-\rho)]_+$, ViT and LLM frozen; (4) tune $\eta_\lambda$ and the clip ratio $\epsilon$.\\
+Metrics & Budget control error $|\bar P-\rho|$; fine-token recall on small hazards (traffic lights, pedestrians);
+offline waypoint ADE/FDE across $\rho\in\{0.7,0.5,0.35\}$.\\
+Baseline target & Budget error $<3\%$ for every target $\rho$; beat uniform resizing and pixel entropy (APT) on
+small-hazard recall by $\ge 8$ points at $\rho=0.5$.\\
+Phases & Phase 0: vision-only command/speed prior stub. Phase 1: dynamic command-aware PPO policy, merged with M2 and M4
+into one DriveSPLIT branch. Phase 2: bug fixes, command-aware vs route-only splitter ablation. Phase 3: method and
+ablation sections of the paper.\\\bottomrule
+\end{tabularx}
+
+\section{Architecture}
+\begin{center}
+\begin{tikzpicture}[scale=0.86, transform shape, font=\footnotesize, node distance=4mm and 5mm,
+  box/.style={draw=rule, rounded corners=2pt, fill=white, align=center, minimum height=9mm, inner sep=3pt},
+  m3/.style={box, draw=blue, line width=0.7pt},
+  ext/.style={box, fill=black!3},
+  arr/.style={-{Stealth[length=2mm]}, color=ink2}]
+\node[ext] (img) {two 448 px tiles\\(SimLingo crop + resize)};
+\node[ext, below=of img] (nav) {speed, command,\\distance in prompt};
+\node[ext, right=of img] (emb) {M2 56 px region\\embeddings};
+\node[m3, right=of nav] (prior) {command / speed\\prior (D.2)};
+\node[m3, right=12mm of emb, yshift=-6.5mm] (head) {M2 decision head\\+ M3 conditioning (D.3)};
+\node[m3, right=of head] (dec) {keep / merge per region\\expected | exact (D.5)};
+\node[box, above right=3mm and 5mm of dec] (asm) {tokens in M2 order\\(\code{drivesplit} module)};
+\node[box, below right=3mm and 5mm of dec] (m5) {M5 split\_mask\\SimLingo (post-ViT)};
+\node[m3, below=9mm of head] (ppo) {PPO, per-region ratios (D.7)\\binned PI Lagrangian (D.6)};
+\node[box, right=of ppo] (rew) {reward: $-$ waypoint drift\\vs dense SimLingo (D.11)};
+\draw[arr] (img) -- (emb); \draw[arr] (nav) -- (prior);
+\draw[arr] (emb) -- (head); \draw[arr] (prior) -- (head); \draw[arr] (head) -- (dec);
+\draw[arr] (dec) -- (asm); \draw[arr] (dec) -- (m5);
+\draw[arr] (m5.south) |- (rew.east); \draw[arr] (rew) -- (ppo); \draw[arr] (ppo) -- (head);
+\end{tikzpicture}
+\end{center}
+{\small\color{ink2}Blue: M3 components. Each of the 128 super regions is kept at 28\,px (4 tokens) or merged into one
+56\,px token, so realised $\rho=(128+3n_{kept})/512$. One merged region is exactly one 2$\times$2 block of SimLingo's LLM
+tokens, which is how the policy runs inside M5's harness on the real model.}
+
+\section{Findings that change the plan}
+\begin{tabularx}{\linewidth}{@{}p{3.3cm}L@{}}\toprule
+\textbf{Camera (D.1)} & The Phase-0 corridor projected with a TransFuser rig (camera at $x{=}1.3$, $z{=}2.3$) onto the
+uncropped image. SimLingo mounts its camera at $(-1.5, 0, 2.0)$\,m and the model sees only the top 359 of 512 rows. Fixed in
+code and \code{config.yaml}; the projection now equals SimLingo's own label code exactly (200 random points).\\
+\textbf{M2's head (D.3)} & M2's \code{SplitDecisionHead} has no positional signal in either stream, so it is
+permutation-equivariant: a region cannot tell which conditioning token is its own, and the corridor prior acts only as a
+set statistic. M3 wraps it (no edit to M2's file) with zero-initialised per-region query conditioning, region positions
+and a command embedding; at initialisation the output equals M2's head exactly (max $|\Delta|=0$), so M2's warm-start
+weights load unchanged.\\
+\textbf{Dual update (D.6)} & As written ($[\cdot]_+$, $\eta=0.05$) the budget error is 0.353 / 0.170 / 0.030 at
+$\rho$ = 0.7 / 0.5 / 0.35: the one-sided update can only push spending down, so the policy under-spends. Larger
+integral steps oscillate (period about 45 updates). A per-$\rho$-bin multiplier plus the augmented (proportional) term
+fixes it: 0.0010 / 0.0010 / 0.0005 (Figure~\ref{fig:dual}).\\
+\textbf{Inference mode (D.5)} & A $p>0.5$ threshold breaks budget control for an uncertain policy (all $p\approx q<0.5$ keeps
+nothing). The \emph{expected} mode keeps the $\mathrm{round}(\sum p)$ most probable regions: dynamic per frame, and its
+mean is exactly what the Lagrangian controls.\\\bottomrule
+\end{tabularx}
+
+\begin{figure}[h]\centering
+\includegraphics[width=0.82\linewidth]{fig_dual_curves.png}
+\caption{\small Budget tracking during training on synthetic scenes (seed 42, 120 updates). The plan's update drifts to
+$-0.25$; a pure integral dual oscillates; the adopted PI form settles inside $\pm0.03$.}\label{fig:dual}
+\end{figure}
+
+\section{CPU verification on synthetic scenes}
+{\small\color{ink2}Synthetic scenes check M3's mechanics (conditioning, PPO, budget control, metrics, baselines). They are
+not driving results and are not reported as such.}
+
+\textbf{Tuning (work item 4).} 17 settings, 120 updates each, held-out scenes (\code{docs/m3/verification/dual\_tuning.md}).
+Adopted: two-sided per-bin multipliers, $\eta_\lambda=1.0$, augmented coefficient $c=10$, clip $\epsilon=0.2$. Robust in $c$
+(2, 5, 10 all pass); clip 0.1 passes, 0.3 fails narrowly (0.0302); the plan's one-sided form also passes once $\eta=1$ and
+$c\ge5$ (worst 0.015) and stays selectable.
+
+\textbf{Three seeds with the adopted settings.} 300 updates per seed, 1{,}500 scenes, 279 held-out scenes per run,
+10{,}000 bootstrap resamples, run with the same CLIs the workstation will use.
+
+\begin{tabularx}{\linewidth}{@{}lLLLL@{}}\toprule
+Seed & budget error at 0.70 / 0.50 / 0.35 & policy recall at 0.5 (exact) & margin over best of uniform / APT at 0.5 (95\,\% CI) & both targets\\\midrule
+42 & 0.0158 / 0.0004 / 0.0160 & 0.997 & +10.3 [8.3, 12.4] vs APT & \pass\\
+43 & 0.0085 / 0.0105 / 0.0052 & 1.000 & +10.6 [8.6, 12.6] vs APT & \pass\\
+44 & 0.0135 / 0.0078 / 0.0109 & 1.000 & +10.6 [8.6, 12.6] vs APT & \pass\\
+\bottomrule\end{tabularx}\par\vspace{2pt}{\small Baselines at $\rho=0.5$ / 0.35 (deterministic, same scenes for every seed): uniform 0.445 / 0.307, APT 0.894 / 0.504, random 0.311 / 0.117, prior only 0.995 / 0.851. The prior alone is strong at generous budgets because relevance in these scenes follows the commanded path; the learned policy adds most at $\rho=0.35$ (0.995 vs 0.851).}
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{fig_recall.png}
+\caption{\small Small-hazard recall at matched budget on held-out synthetic scenes (dot: mean over 3 seeds, bar: min to
+max). APT spends its budget on high-texture distractors; uniform resizing ignores where hazards are.}\label{fig:recall}
+\end{figure}
+
+\begin{figure}[h]\centering
+\includegraphics[width=0.9\linewidth]{fig_decisions.png}
+\caption{\small Policy decisions at $\rho=0.35$ (exact budget) on four held-out scenes. White cells stay at 28\,px, hatched
+cells merge to 56\,px, blue tint is the command prior, red boxes are pedestrians, green traffic lights. Kept regions follow
+the road and the hazards; textured distractors are merged.}\label{fig:dec}
+\end{figure}
+
+\section{What is finished}
+\begin{tabularx}{\linewidth}{@{}Lr@{}}\toprule
+Item & Status\\\midrule
+SimLingo camera, crop and token-region geometry; M2 and M5 index conventions; corridor camera fixed & \done\\
+Vision-only command/speed prior (work item 1) and route-only corridor for the Phase-2 ablation & \done\\
+Command/kinematic conditioning of M2's head (work item 2), equal to M2 at initialisation & \done\\
+Actor-critic budget policy, budget-aware offset, expected / exact / threshold modes & \done\\
+Token assembly in M2's quadtree order (bit-identical to M2's selection for the same mask) & \done\\
+PPO with per-$\rho$-bin Lagrangian, per-region ratios, KL stop; resumable trainer (work item 3) & \done\\
+Tuning of $\eta_\lambda$, dual form and clip ratio (work item 4) & \done\\
+Metrics: budget error, small-hazard recall from SimLingo boxes, waypoint ADE/FDE; bootstrap CIs & \done\\
+Matched-budget baselines: uniform, APT entropy, random, prior-only & \done\\
+SimLingo drift reward and evaluation through M5's harness (tested on M5's tiny SimLingo) & \done\\
+\code{drivesplit} vision module follows $\rho$; accepts a command or target points & \done\\
+M5 grid hook: \code{m5\_cell\_adapter\_factory} for \code{run\_grid.main} & \done\\
+CLIs (train, eval, box extraction, tuning, summaries, geometry overlay); runbook; design decisions & \done\\
+CPU verification on synthetic scenes, 3 seeds & \done\\\bottomrule
+\end{tabularx}
+
+Quality checks: 366 tests pass in the project environment (Python 3.10, torch 2.2.2 CPU, transformers 4.46.3,
+SimLingo at \code{743b243}), 12 skipped (GPU, or waiting for M2's \code{selection.py}); \code{scripts/check\_interface.py}
+passes. All commits are authored by Moamen.
+
+\section{Work log: every commit}
+All M3 work is on \code{m3/ppo-corridor}, cut from \code{main} at \code{d6ad625}. The commits are ordered so every
+intermediate state imports and its own tests pass.
+
+\begin{longtable}{@{}r p{1.7cm} p{9.6cm} r@{}}\toprule
+\# & Type & What it did & Lines\\\midrule\endhead
+1 & \code{feat(m3)} & SimLingo camera, crop and token-region geometry & +334\\
+2 & \code{feat(m3)} & vision-only command/speed prior; fix the corridor camera & +438 / $-$84\\
+3 & \code{feat(m3)} & condition M2's decision head on rho, v\_ego and the command & +142\\
+4 & \code{feat(m3)} & actor-critic budget policy over 56 px regions & +408\\
+5 & \code{feat(m3)} & assemble mixed 28/56 px tokens from a keep mask in M2's order & +178\\
+6 & \code{feat(m3)} & budget-indexed Lagrangian and per-region PPO loss & +231 / $-$25\\
+7 & \code{feat(m3)} & small-hazard ground truth from SimLingo box files & +327\\
+8 & \code{feat(m3)} & budget / recall / drift metrics and matched-budget baselines & +358\\
+9 & \code{feat(m3)} & synthetic driving scenes for CPU verification & +240\\
+10 & \code{feat(m3)} & tasks for the trainer: SimLingo drift reward and synthetic hazards & +218\\
+11 & \code{feat(m3)} & PPO-Lagrangian training loop & +304\\
+12 & \code{feat(m3)} & offline evaluation of the policy against the baselines & +133\\
+13 & \code{feat(m3)} & run SimLingo with policy merges inside M5's harness & +305\\
+14 & \code{feat(m3)} & build the policy from config and save / load checkpoints & +145\\
+15 & \code{feat(m3)} & train / eval CLIs and the policy section of config.yaml & +533 / $-$7\\
+16 & \code{feat(m3)} & the drivesplit vision module now follows rho & +284 / $-$44\\
+17 & \code{feat(m3)} & tune the dual step, dual form and clip ratio; adopt PI duals & +313 / $-$3 (+20310 data)\\
+18 & \code{feat(m3)} & overlay prior, hazard boxes and decisions on frames & +114\\
+19 & \code{docs(m3)} & design decisions D.1-D.12 and the workstation runbook & +316 / $-$1\\
+20 & \code{docs(m3)} & CPU verification on synthetic scenes, 3 seeds & +163 (+297 data)\\
+21 & \code{docs(m3)} & record the M2 merge check in the messages to M2 & +6 / $-$1\\
+22 & \code{docs(m3)} & Member 3 status report & this file\\
+\bottomrule\end{longtable}
+
+\section{Decisions (docs/m3/design.md)}
+\begin{tabularx}{\linewidth}{@{}p{3.6cm}L@{}}\toprule
+D.1 Camera & SimLingo's mount $(-1.5,0,2.0)$\,m, 110$^\circ$, 359-row crop, 896$\times$448 canvas.\\
+D.2 Prior & Speed, command and the prompt's distance only; no map. Cached at prompt resolution.\\
+D.3 Conditioning & Wrap M2's head; zero-initialised query conditioning, positions, command embedding.\\
+D.4 Action space & Keep / merge per 56\,px region; M2's lattice rule.\\
+D.5 Offset and modes & $\mathrm{logit}(q(\rho))$ offset; expected (budget metric), exact (matched budget), threshold (report).\\
+D.6 Lagrangian & 10 $\rho$ bins, two-sided, $\eta=1$, augmented $c=10$; the plan's $[\cdot]_+$ form selectable.\\
+D.7 PPO & One decision per frame; per-region clipped ratios; KL stop; $\gamma$, GAE unused.\\
+D.8 Hazards & \code{walker}, \code{traffic\_light\_vqa}, \code{stop\_sign\_vqa}; small $\le56^2$\,px; recall at 50\,\% area.\\
+D.9 Synthetic & Mechanics check only; labelled everywhere.\\
+D.10 Real-model path & Post-ViT emulation through M5 until M2's pre-ViT path is in SimLingo.\\
+D.11 Reward & Teacher-forced waypoint drift vs dense SimLingo (generate mode optional).\\
+D.12 Interface & Third argument accepts a command or target points; rename left to the team.\\\bottomrule
+\end{tabularx}
+
+\section{What is left}
+\begin{tabularx}{\linewidth}{@{}rLp{3.3cm}r@{}}\toprule
+\# & Task & Needs & Status\\\midrule
+1 & Geometry gate on real frames (\code{m3\_visualize\_prior.py} with SimLingo boxes) & workstation, shards & \gpu\\
+2 & Timing run, then 3-seed PPO training on SimLingo drift reward & workstation & \gpu\\
+3 & Evaluation on held-out routes: budget error, small-hazard recall, ADE/FDE vs dense, all three $\rho$ & workstation & \gpu\\
+4 & Re-check the dual settings on SimLingo (expected to coincide; D.6) & item 2 & \gpu\\
+5 & Switch the encoder to M2's InternViT 56\,px embedder (\code{policy.encoder=m2\_internvit}) & M2 merge & \blocked\\
+6 & Phase-1 merge M2 + M3 + M4; M2's selection test turns on; pre-ViT sparse encoder path & M2, M4 & \blocked\\
+7 & Interface name of the third argument (\code{target\_points} vs \code{command}) & team & \team\\
+8 & Hand the policy to M5's grid (\code{m3policy\_*} grid ids) & item 2 & \gpu\\
+9 & Phase 2: command-aware vs route-only ablation; Phase 3: method and ablation sections & results & \blocked\\\bottomrule
+\end{tabularx}
+
+\section{Is the baseline target met?}
+\begin{tabularx}{\linewidth}{@{}p{4.2cm}Lr@{}}\toprule
+Part of the target & Where it stands & Verdict\\\midrule
+Budget error $<3\%$ at every $\rho$ & Met on synthetic scenes on all three seeds (worst 0.016). Not yet run on SimLingo. & \gpu\\
+$\ge8$ points over uniform and APT at $\rho=0.5$ & Met on synthetic scenes (+10.3 to +10.6 points over APT, CI lower bound above 8 on every seed). Real-data recall needs the SimLingo run and the geometry gate. & \gpu\\
+Waypoint ADE/FDE vs $\rho$ & Implemented with CIs; tested on the tiny SimLingo. No real numbers yet. & \gpu\\
+Phase-1 merge with M2 / M4 & M3 side ready (wraps M2's head, M2-ordered tokens, M4's Log-Bias flag). & \blocked\\\bottomrule
+\end{tabularx}
+
+\textbf{Verdict: not met yet on real data, and not for lack of code.} Everything M3 can build and check without GPU time
+is built, tested and verified on CPU; on synthetic scenes both target numbers are met on every seed. The real-data rows
+close with the commands in \code{docs/m3/runbook.md} once the workstation arrives.
+
+\section{Risks and how they are handled}
+\begin{tabularx}{\linewidth}{@{}p{5.2cm}L@{}}\toprule
+Synthetic results do not transfer & Synthetic numbers are never reported as results; the tuned dual settings are re-checked on SimLingo (item 4); the one-sided plan form stays selectable.\\
+Box projection off on real frames (light actors) & Geometry gate before any recall number (item 1); walker anchor is one switch; lights are flagged approximate.\\
+SimLingo training too slow (no KV cache) & Teacher-forced reward is one forward per frame; dense rollouts and region tokens are cached; timing run sizes the job first.\\
+Post-ViT emulation differs from M2's pre-ViT path & Selection quality is measured on the real model now; the pre-ViT path is checked after the Phase-1 merge (item 6).\\
+Interface rename breaks callers & Both forms accepted until the team decides.\\\bottomrule
+\end{tabularx}
+
+{\small\color{ink2}Sources: \code{docs/m3/design.md} (decisions D.1--D.12, metric definitions), \code{docs/m3/runbook.md}
+(commands), \code{docs/m3/verification/} (tuning and 3-seed results), git history of \code{m3/ppo-corridor}.}
+\end{document}
