@@ -51,3 +51,11 @@ results/*
 
 # M5 reference papers (large PDFs, kept local)
 docs/m5/papers/
+
+# Local-only files (personal copies, not shared work)
+# InternVL2-1B download used by M5's SimLingo loader
+pretrained/
+# Root-level PDFs (personal copies of plans/reports); docs/m5 PDFs stay tracked
+/*.pdf
+# Local working plans (execution notes, not team docs); the design spec stays tracked
+docs/superpowers/plans/

@@ -143,7 +143,15 @@ calibration:
   baselines:
     apt_entropy_bins: 16
     lofi_svd_rank: 16
-    tome_merge_layers: [6, 12, 18]
+    # post-ViT single-shot ToMe, see M4 design §5.2
+  oracle:
+    v_turn_mps: 5.0
+    turn_radius_m: 10.0
+    path_length_m: 20.0
+  audit:
+    junction_bins_m: [0, 5, 10, 15, 20]
+    n_frames: 500
+    frames_csv: "data/m4/junction_frames.csv"
 
 # Member 1: CARLA Simulation, Closed-Loop Evaluation, & Latency Wrapper
 carla:
