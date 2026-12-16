@@ -80,14 +80,26 @@ def test_shape_validation_for_sparse_embeddings_and_projection():
             grid_hw_by_patch_size={14: (2, 2)},
         )
 
-    # Bad per-scale pos embed batch dim.
+    # Per-scale pos embed batch dim B is accepted (per-sample positional embeddings).
+    out_batched_pos = build_sparse_positional_embeddings(
+        selected_patch_embeds=torch.zeros(2, 4, d),
+        selected_patch_size=torch.full((2, 4), 14, dtype=torch.long),
+        selected_row=torch.tensor([[0, 0, 1, 1], [0, 0, 1, 1]]),
+        selected_col=torch.tensor([[0, 1, 0, 1], [0, 1, 0, 1]]),
+        pos_embed_by_patch_size={14: torch.zeros(2, 5, d)},
+        cls_pos_embed=torch.zeros(1, 1, d),
+        grid_hw_by_patch_size={14: (2, 2)},
+    )
+    assert out_batched_pos.shape == (2, 5, d)
+
+    # Bad per-scale pos embed batch dim (incompatible with B=2).
     with pytest.raises(ValueError, match="pos_embed for patch_size=14 batch dim"):
         build_sparse_positional_embeddings(
             selected_patch_embeds=torch.zeros(2, 4, d),
             selected_patch_size=torch.full((2, 4), 14, dtype=torch.long),
             selected_row=torch.tensor([[0, 0, 1, 1], [0, 0, 1, 1]]),
             selected_col=torch.tensor([[0, 1, 0, 1], [0, 1, 0, 1]]),
-            pos_embed_by_patch_size={14: torch.zeros(2, 5, d)},
+            pos_embed_by_patch_size={14: torch.zeros(3, 5, d)},
             cls_pos_embed=torch.zeros(1, 1, d),
             grid_hw_by_patch_size={14: (2, 2)},
         )
