@@ -89,6 +89,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--batch-size", type=int, default=4)
     p.add_argument("--num-parents", type=int, default=8)
     p.add_argument("--embed-dim", type=int, default=32)
+    p.add_argument(
+        "--attn-proj-dim",
+        type=int,
+        default=None,
+        help=(
+            "Faithful SPLIT head attention projection dimension. "
+            "Default: embed_dim (preserves pre-existing constructor behavior)."
+        ),
+    )
     p.add_argument("--num-heads", type=int, default=4)
     p.add_argument("--mlp-hidden-dim", type=int, default=32)
     p.add_argument("--dropout", type=float, default=0.0)
@@ -110,6 +119,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _resolve_attn_proj_dim(args: argparse.Namespace) -> int:
+    # Pre-existing behavior: SplitDecisionHeadSPLIT default is attn_proj_dim=None -> embed_dim.
+    # Resolve to an explicit int so checkpoint metadata is unambiguous and resumable.
+    if args.attn_proj_dim is None:
+        return int(args.embed_dim)
+    return int(args.attn_proj_dim)
+
+
 def _validate_args(args: argparse.Namespace) -> None:
     _positive_int("epochs", args.epochs)
     _positive_int("steps_per_epoch", args.steps_per_epoch)
@@ -123,6 +140,10 @@ def _validate_args(args: argparse.Namespace) -> None:
     _non_negative_int("seed", args.seed)
     if args.embed_dim % args.num_heads != 0:
         raise ValueError("embed_dim must be divisible by num_heads")
+    attn_proj_dim = _resolve_attn_proj_dim(args)
+    _positive_int("attn_proj_dim", attn_proj_dim)
+    if attn_proj_dim % args.num_heads != 0:
+        raise ValueError("attn_proj_dim must be divisible by num_heads")
     for name in ("dropout", "lr", "weight_decay", "tau_init", "target_rho", "eta_tau", "tau_min", "tau_max"):
         _finite_float(name, getattr(args, name))
     if not (0.0 <= args.dropout < 1.0):
@@ -154,6 +175,7 @@ def _dtype_from_name(name: str) -> torch.dtype:
 def _model_config(args: argparse.Namespace) -> Dict[str, Any]:
     return {
         "embed_dim": int(args.embed_dim),
+        "attn_proj_dim": _resolve_attn_proj_dim(args),
         "num_heads": int(args.num_heads),
         "mlp_hidden_dim": int(args.mlp_hidden_dim),
         "dropout": float(args.dropout),
@@ -187,12 +209,27 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.resume_from:
         payload = load_checkpoint_payload(args.resume_from, map_location=device)
-        ck_cfg = payload["model_config"]
+        ck_cfg = dict(payload["model_config"])
         expected = _model_config(args)
+        # Explicit backward-compat rule for checkpoints created before attn_proj_dim existed:
+        # pre-field script always used SplitDecisionHeadSPLIT default (None -> embed_dim).
+        # We normalize ONLY the missing field to embed_dim; any other mismatch is rejected.
+        if "attn_proj_dim" not in ck_cfg:
+            if "embed_dim" not in ck_cfg:
+                raise ValueError(
+                    "resume checkpoint model_config missing embed_dim; cannot infer legacy attn_proj_dim"
+                )
+            ck_cfg["attn_proj_dim"] = int(ck_cfg["embed_dim"])
+        # Normalize integer fields for strict comparison.
+        for k in ("embed_dim", "attn_proj_dim", "num_heads", "mlp_hidden_dim", "context_dim"):
+            if k in ck_cfg:
+                ck_cfg[k] = int(ck_cfg[k])
+        if "dropout" in ck_cfg:
+            ck_cfg["dropout"] = float(ck_cfg["dropout"])
         if ck_cfg != expected:
             raise ValueError(
                 "resume model_config does not match CLI model config: "
-                f"checkpoint={ck_cfg} expected={expected}"
+                f"checkpoint={payload['model_config']} normalized={ck_cfg} expected={expected}"
             )
         restored = load_checkpoint_into(payload=payload, model=model, optimizer=optimizer, strict=True)
         start_epoch = int(restored["epoch"]) + 1

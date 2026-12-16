@@ -22,7 +22,11 @@ from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 from drivesplit.interfaces import BaseVisionModule, VisionOutput
 from drivesplit.registry import register_vision_module
-from drivesplit.vision.selection import select_multiscale_quadtree, select_multiscale_quadtree_sequential
+from drivesplit.vision.selection import (
+    select_multiscale_quadtree,
+    select_multiscale_quadtree_budgeted_faithful,
+    select_multiscale_quadtree_sequential,
+)
 from drivesplit.vision.decision_head_split import SplitDecisionHeadSPLIT
 from drivesplit.vision.sparse_encoder import (
     build_sparse_positional_embeddings,
@@ -651,15 +655,17 @@ class MultiScaleSplitVision(BaseVisionModule):
 
         selection_mode = getattr(self, "selection_mode", "legacy_budgeted_topk")
         decision_head_arch = getattr(self, "decision_head_arch", "legacy_global")
-        if (selection_mode == "sequential_split_p_gt_0_5") != (decision_head_arch == "split_faithful"):
+        faithful_modes = {"sequential_split_p_gt_0_5", "faithful_budgeted_quadtree"}
+        if (selection_mode in faithful_modes) != (decision_head_arch == "split_faithful"):
             raise ValueError(
                 f"Incompatible Phase A selection/head config: selection_mode={selection_mode!r}, "
                 f"decision_head_arch={decision_head_arch!r}. Use legacy_budgeted_topk+legacy_global or "
-                f"sequential_split_p_gt_0_5+split_faithful."
+                f"sequential_split_p_gt_0_5+split_faithful (budget-aware faithful)."
             )
 
-        if selection_mode == "sequential_split_p_gt_0_5" and decision_head_arch == "split_faithful":
-            # Phase A faithful path: sequential 56->28->14, same SPLIT head across stages.
+        if selection_mode in {"sequential_split_p_gt_0_5", "faithful_budgeted_quadtree"} and decision_head_arch == "split_faithful":
+            # Faithful path: use SPLIT head probabilities as source of split/merge decisions.
+            # Budget-aware hierarchical selection consumes rho (no fixed p>0.5 budget claim).
             # Pre-positional embeddings; no rho/v_ego/corridor in baseline head.
             sh, sw = super_hw; ch, cw = coarse_hw; fh, fw = fine_hw
             # Stage 1: 56 parents vs their four 28 children.
@@ -671,35 +677,20 @@ class MultiScaleSplitVision(BaseVisionModule):
             super_children_28 = torch.stack(super_children_28, dim=1)  # [B,N56,4,D]
             split_probs_56 = self.decision_head_split(super_tokens, super_children_28)
 
-            # Active 28 parents are only children of split 56 parents.
-            active_mask_28 = torch.zeros((bsz, ch * cw), dtype=torch.bool, device=coarse_tokens.device)
-            for b in range(bsz):
-                for s_idx in range(sh * sw):
-                    if bool(float(split_probs_56[b, s_idx].item()) > 0.5):
-                        sr = s_idx // sw; sc_ = s_idx % sw
-                        for dr in range(2):
-                            for dc in range(2):
-                                active_mask_28[b, (2 * sr + dr) * cw + (2 * sc_ + dc)] = True
-
-            # Stage 2: only active 28 parents vs their four 14 children.
-            split_probs_28 = torch.zeros((bsz, ch * cw), device=coarse_tokens.device, dtype=split_probs_56.dtype)
-            for b in range(bsz):
-                active_indices = torch.where(active_mask_28[b])[0]
-                if active_indices.numel() == 0:
-                    continue
-                parent_28 = coarse_tokens[b, active_indices, :].unsqueeze(0)  # [1,P,D]
-                child_14 = []
-                for c_idx in active_indices.tolist():
-                    cr, cc = divmod(c_idx, cw)
-                    fine_idxs = [(2 * cr + dr) * fw + (2 * cc + dc) for dr in range(2) for dc in range(2)]
-                    child_14.append(fine_tokens[b, fine_idxs, :])  # [4,D]
-                child_14 = torch.stack(child_14, dim=0).unsqueeze(0)  # [1,P,4,D]
-                p28_active = self.decision_head_split(parent_28, child_14)  # [1,P]
-                split_probs_28[b, active_indices] = p28_active.squeeze(0)
+            # Stage 2: score all 28 parents against their four 14 children.
+            # Budgeted selection may choose any feasible 28 split, so probabilities are
+            # computed for all 28 regions (not only active-by-threshold children).
+            coarse_children_14 = []
+            for cr in range(ch):
+                for cc_ in range(cw):
+                    fine_idxs = [(2 * cr + dr) * fw + (2 * cc_ + dc) for dr in range(2) for dc in range(2)]
+                    coarse_children_14.append(fine_tokens[:, fine_idxs, :])  # [B,4,D]
+            coarse_children_14 = torch.stack(coarse_children_14, dim=1)  # [B,N28,4,D]
+            split_probs_28 = self.decision_head_split(coarse_tokens, coarse_children_14)
 
             merge_scores_56 = split_probs_56
             split_scores_28 = split_probs_28
-            sel = select_multiscale_quadtree_sequential(
+            sel = select_multiscale_quadtree_budgeted_faithful(
                 fine_tokens=fine_tokens,
                 coarse_tokens=coarse_tokens,
                 super_tokens=super_tokens,
@@ -708,7 +699,8 @@ class MultiScaleSplitVision(BaseVisionModule):
                 super_grid_hw=super_hw,
                 split_probs_56=split_probs_56,
                 split_probs_28=split_probs_28,
-                split_threshold=0.5,
+                rho=float(rho),
+                base_num_tokens=int(self.base_num_tokens),
             )
         else:
             # Legacy default path (preserved): rho-budgeted global top-k with legacy head.

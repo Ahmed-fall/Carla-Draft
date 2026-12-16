@@ -241,3 +241,171 @@ def test_invalid_dimensions_and_nonfinite_inputs_rejected():
     child = torch.randn(1, 2, 4, 8)
     with pytest.raises(ValueError, match="finite"):
         run_warmstart_step(model=head, optimizer=opt, parent_embeds=bad_parent, child_embeds=child, tau_split=0.5, train=False)
+
+
+def _load_mock_script_module():
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[1]
+    script_path = repo_root / "scripts" / "train_m2_split_warmstart_mock.py"
+    name = "train_m2_split_warmstart_mock_testmod"
+    spec = importlib.util.spec_from_file_location(name, script_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    # dataclasses (and other stdlib) expect the module to be present in sys.modules
+    # while the module body is executing.
+    sys.modules[name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except Exception:
+        sys.modules.pop(name, None)
+        raise
+    return mod
+
+
+def _base_script_args(tmp_path):
+    return [
+        "--epochs", "1",
+        "--steps-per-epoch", "1",
+        "--batch-size", "1",
+        "--num-parents", "2",
+        "--embed-dim", "8",
+        "--num-heads", "2",
+        "--mlp-hidden-dim", "8",
+        "--seed", "7",
+        "--device", "cpu",
+        "--dtype", "float32",
+        "--checkpoint-path", str(tmp_path / "ckpt.pt"),
+    ]
+
+
+def test_mock_script_default_attn_proj_dim_preserves_legacy_behavior(tmp_path):
+    mod = _load_mock_script_module()
+    parser = mod.build_arg_parser()
+    args = parser.parse_args(_base_script_args(tmp_path))
+
+    assert args.attn_proj_dim is None
+    cfg = mod._model_config(args)
+    assert cfg["attn_proj_dim"] == cfg["embed_dim"] == 8
+
+    model = SplitDecisionHeadSPLIT(**cfg)
+    assert model.attn_proj_dim == 8
+    assert model.q_proj.in_features == 8 and model.q_proj.out_features == 8
+
+
+def test_mock_script_explicit_attn_proj_dim_reaches_head_and_checkpoint(tmp_path):
+    mod = _load_mock_script_module()
+    ckpt = tmp_path / "explicit.pt"
+    argv = _base_script_args(tmp_path) + ["--attn-proj-dim", "4", "--checkpoint-path", str(ckpt)]
+    args = mod.build_arg_parser().parse_args(argv)
+
+    cfg = mod._model_config(args)
+    assert cfg["attn_proj_dim"] == 4
+    assert cfg["embed_dim"] == 8
+
+    rc = mod.main(argv)
+    assert rc == 0
+    assert ckpt.exists()
+
+    payload = load_checkpoint_payload(ckpt, map_location="cpu")
+    assert payload["model_config"]["attn_proj_dim"] == 4
+    assert payload["model_config"]["embed_dim"] == 8
+
+    model = SplitDecisionHeadSPLIT(**payload["model_config"])
+    assert model.attn_proj_dim == 4
+    assert model.q_proj.in_features == 8 and model.q_proj.out_features == 4
+    model.load_state_dict(payload["model_state"], strict=True)
+
+
+def test_mock_script_resume_round_trip_keeps_attn_proj_dim(tmp_path):
+    mod = _load_mock_script_module()
+    ckpt = tmp_path / "roundtrip.pt"
+    argv = _base_script_args(tmp_path) + [
+        "--attn-proj-dim", "4",
+        "--epochs", "2",
+        "--checkpoint-path", str(ckpt),
+        "--save-every-epoch",
+    ]
+    rc = mod.main(argv)
+    assert rc == 0
+    assert ckpt.exists()
+
+    payload = load_checkpoint_payload(ckpt, map_location="cpu")
+    assert payload["model_config"]["attn_proj_dim"] == 4
+
+    ckpt2 = tmp_path / "resumed.pt"
+    resume_argv = _base_script_args(tmp_path) + [
+        "--attn-proj-dim", "4",
+        "--epochs", "3",
+        "--resume-from", str(ckpt),
+        "--checkpoint-path", str(ckpt2),
+    ]
+    rc2 = mod.main(resume_argv)
+    assert rc2 == 0
+    payload2 = load_checkpoint_payload(ckpt2, map_location="cpu")
+    assert payload2["model_config"]["attn_proj_dim"] == 4
+    assert payload2["model_config"]["embed_dim"] == 8
+
+
+def test_mock_script_resume_rejects_incompatible_attn_proj_dim(tmp_path):
+    mod = _load_mock_script_module()
+    ckpt = tmp_path / "orig.pt"
+    argv = _base_script_args(tmp_path) + ["--attn-proj-dim", "4", "--checkpoint-path", str(ckpt)]
+    assert mod.main(argv) == 0
+
+    bad_resume = _base_script_args(tmp_path) + [
+        "--attn-proj-dim", "2",
+        "--resume-from", str(ckpt),
+        "--checkpoint-path", str(tmp_path / "bad.pt"),
+    ]
+    with pytest.raises(ValueError, match="model_config does not match"):
+        mod.main(bad_resume)
+
+
+def test_mock_script_resume_accepts_legacy_checkpoint_without_attn_proj_dim(tmp_path):
+    mod = _load_mock_script_module()
+    # Build a legacy checkpoint payload (pre-attn_proj_dim field) with default behavior.
+    args = mod.build_arg_parser().parse_args(_base_script_args(tmp_path))
+    cfg = mod._model_config(args)
+    assert cfg["attn_proj_dim"] == 8  # default resolved
+    legacy_cfg = dict(cfg)
+    legacy_cfg.pop("attn_proj_dim", None)  # simulate pre-field checkpoint
+
+    model = SplitDecisionHeadSPLIT(**cfg)
+    opt = torch.optim.AdamW(model.parameters(), lr=1e-3)
+    tau_cfg = TauControllerConfig()
+    payload = build_checkpoint_payload(
+        model=model,
+        optimizer=opt,
+        epoch=0,
+        global_step=1,
+        tau_current=0.5,
+        tau_controller=tau_cfg,
+        seed=7,
+        model_config=legacy_cfg,
+        extra={"note": "legacy-no-attn-proj-dim"},
+    )
+    legacy_path = tmp_path / "legacy.pt"
+    atomic_save_checkpoint(payload, legacy_path)
+
+    # Resume with default CLI args (implicit embed_dim default) should be accepted.
+    resume_argv = _base_script_args(tmp_path) + [
+        "--resume-from", str(legacy_path),
+        "--checkpoint-path", str(tmp_path / "resumed_legacy.pt"),
+    ]
+    rc = mod.main(resume_argv)
+    assert rc == 0
+    resumed = load_checkpoint_payload(tmp_path / "resumed_legacy.pt", map_location="cpu")
+    # New checkpoints always record explicit attn_proj_dim.
+    assert resumed["model_config"]["attn_proj_dim"] == 8
+
+    # But explicitly requesting a different attn_proj_dim must NOT be silently accepted.
+    bad_resume = _base_script_args(tmp_path) + [
+        "--attn-proj-dim", "4",
+        "--resume-from", str(legacy_path),
+        "--checkpoint-path", str(tmp_path / "bad_legacy.pt"),
+    ]
+    with pytest.raises(ValueError, match="model_config does not match"):
+        mod.main(bad_resume)
