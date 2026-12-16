@@ -40,6 +40,7 @@ def _expected(cmd: int, nxt: int) -> Callable[[Sequence[float]], str]:
 EXPECTED_COMMANDS: Dict[Tuple[int, int], Callable[[Sequence[float]], str]] = {
     (c, n): _expected(c, n) for c in range(1, 7) for n in range(1, 7)
 }
+# arbitrary probe inputs (as are speed 10.0 and num_image_tokens=4 below); they do not affect outcomes
 _A3_POINTS = [(23.4, -3.0), (8.0, 0.0), (0.5, 0.5)]
 _FORBIDDEN_TAGS = ("<SAFETY>", "<INSTRUCTION_FOLLOWING>")
 _MISSING = object()
@@ -114,8 +115,12 @@ def run_checks(
     # B1
     agent_src = (root / "team_code" / "agent_simlingo.py").read_text(encoding="utf-8")
     missing = [a for a in ("user_flag", "custom_prompt") if not re.search(rf"self\.{a}\s*=\s*None\b", agent_src)]
-    out.append(CheckResult("B1", not missing, "user_flag and custom_prompt initialised to None" if not missing
-                           else f"agent does not initialise {', '.join(missing)} = None"))
+    problems = [f"agent does not initialise {a} = None" for a in missing]
+    if any(not ln.lstrip().startswith("#") and "threading.Thread(target=self.input_thread" in ln
+           for ln in agent_src.splitlines()):
+        problems.append("input_thread is started (user_flag can be set at runtime)")
+    out.append(CheckResult("B1", not problems, "user_flag and custom_prompt initialised to None; input_thread not started"
+                           if not problems else "; ".join(problems)))
 
     # B2
     gct = get_conv_template
@@ -129,9 +134,10 @@ def run_checks(
         nav = {"target_point": None, "command": command_prompt(1, 4, (23.4, -3))}
         hits = []
         for mode, n in nav.items():
-            q = build_query(10.0, gct, 4, n)
+            q = build_query(10.0, gct, 4, n)  # arbitrary probe speed / token count
             hits += [f"{mode}: {t}" for t in _FORBIDDEN_TAGS if t in q]
-        out.append(CheckResult("B2", not hits, "no <SAFETY>/<INSTRUCTION_FOLLOWING> in either mode" if not hits
+        out.append(CheckResult("B2", not hits, "M5 build_query emits no <SAFETY>/<INSTRUCTION_FOLLOWING> in target-point or command mode "
+                               "(agent prefix path covered by B1)" if not hits
                                else "forbidden tags in prompt: " + "; ".join(hits)))
 
     # C1, C2

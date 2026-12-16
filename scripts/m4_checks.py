@@ -26,7 +26,14 @@ def main(argv=None) -> int:
         if not ckpt:
             print("error: pass --hydra-config or set SIMLINGO_CKPT_FILE", file=sys.stderr)
             return 2
-        hydra = Path(ckpt).parents[2] / ".hydra" / "config.yaml"
+        parents = Path(ckpt).parents
+        if len(parents) < 3:
+            print(f"error: SIMLINGO_CKPT_FILE={ckpt!r} needs at least 3 parent directories; pass --hydra-config", file=sys.stderr)
+            return 2
+        hydra = parents[2] / ".hydra" / "config.yaml"
+    if not Path(hydra).is_file():
+        print(f"error: hydra config is not a file: {hydra}", file=sys.stderr)
+        return 2
     results = run_checks(hydra)
     for r in results:
         print(f"{r.name:<4} {'OK  ' if r.ok else 'FAIL'}  {r.detail}")

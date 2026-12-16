@@ -101,3 +101,53 @@ def test_a3_table_covers_all_36():
 def test_a3_detects_divergence(tmp_path, monkeypatch):
     monkeypatch.setattr(C, "command_prompt", lambda c, n, tp: "Command: wrong.")
     assert not _run(tmp_path)["A3"].ok
+
+
+def test_b1_fails_when_input_thread_enabled(tmp_path):
+    root = tmp_path / "sl"
+    (root / "team_code").mkdir(parents=True)
+    (root / "simlingo_training").mkdir()
+    (root / "team_code" / "config_simlingo.py").write_text("self.eval_route_as = 'target_point'\n")
+    (root / "team_code" / "agent_simlingo.py").write_text(
+        "self.user_flag = None\nself.custom_prompt = None\n"
+        "threading.Thread(target=self.input_thread, daemon=True).start()\n"
+    )
+    res = _run(tmp_path, simlingo_root=root)
+    assert not res["B1"].ok and "input_thread" in res["B1"].detail
+
+
+def test_b1_ignores_commented_input_thread(tmp_path):
+    root = tmp_path / "sl"
+    (root / "team_code").mkdir(parents=True)
+    (root / "simlingo_training").mkdir()
+    (root / "team_code" / "config_simlingo.py").write_text("self.eval_route_as = 'target_point'\n")
+    (root / "team_code" / "agent_simlingo.py").write_text(
+        "self.user_flag = None\nself.custom_prompt = None\n"
+        "    # threading.Thread(target=self.input_thread).start()\n"
+    )
+    assert _run(tmp_path, simlingo_root=root)["B1"].ok
+
+
+def test_b2_detail_states_scope(tmp_path):
+    assert "M5 build_query" in _run(tmp_path)["B2"].detail
+
+
+def test_cli_bad_hydra_path_exits_2(tmp_path, capsys):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("m4_checks", Path(C.__file__).parents[2] / "scripts" / "m4_checks.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.main(["--hydra-config", str(tmp_path / "nope.yaml")]) == 2
+    assert "not a file" in capsys.readouterr().err
+
+
+def test_cli_short_ckpt_path_exits_2(monkeypatch, capsys):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("m4_checks", Path(C.__file__).parents[2] / "scripts" / "m4_checks.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setenv("SIMLINGO_CKPT_FILE", "ckpt.pt")
+    assert mod.main([]) == 2
+    assert "SIMLINGO_CKPT_FILE" in capsys.readouterr().err
