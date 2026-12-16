@@ -100,14 +100,35 @@ def test_apt_gradients_reach_aggregation_and_zero_mlp():
     emb = TinyEmbeddings(image_size=8, patch_size=2, hidden_size=8)
     apt = InternViTMultiScalePatchEmbedder(emb, supported_patch_sizes=(2, 4, 8), embedding_mode="apt_dual_path")
     x = _make_image(seed=3)
+
+    # 28 path: first backward with original zero-initialized residual Linear.
     out28 = apt.forward_embeddings(x, patch_size=4).patch_embeds
     loss = out28.square().mean()
     loss.backward()
     assert apt.apt_zero_mlp_28.linear.weight.grad is not None
     assert apt.apt_zero_mlp_28.linear.weight.grad.abs().sum().item() > 0
+    # Conv grad tensor exists on first pass; values may legitimately be all-zero
+    # because the final residual Linear weights are zero-initialized.
+    assert apt.apt_downsample_28.weight.grad is not None
+
+    # Simulate one optimizer update to the zero MLP only (controlled non-zero update).
+    lr = 0.1
+    with torch.no_grad():
+        for p in apt.apt_zero_mlp_28.linear.parameters():
+            assert p.grad is not None
+            p.add_(-lr * p.grad)
+
+    # Clear grads and run second pass: conv should now receive non-zero gradient,
+    # and zero MLP should still receive gradients.
+    apt.zero_grad(set_to_none=True)
+    out28b = apt.forward_embeddings(x, patch_size=4).patch_embeds
+    out28b.square().mean().backward()
     assert apt.apt_downsample_28.weight.grad is not None
     assert apt.apt_downsample_28.weight.grad.abs().sum().item() > 0
+    assert apt.apt_zero_mlp_28.linear.weight.grad is not None
+    assert apt.apt_zero_mlp_28.linear.weight.grad.abs().sum().item() > 0
 
+    # 56 path: same two-stage gradient-flow check.
     apt.zero_grad(set_to_none=True)
     out56 = apt.forward_embeddings(x, patch_size=8).patch_embeds
     out56.square().mean().backward()
@@ -115,3 +136,18 @@ def test_apt_gradients_reach_aggregation_and_zero_mlp():
     assert apt.apt_zero_mlp_56.linear.weight.grad.abs().sum().item() > 0
     assert apt.apt_downsample_56_stage1.weight.grad is not None
     assert apt.apt_downsample_56_stage2.weight.grad is not None
+
+    with torch.no_grad():
+        for p in apt.apt_zero_mlp_56.linear.parameters():
+            assert p.grad is not None
+            p.add_(-lr * p.grad)
+
+    apt.zero_grad(set_to_none=True)
+    out56b = apt.forward_embeddings(x, patch_size=8).patch_embeds
+    out56b.square().mean().backward()
+    assert apt.apt_downsample_56_stage1.weight.grad is not None
+    assert apt.apt_downsample_56_stage1.weight.grad.abs().sum().item() > 0
+    assert apt.apt_downsample_56_stage2.weight.grad is not None
+    assert apt.apt_downsample_56_stage2.weight.grad.abs().sum().item() > 0
+    assert apt.apt_zero_mlp_56.linear.weight.grad is not None
+    assert apt.apt_zero_mlp_56.linear.weight.grad.abs().sum().item() > 0
