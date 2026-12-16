@@ -127,6 +127,15 @@ def _derive_conv(source_conv: Any, *, scale: int) -> Any:
     groups = int(source_conv.groups)
     if ks[0] != ks[1] or st[0] != st[1]:
         raise ValueError(f"Only square kernel/stride supported, got kernel={ks}, stride={st}")
+    source_patch_size = int(ks[0])
+    if ks != (source_patch_size, source_patch_size):
+        raise ValueError(
+            f"source_conv kernel_size {ks} does not match source_patch_size {source_patch_size}"
+        )
+    if st != (source_patch_size, source_patch_size):
+        raise ValueError(
+            f"source_conv stride {st} must equal patch size {source_patch_size} for InternViT patch embedding"
+        )
     if pad != (0, 0):
         # InternViT patch embedding is typically unpadded; keep explicit restriction.
         raise ValueError(f"Expected zero padding for patch embedding, got padding={pad}")
