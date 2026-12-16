@@ -70,6 +70,7 @@ class TinyVisionModel(nn.Module):
     def __init__(self, image_size: int = 8, patch_size: int = 2, hidden_size: int = 4):
         super().__init__()
         self.embeddings = TinyEmbeddings(image_size=image_size, patch_size=patch_size, hidden_size=hidden_size)
+        self.encoder = nn.Identity()
 
 
 def _manual_avg_of_fine_patch_embeds(pixel_values, fine_conv: nn.Conv2d, coarse_patch: int, fine_patch: int):
