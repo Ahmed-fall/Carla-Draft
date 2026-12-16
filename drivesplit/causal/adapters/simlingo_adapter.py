@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
@@ -274,11 +275,19 @@ class SimLingoAdapter:
     def _action_from(self, input_embeds: torch.Tensor, di: Any) -> Action:
         """driving.py:154-162: append the action queries, one full forward, read the heads."""
         m = self.model
-        inputs_driving = m.adaptors.driving(di)
+        driving = m.adaptors.driving
+        inputs_driving = driving(di)
         concat = torch.cat((input_embeds, inputs_driving["inputs"][0].unsqueeze(0)), dim=1)
         features, logits = m.language_model.forward(concat)
         n = inputs_driving["inputs"].size(1)
-        preds = m.adaptors.driving.get_predictions(features[:, -n:], logits[:, -n:])
+        with ExitStack() as hooks:
+            if features.is_cuda and torch.are_deterministic_algorithms_enabled():
+                # The pinned PyTorch lacks a deterministic float CUDA cumsum. SimLingo runs
+                # cumsum immediately after each head, so move just those small outputs to CPU.
+                for name in driving.order:
+                    handle = driving.heads[name].register_forward_hook(lambda _m, _args, output: output.cpu())
+                    hooks.callback(handle.remove)
+            preds = driving.get_predictions(features[:, -n:], logits[:, -n:])
         return Action(q_p=preds["route"], q_w=preds["speed_wps"])
 
     def _rollout(self, action: Action, text: str, ids: List[int], eos: int, prep: Prepared) -> Rollout:

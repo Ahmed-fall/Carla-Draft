@@ -39,13 +39,12 @@ import numpy as np
 
 from drivesplit.causal import command as CMD
 from drivesplit.causal import donors as D
-from drivesplit.causal import ego
-from drivesplit.causal.follow_through import FollowThroughRule
-from drivesplit.causal.follow_through import lateral as lateral_follow_through
+from drivesplit.causal import ego, vision
 from drivesplit.causal import labels as L
 from drivesplit.causal import text as T
-from drivesplit.causal import vision
 from drivesplit.causal.adapters.base import Rollout
+from drivesplit.causal.follow_through import FollowThroughRule
+from drivesplit.causal.follow_through import lateral as lateral_follow_through
 from drivesplit.causal.io import frame_row
 from drivesplit.causal.metrics import (
     BOOTSTRAP_METHOD,
@@ -195,6 +194,10 @@ def run_phase1_frame(
 
     prep0 = adapter.prepare(record)
     clean_mask = prep0.split_mask
+    if clean_mask is None and mask_mode != "none":
+        selector = getattr(adapter, "free_mask", None)
+        if selector is not None:
+            clean_mask = selector(prep0, 0)
     if condition == "clean":
         prep, base_mask = prep0, (None if mask_mode == "none" else clean_mask)
     else:
