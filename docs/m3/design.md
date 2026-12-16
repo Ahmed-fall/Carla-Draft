@@ -201,7 +201,12 @@ APT by 10.3-10.6 points (CI lower bound > 8 on every seed). Real SimLingo: pendi
 * **M2:** your `SplitDecisionHead` is permutation-equivariant over regions (D.3). M3 wraps it without
   editing your file and loads your warm-started weights unchanged; if you change the head, keep
   `in_proj`, `cond_mlp`, `cross_attn`, `out_head`. M3 needs your 56 px embedder
-  (`forward_patch_embeds(patch_size=56)`) for `policy.encoder=m2_internvit`.
+  (`forward_patch_embeds(patch_size=56)`) for `policy.encoder=m2_internvit`. Merge check (M2 branch
+  `vision/` copied onto the M3 branch, CPU): M3's tests pass, M3's token assembly equals your
+  `select_multiscale_quadtree` bit for bit, and `check_interface.py` passes with `drivesplit` on your
+  `MultiScaleSplitVision`. Unrelated to M3: `tests/test_m2_multiscale_embeddings.py::
+  test_dense_14_path_matches_original_and_reference` fails on your own branch too (the fake vision
+  model in the test has no `.encoder`).
 * **M4:** the APT selector in `policy/baselines.py` is a selection-level control with your bin count;
   your APT vision module remains the reference baseline.
 * **M5:** `m5_bridge.m5_cell_adapter_factory(policy)` plugs the policy into `run_grid.main`; `free_mask`
