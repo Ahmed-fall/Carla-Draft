@@ -101,12 +101,30 @@ def build_sparse_positional_embeddings(
     bsz, n, d = selected_patch_embeds.shape
     device = selected_patch_embeds.device
     dtype = selected_patch_embeds.dtype
+
+    # Validate metadata shapes to avoid silent mis-indexing.
+    for _name, _t in (
+        ("selected_patch_size", selected_patch_size),
+        ("selected_row", selected_row),
+        ("selected_col", selected_col),
+    ):
+        if not hasattr(_t, "ndim") or _t.ndim != 2 or tuple(_t.shape) != (bsz, n):
+            raise ValueError(
+                f"{_name} must have shape {(bsz, n)} to match selected_patch_embeds, got {getattr(_t, 'shape', None)}"
+            )
+
     cls_pos = cls_pos_embed
     if cls_pos.ndim == 2:
         cls_pos = cls_pos.unsqueeze(0)
+    if cls_pos.ndim != 3:
+        raise ValueError(f"cls_pos_embed must be [1,1,D] or [B,1,D]-compatible, got shape {getattr(cls_pos, 'shape', None)}")
     if cls_pos.shape[0] == 1 and bsz > 1:
         cls_pos = cls_pos.expand(bsz, -1, -1)
+    if cls_pos.shape[0] != bsz:
+        raise ValueError(f"cls_pos_embed batch dim {cls_pos.shape[0]} does not match batch size {bsz}")
     cls_pos = _to_device_dtype(cls_pos[:, :1, :], device=device, dtype=dtype)
+    if cls_pos.shape[-1] != d:
+        raise ValueError(f"cls_pos_embed hidden dim {cls_pos.shape[-1]} does not match token dim {d}")
 
     cls_tok = None
     if cls_token_embed is not None:
@@ -152,8 +170,23 @@ def build_sparse_positional_embeddings(
             pos_full = pos_embed_by_patch_size[ps]
             if pos_full.ndim == 2:
                 pos_full = pos_full.unsqueeze(0)
-            pos_b = pos_full[0] if pos_full.shape[0] == 1 else pos_full[b]
+            if pos_full.ndim != 3:
+                raise ValueError(
+                    f"pos_embed for patch_size={ps} must be [1,1+H*W,D] or [B,1+H*W,D], got shape {getattr(pos_full, 'shape', None)}"
+                )
+            if pos_full.shape[0] == 1 and bsz > 1:
+                pos_b = pos_full[0]
+            elif pos_full.shape[0] == bsz:
+                pos_b = pos_full[b]
+            else:
+                raise ValueError(
+                    f"pos_embed for patch_size={ps} batch dim {pos_full.shape[0]} does not match batch size {bsz}"
+                )
             pos_b = _to_device_dtype(pos_b, device=device, dtype=dtype)
+            if pos_b.ndim != 2 or pos_b.shape[-1] != d:
+                raise ValueError(
+                    f"pos_embed for patch_size={ps} must have hidden dim {d}, got shape {tuple(pos_b.shape)}"
+                )
             patch_pos = pos_b[1 + idx]
             toks.append(selected_patch_embeds[b, i] + patch_pos)
         if not toks:
@@ -229,8 +262,18 @@ def project_dense_tokens(
 ) -> Any:
     """Original dense projection path for full 14-grid only."""
     _require_torch()
+    if not hasattr(spatial_tokens, "ndim") or spatial_tokens.ndim != 3:
+        raise ValueError(f"spatial_tokens must be [B,N,D], got {getattr(spatial_tokens, 'shape', None)}")
     gh, gw = grid_hw
+    gh = int(gh); gw = int(gw)
+    if gh <= 0 or gw <= 0:
+        raise ValueError(f"grid_hw must be positive, got {(gh, gw)}")
     bsz = spatial_tokens.shape[0]
+    expected_n = gh * gw
+    if int(spatial_tokens.shape[1]) != expected_n:
+        raise ValueError(
+            f"spatial_tokens token count {int(spatial_tokens.shape[1])} does not match grid_hw {grid_hw} (expected {expected_n})"
+        )
     grid = spatial_tokens.reshape(bsz, gh, gw, spatial_tokens.shape[-1])
     pixel_shuffled = pixel_shuffle_fn(grid)
     pixel_shuffled_tokens = pixel_shuffled.reshape(pixel_shuffled.shape[0], -1, pixel_shuffled.shape[-1])
@@ -326,9 +369,24 @@ def project_mixed_scale_tokens(
 
     bsz, n, d = spatial_tokens.shape
     gh, gw = grid_hw
+    gh = int(gh); gw = int(gw)
     if gh % 2 != 0 or gw % 2 != 0:
         return None, "blocked_invalid_grid_for_pixel_shuffle"
     out_h, out_w = gh // 2, gw // 2
+
+    # Validate metadata shape alignment up front for clear errors.
+    for _name, _t in (
+        ("area_k", area_k),
+        ("token_patch_size", token_patch_size),
+        ("token_row", token_row),
+        ("token_col", token_col),
+        ("token_height", token_height),
+        ("token_width", token_width),
+    ):
+        if not hasattr(_t, "ndim") or _t.ndim != 2 or tuple(_t.shape) != (bsz, n):
+            raise ValueError(
+                f"{_name} must have shape {(bsz, n)} to match spatial_tokens, got {getattr(_t, 'shape', None)}"
+            )
 
     # Validate metadata up front (also for all-dense fast path).
     for b in range(bsz):
