@@ -58,6 +58,7 @@ patchifier:
   warmstart_lr: 3.0e-4
   warmstart_rho: 0.70
   pack_variable_length: true
+  use_patch28_mixed_scale_adapter: false  # Opt-in: mixed 14px+28px projection (28 uses Patch28ToMLP1Adapter; 56 rejected)
 
 # Member 3: Dynamic Budget Policy (PPO + Kinematic Corridor)
 policy:

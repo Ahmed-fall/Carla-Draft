@@ -295,20 +295,25 @@ def project_mixed_scale_tokens(
     token_width: Any,         # [B,N] width in fine-grid units
     grid_hw: Tuple[int, int], # fine grid (H,W), e.g. (32,32)
     mlp1: Any,
+    patch28_adapter: Optional[Any] = None,
 ) -> Tuple[Optional[Any], str]:
-    """Project mixed-scale 14/28/56 spatial tokens through pretrained MLP1.
+    """Project mixed-scale spatial tokens through pretrained MLP1.
 
-    Exactness:
+    Exactness / semantics:
     - Full dense 14-grid row-major: mathematically identical to original dense path
       (delegates to `project_dense_tokens`).
     - Mixed-scale 2x2 fine groups fully covered by four 14px tokens: exact per-group
       assembly in original InternVL v2 pixel-shuffle channel order, then original MLP1.
-    - Groups covered by a single 28px/56px token: NOT mathematically equivalent to
-      original 4-fine-token pixel-shuffle input. We apply an explicit, documented
-      coarse expansion (repeat the 1024-d token into the 4 shuffle slots to form a
-      4096-d MLP1 input) and then apply the original pretrained MLP1. This preserves
-      pretrained MLP1 weights/semantics as much as possible but is NOT exact to the
-      dense fine-token projection. It is labeled via projection_mode.
+    - Groups covered by a single 28px token:
+      - if `patch28_adapter` is provided (new opt-in mixed path): apply learned
+        Patch28ToMLP1Adapter tokenwise (1024->4096) as a pre-MLP1 approximation,
+        then apply original pretrained frozen MLP1 (4096->896). NOT dense-equivalent.
+      - if `patch28_adapter` is None (legacy fallback): explicit uniform expansion
+        (repeat 1024-d token into 4 shuffle slots) then original MLP1. NOT dense-
+        equivalent; preserved only for backward-compatible fallback behavior.
+    - Groups covered by a single 56px token:
+      - if `patch28_adapter` is provided: explicitly rejected (unsupported).
+      - if `patch28_adapter` is None: legacy uniform expansion (non-equivalent).
 
     Returns (projected_tokens, projection_mode). projected_tokens is [B, M, D_out]
     where M = (grid_h/2)*(grid_w/2).
@@ -358,6 +363,7 @@ def project_mixed_scale_tokens(
             c = int(token_col[b, i].item())
             th = int(token_height[b, i].item())
             tw = int(token_width[b, i].item())
+            ak = int(area_k[b, i].item())
             # Basic validity checks.
             if ps not in (14, 28, 56):
                 raise ValueError(f"Unsupported token_patch_size {ps} at sample {b}, index {i}")
@@ -365,6 +371,10 @@ def project_mixed_scale_tokens(
                 raise ValueError(f"Token row/col ({r},{c}) not aligned to patch_size {ps}")
             if th != ps // 14 or tw != ps // 14:
                 raise ValueError(f"Token height/width ({th},{tw}) inconsistent with patch_size {ps}")
+            if ak != th * tw:
+                raise ValueError(f"Token area_k {ak} inconsistent with height/width ({th},{tw}) at sample {b}, index {i}")
+            if r < 0 or c < 0 or (r + th) > gh or (c + tw) > gw:
+                raise ValueError(f"Token row/col/size ({r},{c},{th},{tw}) out of bounds for grid {grid_hw} at sample {b}, index {i}")
             key = (r, c)
             if key in key_to_idx:
                 raise ValueError(f"Duplicate token at row/col {key} for sample {b}")
@@ -407,16 +417,31 @@ def project_mixed_scale_tokens(
                     # Exact case: 4 fine 14px tokens in pixel-shuffle channel order.
                     parts = [spatial_tokens[b, idxs[k]] for k in range(4)]
                     group_4096 = torch.cat(parts, dim=-1)
-                elif len(unique) == 1 and pss[0] in (28, 56):
-                    # One coarse token covers this whole 2x2 group.
-                    # Not mathematically equivalent to 4 fine tokens; explicit uniform expansion.
+                elif len(unique) == 1 and pss[0] == 28:
+                    tok = spatial_tokens[b, unique[0]]
+                    if patch28_adapter is not None:
+                        # Learned approximation: 1024-d 28px token -> 4096-d pre-MLP1 via
+                        # existing Patch28ToMLP1Adapter, then frozen MLP1 applied below.
+                        used_non_equivalent_coarse = True
+                        group_4096 = patch28_adapter(tok.unsqueeze(0).unsqueeze(0)).reshape(-1)
+                    else:
+                        # Legacy non-equivalent fallback (backward-compatible only).
+                        used_non_equivalent_coarse = True
+                        group_4096 = torch.cat([tok, tok, tok, tok], dim=-1)
+                elif len(unique) == 1 and pss[0] == 56:
+                    if patch28_adapter is not None:
+                        raise ValueError(
+                            f"56px token is unsupported in mixed 14+28 Patch-28 adapter projection "
+                            f"(sample {b}, out_cell {(oh,ow)}). No validated 56px adapter exists."
+                        )
+                    # Legacy non-equivalent fallback (backward-compatible only).
                     used_non_equivalent_coarse = True
                     tok = spatial_tokens[b, unique[0]]
                     group_4096 = torch.cat([tok, tok, tok, tok], dim=-1)
                 else:
                     raise ValueError(
                         f"Unsupported mixed-scale group ownership at sample {b}, out_cell {(oh,ow)}: "
-                        f"owners={owners}. Expected 4x14 or one 28/56 covering full group."
+                        f"owners={owners}. Expected 4x14, one 28 covering full group, or one 56 covering full group (legacy only)."
                     )
                 if group_4096.shape[-1] != d * 4:
                     raise RuntimeError(f"Expected group feature dim {d*4}, got {tuple(group_4096.shape)}")
@@ -429,5 +454,8 @@ def project_mixed_scale_tokens(
     # Apply original pretrained MLP1 per sample/batch.
     batched = torch.stack(out_batches, dim=0)  # [B,M,4096]
     projected = mlp1(batched)
-    mode = "mixed_scale_uniform_coarse_expand_plus_mlp1_non_equivalent_coarse" if used_non_equivalent_coarse else "mixed_scale_exact_14_groups_plus_mlp1"
+    if patch28_adapter is None:
+        mode = "mixed_scale_uniform_coarse_expand_plus_mlp1_non_equivalent_coarse" if used_non_equivalent_coarse else "mixed_scale_exact_14_groups_plus_mlp1"
+    else:
+        mode = "mixed_scale_exact14_plus_learned28_patch28adapter_plus_frozen_mlp1" if used_non_equivalent_coarse else "mixed_scale_exact_14_groups_plus_mlp1"
     return projected, mode

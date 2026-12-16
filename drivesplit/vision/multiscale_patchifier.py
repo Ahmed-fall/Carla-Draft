@@ -297,6 +297,10 @@ class MultiScaleSplitVision(BaseVisionModule):
         # New opt-in: Patch-28 [B,256,1024] -> learned adapter [B,256,4096] -> frozen mlp1 -> [B,256,896].
         # Disabled by default; restricted to fixed Patch-28/rho=1.0 case.
         self.use_patch28_mlp1_adapter = bool(p_cfg.get("use_patch28_mlp1_adapter", False))
+        # New opt-in: mixed 14px+28px projection. 14px groups use exact dense-equivalent
+        # assembly + frozen MLP1; 28px groups use learned Patch28ToMLP1Adapter + frozen MLP1.
+        # 56px is explicitly rejected. Default False; does not affect fixed all-28 path.
+        self.use_patch28_mixed_scale_adapter = bool(p_cfg.get("use_patch28_mixed_scale_adapter", False))
         self.select_layer = int(p_cfg.get("select_layer", -1))
         self.sparse_projection_adapter = sparse_projection_adapter
         if self.sparse_projection_adapter is None and self.use_sparse_projection_adapter:
@@ -307,7 +311,7 @@ class MultiScaleSplitVision(BaseVisionModule):
                 out_dim=adapter_out_dim,
             )
         self.patch28_mlp1_adapter = patch28_mlp1_adapter
-        if self.patch28_mlp1_adapter is None and self.use_patch28_mlp1_adapter:
+        if self.patch28_mlp1_adapter is None and (self.use_patch28_mlp1_adapter or self.use_patch28_mixed_scale_adapter):
             patch28_in_dim = int(p_cfg.get("patch28_mlp1_adapter_in_dim", self.embed_dim))
             patch28_out_dim = int(p_cfg.get("patch28_mlp1_adapter_out_dim", self.embed_dim * 4))
             self.patch28_mlp1_adapter = Patch28ToMLP1Adapter(
@@ -461,25 +465,46 @@ class MultiScaleSplitVision(BaseVisionModule):
                 mlp1=self.mlp1,
             )
             # Task 1: if dense guard blocked mixed-scale case, use explicit mixed-scale
-            # projection path that preserves original MLP1 for exact 14-groups and uses a
-            # documented non-equivalent coarse expansion for 28/56 groups.
+            # projection path. Default legacy fallback keeps prior behavior (non-equivalent
+            # coarse expansion for 28/56) for backward compatibility. New opt-in uses
+            # Patch28ToMLP1Adapter for 28px groups and rejects 56px.
             if projected is None and projection_mode == "blocked_sparse_mixed_scale_no_dense_pixel_shuffle" and (not self.use_patch28_mlp1_adapter) and (not self.use_sparse_projection_adapter):
-                projected, projection_mode = project_mixed_scale_tokens(
-                    spatial_tokens=hidden_states,
-                    area_k=area_k,
-                    token_patch_size=token_patch_size,
-                    token_row=token_row,
-                    token_col=token_col,
-                    token_height=token_height,
-                    token_width=token_width,
-                    grid_hw=fine_hw,
-                    mlp1=self.mlp1,
-                )
+                if self.use_patch28_mixed_scale_adapter:
+                    if self.patch28_mlp1_adapter is None:
+                        raise RuntimeError("use_patch28_mixed_scale_adapter=True requires a patch28_mlp1_adapter")
+                    projected, projection_mode = project_mixed_scale_tokens(
+                        spatial_tokens=hidden_states,
+                        area_k=area_k,
+                        token_patch_size=token_patch_size,
+                        token_row=token_row,
+                        token_col=token_col,
+                        token_height=token_height,
+                        token_width=token_width,
+                        grid_hw=fine_hw,
+                        mlp1=self.mlp1,
+                        patch28_adapter=self.patch28_mlp1_adapter,
+                    )
+                else:
+                    projected, projection_mode = project_mixed_scale_tokens(
+                        spatial_tokens=hidden_states,
+                        area_k=area_k,
+                        token_patch_size=token_patch_size,
+                        token_row=token_row,
+                        token_col=token_col,
+                        token_height=token_height,
+                        token_width=token_width,
+                        grid_hw=fine_hw,
+                        mlp1=self.mlp1,
+                    )
 
         pre_mlp1_tokens = None
 
         # New opt-in: Patch-28 [B,N,1024] -> learned adapter [B,N,4096] -> frozen mlp1 [B,N,896].
         # Restricted to fixed full Patch-28 grid (rho=1.0 / all 28 tokens).
+        if self.use_patch28_mlp1_adapter and self.use_patch28_mixed_scale_adapter:
+            raise RuntimeError("use_patch28_mlp1_adapter and use_patch28_mixed_scale_adapter cannot both be enabled (ambiguous projection path)")
+        if self.use_patch28_mixed_scale_adapter and self.use_sparse_projection_adapter:
+            raise RuntimeError("use_patch28_mixed_scale_adapter and use_sparse_projection_adapter cannot both be enabled (ambiguous projection path)")
         if self.use_patch28_mlp1_adapter:
             if self.use_sparse_projection_adapter:
                 raise RuntimeError("use_patch28_mlp1_adapter and use_sparse_projection_adapter cannot both be enabled (ambiguous projection path)")
@@ -552,7 +577,7 @@ class MultiScaleSplitVision(BaseVisionModule):
             else:
                 projected = self.sparse_projection_adapter(hidden_states)
                 projection_mode = "sparse_projection_adapter"
-        return {
+        result = {
             "enabled": True,
             "cls_tokens": cls_tokens,
             "hidden_states": hidden_states,
@@ -569,6 +594,20 @@ class MultiScaleSplitVision(BaseVisionModule):
             "token_width": token_width,
             "area_k": area_k,
         }
+        if projection_mode in (
+            "mixed_scale_exact14_plus_learned28_patch28adapter_plus_frozen_mlp1",
+            "mixed_scale_exact_14_groups_plus_mlp1",
+            "mixed_scale_uniform_coarse_expand_plus_mlp1_non_equivalent_coarse",
+        ):
+            # Diagnostic counts from token metadata (batch 0 representative when stacked).
+            ps = token_patch_size[0] if hasattr(token_patch_size, "ndim") and token_patch_size.ndim == 2 else token_patch_size
+            n14 = int((ps == 14).sum().item()) if hasattr(ps, "numel") else 0
+            n28 = int((ps == 28).sum().item()) if hasattr(ps, "numel") else 0
+            n56 = int((ps == 56).sum().item()) if hasattr(ps, "numel") else 0
+            result["mixed_projection_num_exact_14_groups"] = n14 // 4
+            result["mixed_projection_num_learned_28_groups"] = n28
+            result["mixed_projection_num_56_tokens_rejected_or_unsupported"] = n56
+        return result
 
     def forward(
         self,
@@ -741,6 +780,13 @@ class MultiScaleSplitVision(BaseVisionModule):
             if encoder_info.get("pre_mlp1_tokens") is not None:
                 # New Patch-28 adapter pre-MLP1 features [B,N,4096] (before frozen mlp1).
                 aux_timing["patch28_pre_mlp1_tokens"] = encoder_info.get("pre_mlp1_tokens")
+            for k in (
+                "mixed_projection_num_exact_14_groups",
+                "mixed_projection_num_learned_28_groups",
+                "mixed_projection_num_56_tokens_rejected_or_unsupported",
+            ):
+                if k in encoder_info:
+                    aux_timing[k] = encoder_info[k]
         if cu_seqlens is not None:
             aux_timing["cu_seqlens"] = cu_seqlens
             aux_timing["max_seqlen"] = int(max_seqlen)
