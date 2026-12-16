@@ -19,8 +19,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--index-csv", type=Path, required=True, help="M6 frame_index.csv")
     ap.add_argument("--out", type=Path, default=None, help="default: calibration.audit.frames_csv")
-    ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--config", type=Path, default=Path("config.yaml"))
+    ap.add_argument("--seed", type=int, default=None, help="default: experiment.default_seed")
+    ap.add_argument("--config", type=Path, default=REPO / "config.yaml")
     args = ap.parse_args(argv)
 
     if not args.index_csv.is_file():
@@ -29,12 +29,14 @@ def main(argv=None) -> int:
     if not args.config.is_file():
         print(f"error: config is not a file: {args.config}", file=sys.stderr)
         return 2
-    audit = load_config(args.config)["calibration"]["audit"]
-    out = args.out if args.out is not None else Path(audit["frames_csv"])
+    cfg = load_config(args.config)
+    audit = cfg["calibration"]["audit"]
+    seed = args.seed if args.seed is not None else int(cfg["experiment"]["default_seed"])
+    out = REPO / (args.out if args.out is not None else Path(audit["frames_csv"]))  # absolute paths pass through
 
     try:
         frames, counts = sample_junction_frames(
-            args.index_csv, audit["junction_bins_m"], int(audit["n_frames"]), args.seed
+            args.index_csv, audit["junction_bins_m"], int(audit["n_frames"]), seed
         )
     except KeyError as exc:
         print(f"error: {exc}", file=sys.stderr)
