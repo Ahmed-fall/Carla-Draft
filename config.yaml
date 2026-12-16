@@ -54,6 +54,8 @@ patchifier:
   decision_head_dim: 192               # Targets ~1.1M-parameter cross-attention decision head
   decision_head_heads: 4
   decision_head_layers: 2
+  decision_head_split_attn_dim: 192    # Faithful SPLIT head attention bottleneck (paper-faithful Q/K/V structure)
+  decision_head_split_mlp_dim: 152     # Faithful SPLIT head MLP hidden dim; 192/152 => ~1.1M params
   warmstart_epochs: 1
   warmstart_lr: 3.0e-4
   warmstart_rho: 0.70

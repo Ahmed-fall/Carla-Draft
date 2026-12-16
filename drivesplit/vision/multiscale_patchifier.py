@@ -314,6 +314,7 @@ class MultiScaleSplitVision(BaseVisionModule):
             dropout=float(p_cfg.get("decision_head_dropout", 0.0)),
             use_driving_context=self.decision_head_use_driving_context,
             context_dim=int(p_cfg.get("decision_head_context_dim", 3)),
+            attn_proj_dim=int(p_cfg.get("decision_head_split_attn_dim", self.embed_dim)),
         )
         self.pack_varlen = bool(p_cfg.get("pack_variable_length", False))
         # Explicit opt-in only. Default preserves existing behavior.

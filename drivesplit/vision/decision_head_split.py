@@ -42,22 +42,32 @@ class SplitDecisionHeadSPLIT(nn.Module if nn is not None else object):  # type: 
         dropout: float = 0.0,
         use_driving_context: bool = False,
         context_dim: int = 0,
+        attn_proj_dim: Optional[int] = None,
     ) -> None:
         _require_torch()
         super().__init__()  # type: ignore[misc]
         self.embed_dim = int(embed_dim)
         self.num_heads = int(num_heads)
         self.mlp_hidden_dim = int(mlp_hidden_dim) if mlp_hidden_dim is not None else int(embed_dim)
+        self.attn_proj_dim = int(attn_proj_dim) if attn_proj_dim is not None else int(embed_dim)
         self.use_driving_context = bool(use_driving_context)
         self.context_dim = int(context_dim)
 
-        if self.embed_dim % self.num_heads != 0:
-            raise ValueError(f"embed_dim={self.embed_dim} must be divisible by num_heads={self.num_heads}")
+        if self.embed_dim <= 0:
+            raise ValueError(f"embed_dim must be > 0, got {self.embed_dim}")
+        if self.num_heads <= 0:
+            raise ValueError(f"num_heads must be > 0, got {self.num_heads}")
+        if self.attn_proj_dim <= 0:
+            raise ValueError(f"attn_proj_dim must be > 0, got {self.attn_proj_dim}")
+        if self.attn_proj_dim % self.num_heads != 0:
+            raise ValueError(
+                f"attn_proj_dim={self.attn_proj_dim} must be divisible by num_heads={self.num_heads}"
+            )
 
-        self.q_proj = nn.Linear(self.embed_dim, self.embed_dim)
-        self.k_proj = nn.Linear(self.embed_dim, self.embed_dim)
-        self.v_proj = nn.Linear(self.embed_dim, self.embed_dim)
-        self.attn_out = nn.Linear(self.embed_dim, self.embed_dim)
+        self.q_proj = nn.Linear(self.embed_dim, self.attn_proj_dim)
+        self.k_proj = nn.Linear(self.embed_dim, self.attn_proj_dim)
+        self.v_proj = nn.Linear(self.embed_dim, self.attn_proj_dim)
+        self.attn_out = nn.Linear(self.attn_proj_dim, self.embed_dim)
         self.attn_dropout = nn.Dropout(float(dropout))
 
         mlp_in = self.embed_dim * 2
@@ -113,12 +123,14 @@ class SplitDecisionHeadSPLIT(nn.Module if nn is not None else object):  # type: 
 
         b, p, d = parent_embeds.shape
         c = child_embeds.shape[2]
+        attn_dim = self.attn_proj_dim
+        head_dim = attn_dim // self.num_heads
         # Flatten parents into batch dimension; each parent attends only to its own 4 children.
-        q = self.q_proj(parent_embeds).reshape(b * p, 1, self.num_heads, d // self.num_heads).transpose(1, 2)
-        k = self.k_proj(child_embeds).reshape(b * p, c, self.num_heads, d // self.num_heads).transpose(1, 2)
-        v = self.v_proj(child_embeds).reshape(b * p, c, self.num_heads, d // self.num_heads).transpose(1, 2)
+        q = self.q_proj(parent_embeds).reshape(b * p, 1, self.num_heads, head_dim).transpose(1, 2)
+        k = self.k_proj(child_embeds).reshape(b * p, c, self.num_heads, head_dim).transpose(1, 2)
+        v = self.v_proj(child_embeds).reshape(b * p, c, self.num_heads, head_dim).transpose(1, 2)
 
-        attn_scores = torch.matmul(q, k.transpose(-2, -1)) / ((d // self.num_heads) ** 0.5)  # [B*P,H,1,C]
+        attn_scores = torch.matmul(q, k.transpose(-2, -1)) / (head_dim ** 0.5)  # [B*P,H,1,C]
         if child_valid_mask is not None:
             mask = child_valid_mask.reshape(b * p, 1, 1, c)
             if mask.dtype != torch.bool:
@@ -134,8 +146,8 @@ class SplitDecisionHeadSPLIT(nn.Module if nn is not None else object):  # type: 
 
         attn = torch.softmax(attn_scores, dim=-1)
         attn = self.attn_dropout(attn)
-        ctx = torch.matmul(attn, v)  # [B*P,H,1, Dh]
-        ctx = ctx.transpose(1, 2).reshape(b * p, 1, d).squeeze(1)
+        ctx = torch.matmul(attn, v)  # [B*P,H,1,head_dim]
+        ctx = ctx.transpose(1, 2).reshape(b * p, 1, attn_dim).squeeze(1)
         ctx = self.attn_out(ctx)
         parent_flat = parent_embeds.reshape(b * p, d)
         feat = torch.cat([parent_flat, ctx], dim=-1)
