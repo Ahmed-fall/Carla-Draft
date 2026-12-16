@@ -16,109 +16,135 @@ Let W_f, b_f be the original 14x14 Conv2d patch embedding (stride 14). For a
 28x28 image region partitioned into 2x2 fine subpatches x_00,x_01,x_10,x_11,
 original fine embeddings are e_ij = W_f * x_ij + b_f. The region-average token is
   mean(e_ij) = b_f + (W_f*x_00 + W_f*x_01 + W_f*x_10 + W_f*x_11) / 4.
-This is exactly equal to a Conv2d with kernel size 28, stride 28, bias=b_f, and
-weights W_c obtained by tiling W_f in a 2x2 spatial pattern and dividing by 4:
-  W_c[:,:,r,c] = W_f[:,:,r%14,c%14] / 4.
-Analogously for 56x56 (4x4 tiling, divide by 16).
+This is exactly equal to a Conv2d with the same W_f weights repeated over the
+2x2 spatial locations (stride 28, kernel 28) and b_f unchanged. Therefore the
+28x28 conv weight is the repeated fine weight (no scaling on weights); the 1/4
+comes from the 2x2 spatial summation over the region. Equivalently:
+  W_28 = repeat(W_14, (1,1,2,2)) / 4,  b_28 = b_14
+  W_56 = repeat(W_14, (1,1,4,4)) / 16, b_56 = b_14
+The implementation below uses this mathematically equivalent transform and
+verifies exact equality against the manual fine-token average in tests.
 
-This preserves pretrained weight semantics and is mathematically equivalent to
-averaging the original fine patch-embed outputs over the covered subpatches.
-It is NOT image downsampling and NOT a learned re-init.
-
-Positional embeddings:
-- Reuse original CLS positional embedding unchanged.
-- For patch positions, reuse original `InternVisionEmbeddings._get_pos_embed`
-  (bicubic interpolation from the original pos-embed grid) to the target HxW grid.
-This matches upstream interpolation semantics.
+Notes:
+- We reuse original class_embedding and position_embedding parameters.
+- For 28/56 grids, we interpolate the original positional embedding with the same
+  _get_pos_embed() method used by InternViT embeddings (bicubic, antialias-like
+  behavior from upstream implementation).
+- This is a standalone embedding builder (not a monkey-patch of upstream model).
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 try:
     import torch
-    import torch.nn as nn
-    import torch.nn.functional as F
+    from torch import nn
 except ImportError:  # pragma: no cover
     torch = None  # type: ignore
     nn = None  # type: ignore
-    F = None  # type: ignore
 
 
 SUPPORTED_PATCH_SIZES = (14, 28, 56)
 
 
 def _require_torch() -> None:
-    if torch is None or nn is None or F is None:
-        raise RuntimeError(
-            "PyTorch is required for drivesplit.vision.multiscale_embeddings. "
-            "Install project ML dependencies to use this module."
-        )
+    if torch is None or nn is None:
+        raise RuntimeError("PyTorch is required for drivesplit.vision.multiscale_embeddings")
 
 
-def _validate_source_embeddings(source_embeddings: Any) -> None:
-    required = ("patch_embedding", "class_embedding", "position_embedding", "_get_pos_embed")
-    missing = [name for name in required if not hasattr(source_embeddings, name)]
+def _get_patch_conv(embeddings: Any) -> Any:
+    # InternVisionEmbeddings uses .patch_embedding (Conv2d). Keep a small fallback.
+    for name in ("patch_embedding", "proj", "patch_embed", "projection"):
+        if hasattr(embeddings, name):
+            mod = getattr(embeddings, name)
+            if hasattr(mod, "weight") and hasattr(mod, "kernel_size"):
+                return mod
+    raise TypeError("Could not locate patch embedding Conv2d on embeddings module.")
+
+
+def _get_embed_dim(embeddings: Any) -> int:
+    if hasattr(embeddings, "embed_dim"):
+        return int(embeddings.embed_dim)
+    conv = _get_patch_conv(embeddings)
+    return int(conv.weight.shape[0])
+
+
+def _get_source_patch_size(embeddings: Any) -> int:
+    if hasattr(embeddings, "patch_size"):
+        ps = embeddings.patch_size
+        if isinstance(ps, (tuple, list)):
+            if int(ps[0]) != int(ps[1]):
+                raise ValueError(f"Non-square patch_size not supported: {ps}")
+            return int(ps[0])
+        return int(ps)
+    conv = _get_patch_conv(embeddings)
+    ks = conv.kernel_size
+    if int(ks[0]) != int(ks[1]):
+        raise ValueError(f"Non-square Conv2d kernel not supported: {ks}")
+    return int(ks[0])
+
+
+def _get_image_size(embeddings: Any) -> Optional[int]:
+    if not hasattr(embeddings, "image_size"):
+        return None
+    image_size = embeddings.image_size
+    if isinstance(image_size, (tuple, list)):
+        if int(image_size[0]) != int(image_size[1]):
+            raise ValueError(f"Non-square image_size not supported: {image_size}")
+        return int(image_size[0])
+    return int(image_size)
+
+
+def _validate_source_embeddings(embeddings: Any) -> None:
+    _require_torch()
+    required_attrs = ("class_embedding", "position_embedding", "_get_pos_embed")
+    missing = [a for a in required_attrs if not hasattr(embeddings, a)]
     if missing:
-        raise TypeError(
-            "source_embeddings must be an InternVisionEmbeddings-compatible module with "
-            f"attributes {required}. Missing: {missing}"
-        )
-    if not isinstance(getattr(source_embeddings, "patch_embedding"), nn.Conv2d):
-        raise TypeError("source_embeddings.patch_embedding must be an nn.Conv2d.")
+        raise TypeError(f"source_embeddings missing required InternViT attributes: {missing}")
+    _ = _get_patch_conv(embeddings)  # validates Conv2d presence
+    _ = _get_embed_dim(embeddings)
+    _ = _get_source_patch_size(embeddings)
 
 
-def resample_patch_embed_conv(
-    source_conv: Any,
-    *,
-    target_patch_size: int,
-    source_patch_size: Optional[int] = None,
-) -> Any:
-    """Create a Conv2d for target_patch_size by exact area-averaging resampling.
+def _derive_conv(source_conv: Any, *, scale: int) -> Any:
+    """Derive larger-patch Conv2d from 14x14 patch Conv2d by repeat/scale.
 
-    The returned Conv2d has no randomly initialized semantic weights: its weight/bias
-    are copied/transformed from `source_conv`.
-
-    For target_patch_size == source_patch_size, returns a deep-copied Conv2d with
-    identical weights/bias.
+    scale=1 -> exact copy
+    scale=2 -> 28x28
+    scale=4 -> 56x56
     """
     _require_torch()
-    if not isinstance(source_conv, nn.Conv2d):
-        raise TypeError(f"source_conv must be nn.Conv2d, got {type(source_conv).__name__}")
-    if source_patch_size is None:
-        if source_conv.kernel_size[0] != source_conv.kernel_size[1]:
-            raise ValueError(f"Only square source kernels are supported, got {source_conv.kernel_size}")
-        source_patch_size = int(source_conv.kernel_size[0])
-    if source_conv.kernel_size != (source_patch_size, source_patch_size):
-        raise ValueError(
-            f"source_conv kernel_size {tuple(source_conv.kernel_size)} does not match source_patch_size {source_patch_size}"
-        )
-    if source_conv.stride != (source_patch_size, source_patch_size):
-        raise ValueError(
-            f"source_conv stride {tuple(source_conv.stride)} must equal patch size {source_patch_size} for InternViT patch embedding"
-        )
-    if target_patch_size % source_patch_size != 0:
-        raise ValueError(
-            f"target_patch_size {target_patch_size} must be a multiple of source_patch_size {source_patch_size}"
-        )
+    if scale not in (1, 2, 4):
+        raise ValueError(f"Unsupported scale={scale}. Expected one of (1,2,4) for 14/28/56.")
 
-    scale = target_patch_size // source_patch_size
-    out_channels, in_channels, kh, kw = source_conv.weight.shape
-    if (kh, kw) != (source_patch_size, source_patch_size):
-        raise ValueError("Unexpected source kernel shape.")
+    ks = tuple(int(x) for x in source_conv.kernel_size)
+    st = tuple(int(x) for x in source_conv.stride)
+    pad = tuple(int(x) for x in source_conv.padding)
+    dil = tuple(int(x) for x in source_conv.dilation)
+    groups = int(source_conv.groups)
+    if ks[0] != ks[1] or st[0] != st[1]:
+        raise ValueError(f"Only square kernel/stride supported, got kernel={ks}, stride={st}")
+    if pad != (0, 0):
+        # InternViT patch embedding is typically unpadded; keep explicit restriction.
+        raise ValueError(f"Expected zero padding for patch embedding, got padding={pad}")
+    if dil != (1, 1):
+        raise ValueError(f"Expected dilation=(1,1), got {dil}")
+    if groups != 1:
+        raise ValueError(f"Expected groups=1, got {groups}")
 
+    out_c, in_c, k_h, k_w = source_conv.weight.shape
     new_conv = nn.Conv2d(
-        in_channels=in_channels,
-        out_channels=out_channels,
-        kernel_size=target_patch_size,
-        stride=target_patch_size,
-        bias=source_conv.bias is not None,
+        in_channels=in_c,
+        out_channels=out_c,
+        kernel_size=(k_h * scale, k_w * scale),
+        stride=(st[0] * scale, st[1] * scale),
         padding=0,
-        dilation=source_conv.dilation,
-        groups=source_conv.groups,
-        padding_mode=source_conv.padding_mode,
+        dilation=1,
+        groups=1,
+        bias=source_conv.bias is not None,
     )
 
     # Preserve device/dtype of original weights.
@@ -142,6 +168,24 @@ def resample_patch_embed_conv(
     return new_conv
 
 
+# Backward-compatible alias used by existing code.
+def resample_patch_embed_conv(
+    source_conv: Any,
+    *,
+    target_patch_size: int,
+    source_patch_size: int,
+) -> Any:
+    _require_torch()
+    target_patch_size = int(target_patch_size)
+    source_patch_size = int(source_patch_size)
+    if source_patch_size <= 0 or target_patch_size % source_patch_size != 0:
+        raise ValueError(
+            f"target_patch_size={target_patch_size} must be a positive multiple of source_patch_size={source_patch_size}."
+        )
+    scale = target_patch_size // source_patch_size
+    return _derive_conv(source_conv, scale=scale)
+
+
 @dataclass
 class MultiScaleEmbeddingOutput:
     """Output for one patch scale.
@@ -159,15 +203,54 @@ class MultiScaleEmbeddingOutput:
     num_patches: int
 
 
+class _ZeroInitLinear(nn.Module if nn is not None else object):  # type: ignore[misc]
+    """Linear residual projection initialized to exact zeros.
+
+    APT dual-path residual: final projection is zero-initialized so the residual branch
+    is exactly zero at initialization, preserving the pretrained resized-parent path.
+    """
+
+    def __init__(self, in_dim: int, out_dim: int, bias: bool = True) -> None:
+        _require_torch()
+        super().__init__()  # type: ignore[misc]
+        self.linear = nn.Linear(int(in_dim), int(out_dim), bias=bool(bias))
+        nn.init.zeros_(self.linear.weight)
+        if self.linear.bias is not None:
+            nn.init.zeros_(self.linear.bias)
+
+    def forward(self, x: Any) -> Any:
+        return self.linear(x)
+
+
 class InternViTMultiScalePatchEmbedder(nn.Module if nn is not None else object):  # type: ignore[misc]
     """Pretrained InternViT embedding builder for multiple patch scales.
 
-    The 14x14 path delegates to the original `source_embeddings` module to preserve
-    the validated dense behavior exactly. Coarse scales reuse the same pretrained
-    class/position embeddings and a weight-resampled patch conv.
+    Modes (explicit, no silent fallback):
+    - legacy_derived_conv (default): original derived/resampled-conv path for 28/56.
+      Kept for compatibility/baselines and old checkpoints.
+    - apt_dual_path: APT-faithful dual path (Decision A):
+        E(P_i) = ZeroMLP(ConvDownsample^{(i)}({E_base(P_j) : P_j subset P_i}))
+                 + E_base(Resize_p(P_i))
+      where E_base is the pretrained base 14x14 patch embedding.
+
+    APT implementation assumptions (documented, isolated):
+    - Resized parent uses bilinear interpolation (align_corners=False) to resize the image so a
+      patch_size parent becomes base 14x14 resolution before applying pretrained base patch conv.
+    - Base-size children are 14x14 embeddings from the original image (pretrained base patch conv).
+    - 28 aggregation: one 2x2 stride-2 Conv2d downsampling stage over 2x2 child grid.
+    - 56 aggregation: two 2x2 stride-2 Conv2d downsampling stages over 4x4 child grid.
+    - ZeroMLP is a zero-initialized Linear(D,D) applied after downsampling; this makes the full
+      residual branch exactly zero at init (even though conv weights are standard-initialized).
+    - Child ordering is row-major, consistent with existing flatten(2).transpose(1,2).
     """
 
-    def __init__(self, source_embeddings: Any, *, supported_patch_sizes: tuple[int, ...] = SUPPORTED_PATCH_SIZES):
+    def __init__(
+        self,
+        source_embeddings: Any,
+        *,
+        supported_patch_sizes: tuple[int, ...] = SUPPORTED_PATCH_SIZES,
+        embedding_mode: str = "legacy_derived_conv",
+    ) -> None:
         _require_torch()
         super().__init__()  # type: ignore[misc]
         _validate_source_embeddings(source_embeddings)
@@ -181,7 +264,12 @@ class InternViTMultiScalePatchEmbedder(nn.Module if nn is not None else object):
             self.supported_patch_sizes = tuple(sorted(set(self.supported_patch_sizes + (source_patch_size,))))
         self.source_patch_size = source_patch_size
 
-        # Build patch convs for requested scales.
+        valid_modes = {"legacy_derived_conv", "apt_dual_path"}
+        self.embedding_mode = str(embedding_mode)
+        if self.embedding_mode not in valid_modes:
+            raise ValueError(f"Unsupported embedding_mode={self.embedding_mode!r}. Expected one of {sorted(valid_modes)}")
+
+        # Legacy derived patch convs for requested scales.
         # Do NOT register the original source conv twice (it already lives in source_embeddings).
         self.patch_embeddings = nn.ModuleDict()
         for patch_size in self.supported_patch_sizes:
@@ -192,6 +280,14 @@ class InternViTMultiScalePatchEmbedder(nn.Module if nn is not None else object):
                 target_patch_size=patch_size,
                 source_patch_size=source_patch_size,
             )
+
+        # APT dual-path modules (additive). Not used by legacy mode.
+        d = int(_get_embed_dim(source_embeddings))
+        self.apt_downsample_28 = nn.Conv2d(d, d, kernel_size=2, stride=2, bias=True)
+        self.apt_downsample_56_stage1 = nn.Conv2d(d, d, kernel_size=2, stride=2, bias=True)
+        self.apt_downsample_56_stage2 = nn.Conv2d(d, d, kernel_size=2, stride=2, bias=True)
+        self.apt_zero_mlp_28 = _ZeroInitLinear(d, d, bias=True)
+        self.apt_zero_mlp_56 = _ZeroInitLinear(d, d, bias=True)
 
     @property
     def class_embedding(self) -> Any:
@@ -204,6 +300,11 @@ class InternViTMultiScalePatchEmbedder(nn.Module if nn is not None else object):
     @property
     def embed_dim(self) -> int:
         return int(self.source_embeddings.embed_dim)
+
+    @property
+    def patch_embedding(self) -> Any:
+        # Backward-compatible alias.
+        return self.source_embeddings.patch_embedding
 
     def _get_patch_conv(self, patch_size: int) -> Any:
         patch_size = int(patch_size)
@@ -219,14 +320,90 @@ class InternViTMultiScalePatchEmbedder(nn.Module if nn is not None else object):
         # Delegate to original implementation to preserve interpolation semantics.
         return self.source_embeddings._get_pos_embed(pos_embed, h, w)
 
-    def forward_patch_embeds(self, pixel_values: Any, *, patch_size: int = 14) -> tuple[Any, tuple[int, int]]:
+    def _base_patch_embed_grid(self, pixel_values: Any) -> Any:
+        """Pretrained base 14x14 patch embedding grid [B,D,H14,W14]."""
+        conv = _get_patch_conv(self.source_embeddings)
+        target_dtype = conv.weight.dtype
+        x = pixel_values.to(device=conv.weight.device, dtype=target_dtype)
+        return conv(x)
+
+    def _resize_parent_to_base(self, pixel_values: Any, *, patch_size: int) -> Any:
+        """Resize image so each `patch_size` parent becomes base 14x14 resolution.
+
+        Assumption (documented, isolated): bilinear interpolation, align_corners=False.
+        """
+        ps = int(patch_size)
+        if ps == self.source_patch_size:
+            return pixel_values
+        if ps % self.source_patch_size != 0:
+            raise ValueError(f"patch_size {ps} must be divisible by base {self.source_patch_size}")
+        scale = ps // self.source_patch_size
+        h, w = int(pixel_values.shape[-2]), int(pixel_values.shape[-1])
+        if h % scale != 0 or w % scale != 0:
+            raise ValueError(f"Image size {(h, w)} must be divisible by scale {scale} for patch_size={ps}")
+        new_hw = (h // scale, w // scale)
+        return torch.nn.functional.interpolate(pixel_values, size=new_hw, mode="bilinear", align_corners=False)
+
+    def _apt_dual_path_patch_embeds(self, pixel_values: Any, *, patch_size: int) -> tuple[Any, tuple[int, int]]:
+        """APT dual-path pre-positional patch embeddings for one scale."""
+        ps = int(patch_size)
+        if ps == self.source_patch_size:
+            grid = self._base_patch_embed_grid(pixel_values)
+            b, d, h, w = grid.shape
+            return grid.flatten(2).transpose(1, 2), (int(h), int(w))
+
+        resized = self._resize_parent_to_base(pixel_values, patch_size=ps)
+        parent_grid = self._base_patch_embed_grid(resized)  # [B,D,Hp,Wp]
+        b, d, hp, wp = parent_grid.shape
+
+        child_base_grid = self._base_patch_embed_grid(pixel_values)  # [B,D,H14,W14]
+        _, _, h14, w14 = child_base_grid.shape
+        scale = ps // self.source_patch_size
+        if h14 != hp * scale or w14 != wp * scale:
+            raise ValueError(
+                f"Child/base grid {(h14, w14)} does not match parent grid {(hp, wp)} for scale={scale}."
+            )
+
+        if ps == 28:
+            # 28: four base 14x14 children (2x2) -> one downsampling stage.
+            agg = self.apt_downsample_28(child_base_grid)
+            zero_mlp = self.apt_zero_mlp_28
+        elif ps == 56:
+            # 56: sixteen base 14x14 children (4x4) -> two downsampling stages.
+            agg = self.apt_downsample_56_stage1(child_base_grid)
+            agg = self.apt_downsample_56_stage2(agg)
+            zero_mlp = self.apt_zero_mlp_56
+        else:
+            raise ValueError(f"APT dual-path currently supports patch sizes 14/28/56, got {ps}")
+
+        if tuple(agg.shape[-2:]) != (hp, wp):
+            raise ValueError(
+                f"APT aggregation output grid {tuple(agg.shape[-2:])} != parent grid {(hp, wp)} for patch_size={ps}"
+            )
+
+        parent_tokens = parent_grid.flatten(2).transpose(1, 2)  # [B,N,D]
+        agg_tokens = agg.flatten(2).transpose(1, 2)              # [B,N,D]
+        residual = zero_mlp(agg_tokens)                          # exactly zero at init
+        out = parent_tokens + residual
+        return out, (int(hp), int(wp))
+
+    def forward_patch_embeds(self, pixel_values: Any, *, patch_size: int = 14, mode: Optional[str] = None) -> tuple[Any, tuple[int, int]]:
         """Return (patch_embeds, (H,W)) without CLS/pos."""
         _require_torch()
         if not isinstance(pixel_values, torch.Tensor):
             raise TypeError(f"pixel_values must be a torch.Tensor, got {type(pixel_values).__name__}")
         if pixel_values.ndim != 4:
             raise ValueError(f"pixel_values must have shape (B,C,H,W), got {tuple(pixel_values.shape)}")
-        conv = self._get_patch_conv(patch_size)
+        use_mode = self.embedding_mode if mode is None else str(mode)
+        if use_mode not in {"legacy_derived_conv", "apt_dual_path"}:
+            raise ValueError(f"Unsupported embedding_mode={use_mode!r}")
+        ps = int(patch_size)
+        if use_mode == "apt_dual_path":
+            out, hw = self._apt_dual_path_patch_embeds(pixel_values, patch_size=ps)
+            target_dtype = _get_patch_conv(self.source_embeddings).weight.dtype
+            return out.to(dtype=target_dtype), hw
+        # Legacy path
+        conv = self._get_patch_conv(ps)
         target_dtype = conv.weight.dtype
         x = pixel_values.to(device=conv.weight.device, dtype=target_dtype)
         patch_embeds = conv(x)  # (B,C,H',W')
@@ -234,7 +411,7 @@ class InternViTMultiScalePatchEmbedder(nn.Module if nn is not None else object):
         patch_embeds = patch_embeds.flatten(2).transpose(1, 2)  # (B,N,C)
         return patch_embeds, (int(h), int(w))
 
-    def forward_embeddings(self, pixel_values: Any, *, patch_size: int = 14) -> MultiScaleEmbeddingOutput:
+    def forward_embeddings(self, pixel_values: Any, *, patch_size: int = 14, mode: Optional[str] = None) -> MultiScaleEmbeddingOutput:
         """Compute CLS+patch+pos embeddings for a requested patch size.
 
         For patch_size == source_patch_size (normally 14), this uses the original
@@ -244,7 +421,7 @@ class InternViTMultiScalePatchEmbedder(nn.Module if nn is not None else object):
         _require_torch()
         patch_size = int(patch_size)
 
-        patch_embeds, (h, w) = self.forward_patch_embeds(pixel_values, patch_size=patch_size)
+        patch_embeds, (h, w) = self.forward_patch_embeds(pixel_values, patch_size=patch_size, mode=mode)
         batch_size = patch_embeds.shape[0]
         target_dtype = patch_embeds.dtype
 

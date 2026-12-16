@@ -22,7 +22,8 @@ from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 from drivesplit.interfaces import BaseVisionModule, VisionOutput
 from drivesplit.registry import register_vision_module
-from drivesplit.vision.selection import select_multiscale_quadtree
+from drivesplit.vision.selection import select_multiscale_quadtree, select_multiscale_quadtree_sequential
+from drivesplit.vision.decision_head_split import SplitDecisionHeadSPLIT
 from drivesplit.vision.sparse_encoder import (
     build_sparse_positional_embeddings,
     can_use_dense_pixel_shuffle,
@@ -283,11 +284,36 @@ class MultiScaleSplitVision(BaseVisionModule):
         self.coarse_proj = nn.Conv2d(3, self.embed_dim, kernel_size=28, stride=28)
         self.super_coarse_proj = nn.Conv2d(3, self.embed_dim, kernel_size=56, stride=56)
 
+        # Explicit architecture selection (Phase A). Defaults preserve legacy behavior.
+        self.decision_head_arch = str(p_cfg.get("decision_head_arch", "legacy_global"))
+        self.selection_mode = str(p_cfg.get("selection_mode", "legacy_budgeted_topk"))
+        self.embedding_mode = str(p_cfg.get("embedding_mode", "legacy_derived_conv"))
+        self.decision_head_use_driving_context = bool(p_cfg.get("decision_head_use_driving_context", False))
+        valid_arch = {"legacy_global", "split_faithful"}
+        valid_sel = {"legacy_budgeted_topk", "sequential_split_p_gt_0_5"}
+        valid_emb = {"legacy_derived_conv", "apt_dual_path"}
+        if self.decision_head_arch not in valid_arch:
+            raise ValueError(f"Unsupported decision_head_arch={self.decision_head_arch!r}. Expected one of {sorted(valid_arch)}")
+        if self.selection_mode not in valid_sel:
+            raise ValueError(f"Unsupported selection_mode={self.selection_mode!r}. Expected one of {sorted(valid_sel)}")
+        if self.embedding_mode not in valid_emb:
+            raise ValueError(f"Unsupported embedding_mode={self.embedding_mode!r}. Expected one of {sorted(valid_emb)}")
+
+        # Legacy head (preserved for old checkpoints/default path).
         self.decision_head = SplitDecisionHead(
             in_dim=self.embed_dim,
             head_dim=int(p_cfg.get("decision_head_dim", 192)),
             num_heads=int(p_cfg.get("decision_head_heads", 4)),
             num_layers=int(p_cfg.get("decision_head_layers", 2)),
+        )
+        # Faithful SPLIT head (opt-in). Baseline independent of rho/v_ego/corridor.
+        self.decision_head_split = SplitDecisionHeadSPLIT(
+            embed_dim=self.embed_dim,
+            num_heads=int(p_cfg.get("decision_head_heads", 4)),
+            mlp_hidden_dim=int(p_cfg.get("decision_head_split_mlp_dim", self.embed_dim)),
+            dropout=float(p_cfg.get("decision_head_dropout", 0.0)),
+            use_driving_context=self.decision_head_use_driving_context,
+            context_dim=int(p_cfg.get("decision_head_context_dim", 3)),
         )
         self.pack_varlen = bool(p_cfg.get("pack_variable_length", False))
         # Explicit opt-in only. Default preserves existing behavior.
@@ -352,9 +378,18 @@ class MultiScaleSplitVision(BaseVisionModule):
     def _embed_multiscale_tokens(self, x: Any) -> Tuple[Any, Any, Any, Tuple[int, int], Tuple[int, int], Tuple[int, int]]:
         if self.embedder is None:
             return self._fallback_multiscale_tokens(x)
-        fine_out = self.embedder.forward_embeddings(x, patch_size=14)
-        coarse_out = self.embedder.forward_embeddings(x, patch_size=28)
-        super_out = self.embedder.forward_embeddings(x, patch_size=56)
+        # Explicit embedding mode plumbing (Phase A). Default legacy.
+        mode = getattr(self, "embedding_mode", "legacy_derived_conv")
+        kwargs = {"patch_size": 14}
+        # Pass mode only when supported to preserve compatibility with older embedders.
+        try:
+            fine_out = self.embedder.forward_embeddings(x, patch_size=14, mode=mode)
+            coarse_out = self.embedder.forward_embeddings(x, patch_size=28, mode=mode)
+            super_out = self.embedder.forward_embeddings(x, patch_size=56, mode=mode)
+        except TypeError:
+            fine_out = self.embedder.forward_embeddings(x, patch_size=14)
+            coarse_out = self.embedder.forward_embeddings(x, patch_size=28)
+            super_out = self.embedder.forward_embeddings(x, patch_size=56)
         return (
             fine_out.patch_embeds,
             coarse_out.patch_embeds,
@@ -613,24 +648,84 @@ class MultiScaleSplitVision(BaseVisionModule):
 
         v_ego = ego_state[:, 0] / 30.0 if (ego_state is not None and getattr(ego_state, "ndim", 0) >= 2) else None
 
-        # Two-stage quadtree scoring with shared head:
-        # - merge_scores_56: score 56-regions for keeping merged when rho < 1.0
-        # - split_scores_28: score 28-regions for splitting to 14 when rho > 1.0
-        merge_scores_56 = self.decision_head(super_tokens, rho=float(rho), v_ego=v_ego, corridor_mask=None)
-        split_scores_28 = self.decision_head(coarse_tokens, rho=float(rho), v_ego=v_ego, corridor_mask=corridor_mask)
+        selection_mode = getattr(self, "selection_mode", "legacy_budgeted_topk")
+        decision_head_arch = getattr(self, "decision_head_arch", "legacy_global")
+        if (selection_mode == "sequential_split_p_gt_0_5") != (decision_head_arch == "split_faithful"):
+            raise ValueError(
+                f"Incompatible Phase A selection/head config: selection_mode={selection_mode!r}, "
+                f"decision_head_arch={decision_head_arch!r}. Use legacy_budgeted_topk+legacy_global or "
+                f"sequential_split_p_gt_0_5+split_faithful."
+            )
 
-        sel = select_multiscale_quadtree(
-            fine_tokens=fine_tokens,
-            coarse_tokens=coarse_tokens,
-            super_tokens=super_tokens,
-            fine_grid_hw=fine_hw,
-            coarse_grid_hw=coarse_hw,
-            super_grid_hw=super_hw,
-            rho=float(rho),
-            base_num_tokens=int(self.base_num_tokens),
-            merge_scores_56=merge_scores_56,
-            split_scores_28=split_scores_28,
-        )
+        if selection_mode == "sequential_split_p_gt_0_5" and decision_head_arch == "split_faithful":
+            # Phase A faithful path: sequential 56->28->14, same SPLIT head across stages.
+            # Pre-positional embeddings; no rho/v_ego/corridor in baseline head.
+            sh, sw = super_hw; ch, cw = coarse_hw; fh, fw = fine_hw
+            # Stage 1: 56 parents vs their four 28 children.
+            super_children_28 = []
+            for sr in range(sh):
+                for sc_ in range(sw):
+                    idxs = [(2 * sr + dr) * cw + (2 * sc_ + dc) for dr in range(2) for dc in range(2)]
+                    super_children_28.append(coarse_tokens[:, idxs, :])  # [B,4,D]
+            super_children_28 = torch.stack(super_children_28, dim=1)  # [B,N56,4,D]
+            split_probs_56 = self.decision_head_split(super_tokens, super_children_28)
+
+            # Active 28 parents are only children of split 56 parents.
+            active_mask_28 = torch.zeros((bsz, ch * cw), dtype=torch.bool, device=coarse_tokens.device)
+            for b in range(bsz):
+                for s_idx in range(sh * sw):
+                    if bool(float(split_probs_56[b, s_idx].item()) > 0.5):
+                        sr = s_idx // sw; sc_ = s_idx % sw
+                        for dr in range(2):
+                            for dc in range(2):
+                                active_mask_28[b, (2 * sr + dr) * cw + (2 * sc_ + dc)] = True
+
+            # Stage 2: only active 28 parents vs their four 14 children.
+            split_probs_28 = torch.zeros((bsz, ch * cw), device=coarse_tokens.device, dtype=split_probs_56.dtype)
+            for b in range(bsz):
+                active_indices = torch.where(active_mask_28[b])[0]
+                if active_indices.numel() == 0:
+                    continue
+                parent_28 = coarse_tokens[b, active_indices, :].unsqueeze(0)  # [1,P,D]
+                child_14 = []
+                for c_idx in active_indices.tolist():
+                    cr, cc = divmod(c_idx, cw)
+                    fine_idxs = [(2 * cr + dr) * fw + (2 * cc + dc) for dr in range(2) for dc in range(2)]
+                    child_14.append(fine_tokens[b, fine_idxs, :])  # [4,D]
+                child_14 = torch.stack(child_14, dim=0).unsqueeze(0)  # [1,P,4,D]
+                p28_active = self.decision_head_split(parent_28, child_14)  # [1,P]
+                split_probs_28[b, active_indices] = p28_active.squeeze(0)
+
+            merge_scores_56 = split_probs_56
+            split_scores_28 = split_probs_28
+            sel = select_multiscale_quadtree_sequential(
+                fine_tokens=fine_tokens,
+                coarse_tokens=coarse_tokens,
+                super_tokens=super_tokens,
+                fine_grid_hw=fine_hw,
+                coarse_grid_hw=coarse_hw,
+                super_grid_hw=super_hw,
+                split_probs_56=split_probs_56,
+                split_probs_28=split_probs_28,
+                split_threshold=0.5,
+            )
+        else:
+            # Legacy default path (preserved): rho-budgeted global top-k with legacy head.
+            merge_scores_56 = self.decision_head(super_tokens, rho=float(rho), v_ego=v_ego, corridor_mask=None)
+            split_scores_28 = self.decision_head(coarse_tokens, rho=float(rho), v_ego=v_ego, corridor_mask=corridor_mask)
+
+            sel = select_multiscale_quadtree(
+                fine_tokens=fine_tokens,
+                coarse_tokens=coarse_tokens,
+                super_tokens=super_tokens,
+                fine_grid_hw=fine_hw,
+                coarse_grid_hw=coarse_hw,
+                super_grid_hw=super_hw,
+                rho=float(rho),
+                base_num_tokens=int(self.base_num_tokens),
+                merge_scores_56=merge_scores_56,
+                split_scores_28=split_scores_28,
+            )
         tokens = sel.tokens
         area_k = sel.area_k
         token_patch_size = sel.token_patch_size
@@ -746,6 +841,9 @@ class MultiScaleSplitVision(BaseVisionModule):
             "num_tokens_per_sample": num_tokens_per_sample,
             "target_rho": float(rho),
             "effective_rho": effective_rho,
+            "selection_mode": getattr(self, "selection_mode", "legacy_budgeted_topk"),
+            "decision_head_arch": getattr(self, "decision_head_arch", "legacy_global"),
+            "embedding_mode": getattr(self, "embedding_mode", "legacy_derived_conv"),
             "mean_split_prob": float(split_scores_28.mean().item()),
             "mean_merge_prob": float(merge_scores_56.mean().item()),
             "split_probs": split_scores_28,
