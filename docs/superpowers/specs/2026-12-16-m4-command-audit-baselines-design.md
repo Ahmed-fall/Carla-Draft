@@ -168,6 +168,9 @@ other two junction commands; also teacher-force with the true command's commenta
   (step0_recon §3: ego x forward, y right; a command-1 left frame has tp_y = −11.22). Left
   y_end < −0.5 m, right > +0.5 m, straight |y_end| ≤ 0.5 m. Offline D50 = the distance where
   adherence crosses 50 % (linear interpolation between bin centres; "not reached" if it never does).
+  Offline adherence falls with distance (the turn leaves the 20 m path horizon), the opposite of
+  closed-loop success, so the offline D50 and gap are a descriptive proxy only; the paper's
+  commitment gap D50 − D_feas uses M1's closed-loop junction suite (Phase 2).
 - **CIS:** M5's `command_influence_share` (+ bootstrap CI), not a new formula. Computed by running
   M5's phase-1 frame runner with `ops=CAM_BLANK,ES_SWAP_SPEED,CMD_SWAP` on M4's adapters (they
   satisfy `AuditModel`), not by re-implementing interventions. The M4 grid registers its adapters
