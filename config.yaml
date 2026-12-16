@@ -94,7 +94,7 @@ calibration:
   baselines:
     apt_entropy_bins: 16
     lofi_svd_rank: 16
-    tome_merge_layers: [6, 12, 18]
+    # post-ViT single-shot ToMe, see M4 design §5.2
 
 # Member 1: CARLA Simulation, Closed-Loop Evaluation, & Latency Wrapper
 carla:

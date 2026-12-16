@@ -126,3 +126,52 @@ def lofi_reduce(feats: torch.Tensor, rho: float, rank: int) -> Reduction:
     tokens = flat[keep]
     area_k = torch.ones(tokens.shape[0], dtype=torch.long, device=feats.device)
     return Reduction(tokens=tokens, area_k=area_k, keep_mask=None)
+
+
+def _tome_merge(x: torch.Tensor, size: torch.Tensor, first: torch.Tensor, target: int):
+    """Bipartite soft matching (float32 x) until `target` tokens remain.
+
+    Returns (x, size, first), ordered by `first` (earliest raster position in each cluster).
+    """
+    while x.shape[0] > target:
+        n = x.shape[0]
+        r = min(n - target, n // 2)
+        xn = torch.nn.functional.normalize(x, dim=-1, eps=1e-12)
+        sim = xn[0::2] @ xn[1::2].T                                  # [|a|, |b|]
+        # near-equal similarities (identical tokens) must tie: round, then lowest index wins
+        sim = torch.round(sim / 1e-6)
+        best_val = sim.max(dim=1).values
+        best_b = (sim == best_val[:, None]).float().argmax(dim=1)    # first max on ties
+        order = torch.sort(-best_val, stable=True).indices
+        merge = order[:r]
+        a_idx = torch.arange(0, n, 2, device=x.device)
+        b_idx = torch.arange(1, n, 2, device=x.device)
+        keep_a = torch.ones(a_idx.shape[0], dtype=torch.bool, device=x.device)
+        keep_a[merge] = False
+        dest = best_b[merge]
+        xb, sb, fb = x[b_idx], size[b_idx], first[b_idx]
+        sa = size[a_idx[merge]].to(x.dtype)
+        num = (xb * sb.to(x.dtype)[:, None]).index_add(0, dest, x[a_idx[merge]] * sa[:, None])
+        sb_new = sb.index_add(0, dest, size[a_idx[merge]])
+        xb = num / sb_new.to(x.dtype)[:, None]
+        fb = fb.scatter_reduce(0, dest, first[a_idx[merge]], reduce="amin")
+        x = torch.cat([x[a_idx[keep_a]], xb])
+        size = torch.cat([size[a_idx[keep_a]], sb_new])
+        first = torch.cat([first[a_idx[keep_a]], fb])
+        perm = torch.sort(first).indices
+        x, size, first = x[perm], size[perm], first[perm]
+    return x, size, first
+
+
+def tome_reduce(feats: torch.Tensor, rho: float) -> Reduction:
+    """Post-ViT single-shot ToMe: merge down to n_kept_exact(N, rho) tokens; area_k = cluster sizes."""
+    if feats.dim() != 3:
+        raise ValueError(f"feats must be [n_tiles, n, C], got shape {tuple(feats.shape)}")
+    n_tiles, n, c = feats.shape
+    total = n_tiles * n
+    target = n_kept_exact(total, rho)
+    x = feats.detach().reshape(total, c).float()
+    size = torch.ones(total, dtype=torch.long, device=feats.device)
+    first = torch.arange(total, device=feats.device)
+    x, size, _ = _tome_merge(x, size, first, target)
+    return Reduction(tokens=x.to(feats.dtype), area_k=size, keep_mask=None)
