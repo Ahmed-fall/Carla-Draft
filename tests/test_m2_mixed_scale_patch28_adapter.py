@@ -234,7 +234,7 @@ def test_invalid_metadata_rejected():
             token_row=row, token_col=col, token_height=th, token_width=tw, grid_hw=(H, W), mlp1=mlp1, patch28_adapter=adapter)
 
     # Missing coverage (drop one token)
-    with pytest.raises(ValueError, match="No token covers fine cell"):
+    with pytest.raises(ValueError, match="Incomplete token coverage"):
         project_mixed_scale_tokens(spatial_tokens=fine[:, 1:, :], area_k=area[:, 1:], token_patch_size=ps[:, 1:],
             token_row=row[:, 1:], token_col=col[:, 1:], token_height=th[:, 1:], token_width=tw[:, 1:], grid_hw=(H, W), mlp1=mlp1, patch28_adapter=adapter)
 
