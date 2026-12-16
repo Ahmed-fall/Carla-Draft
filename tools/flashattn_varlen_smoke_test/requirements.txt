@@ -1,0 +1,10 @@
+# Pinned Python packages for the FlashAttention varlen smoke test.
+# Target environment: Linux x86_64, Python 3.13, NVIDIA GPU compute capability >= 8.0.
+# Install with: python -m pip install -r requirements.txt
+#
+# FlashAttention is intentionally NOT listed as an unpinned package here.
+# Install the exact known-compatible wheel separately (setup.sh does this):
+# https://github.com/Dao-AILab/flash-attention/releases/download/v2.7.4.post1/flash_attn-2.7.4.post1+cu12torch2.6cxx11abiFALSE-cp313-cp313-linux_x86_64.whl
+
+numpy==2.2.4
+torch==2.6.0

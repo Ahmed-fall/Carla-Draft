@@ -1,0 +1,9 @@
+# Local-only smoke-test artifacts
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+*.out
+results/
+output/
