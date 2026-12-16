@@ -1,0 +1,104 @@
+# M3 workstation runbook (dynamic budget policy)
+
+Every command runs from the repo root. Stage and hypothesis labels follow the team plan: M3 owns
+Phase 0 item "vision-only command/speed prior" and Phase 1 item "dynamic command-aware PPO policy
+(rho in [0.35, 0.85])".
+
+## 0. Environment (once)
+
+```bash
+bash scripts/setup_env.sh                    # torch matching the workstation CUDA
+pip install -r requirements-m5.txt           # SimLingo stack, as M5 (transformers 4.46.3, hydra, lightning)
+git clone https://github.com/RenzKa/simlingo third_party/simlingo
+git -C third_party/simlingo checkout 743b243afd6cf5ff51b9fa1f8cac86f22d569684
+pytest -q && python scripts/check_interface.py     # must stay green
+```
+
+SimLingo checkpoint and frames are the same as M5's (`docs/m5/workstation_runbook.md`, steps 1-3):
+`causal.phase0.checkpoint`, `data/simlingo_index/phase0_sample_1000.csv`, `data/m5_extracted/`.
+
+## 1. CPU sanity (no GPU, ~15 min)
+
+```bash
+python -m drivesplit.policy.run_train --task synthetic --run-id m3_synth_check --no-log
+python -m drivesplit.policy.run_eval  --task synthetic --run-id m3_synth_check --no-log
+```
+
+Expect the budget table to pass (< 0.03) and the policy to beat uniform / APT on the synthetic
+scenes. Synthetic numbers check the mechanics only; never report them as driving results.
+
+## 2. Hazard boxes for the evaluation frames
+
+```bash
+python scripts/m3_extract_boxes.py --csv data/simlingo_index/phase0_sample_1000.csv \
+    --archives /path/to/simlingo/shards --out data/m5_extracted
+python scripts/m3_visualize_prior.py --csv data/simlingo_index/phase0_sample_1000.csv \
+    --data-root data/m5_extracted --n 8 --out results/m3_geometry_check.png
+```
+
+**Gate:** open `results/m3_geometry_check.png`. Pedestrian boxes (red) must sit on pedestrians and
+the prior's road band (blue tint) on the road. Traffic-light boxes (green) are approximate (design.md
+D.8). If walkers are offset vertically, flip their anchor in `hazards.CENTER_ANCHORED` and record it
+in design.md.
+
+## 3. Timing run (decides how many frames / updates fit)
+
+```bash
+python -m drivesplit.policy.run_train --task simlingo --run-id m3_timing --updates 2 --no-log \
+    policy.rollout_frames=16 policy.minibatch_size=16 policy.data.num_frames=50
+```
+
+The first pass caches each frame's dense SimLingo rollout (one greedy generation per frame), later
+rewards are one teacher-forced forward each. Read the per-update seconds and size the run:
+`hours = total_updates * rollout_frames * s_per_reward / 3600`.
+
+## 4. Training (3 seeds)
+
+```bash
+for s in 42 43 44; do
+  python -m drivesplit.policy.run_train --task simlingo --run-id m3_ppo_s$s policy.seed=$s
+done
+```
+
+Resumable: rerun the same command after an interruption. Outputs in `results/m3_ppo_s<seed>/`.
+Defaults come from `config.yaml: policy` (dual mode, eta, clip chosen by
+`docs/m3/verification/dual_tuning.json`). After M2's branch is merged, switch the encoder to
+SimLingo's own 56 px InternViT patch embedding with `policy.encoder=m2_internvit`.
+
+## 5. Evaluation (held-out routes)
+
+```bash
+for s in 42 43 44; do
+  python -m drivesplit.policy.run_eval --task simlingo --run-id m3_ppo_s$s --drift
+done
+```
+
+`results/m3_ppo_s<seed>/eval_summary.md` holds the three M3 metrics with 95 % CIs:
+budget control error (target < 0.03 at 0.7 / 0.5 / 0.35), small-hazard fine recall vs uniform and
+APT (target: +8 points at rho = 0.5), waypoint ADE / FDE vs dense SimLingo per method. One row per
+rho goes to `results/experiment_log.csv`.
+
+## 6. Hand-off to M5 (causal audit of the policy)
+
+```python
+from drivesplit.causal import run_grid
+from drivesplit.policy.checkpoint import load_checkpoint
+from drivesplit.policy.m5_bridge import m5_cell_adapter_factory
+
+# pixel_stats encoder: no SimLingo weights needed. For policy.encoder=m2_internvit pass
+# simlingo_model=<loaded SimLingo DrivingModel> so the frozen 56 px patch embedding is rebuilt.
+policy, _ = load_checkpoint("results/m3_ppo_s42/policy.pt", map_location="cuda")
+run_grid.main(["causal.grid.grid_id=m3policy_s42", "causal.phase0.route_as=command"],
+              cell_adapter_factory=m5_cell_adapter_factory(policy.cuda()))
+```
+
+The factory keeps vanilla cells and replaces the matched-rho random-split cells with the policy
+(exact budget, `mask_free` = the policy re-decides on the intervened input). The grid's model label
+stays `random_split`; use a `grid_id` starting with `m3policy` so rows are not mixed with M5's control.
+
+## 7. Phase 1 merge (M2 + M3 + M4)
+
+`vision.method=drivesplit` already wraps M2's `decision_head`; after merging `m2-patchifier`:
+`tests/policy/test_token_assembly.py::test_equals_m2_selection_when_available` starts running and
+must pass, and `patchifier.use_pretrained_sparse_encoder=true policy.decision_mode=exact` runs the
+policy's tokens through M2's sparse InternViT path.
