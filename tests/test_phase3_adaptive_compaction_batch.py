@@ -20,6 +20,10 @@ def _load_internvl2_model_module():
 
 
 class _FakeTokenizer:
+    def __init__(self):
+        # Must be above any test input id so wp_encoder special-token replacement is not triggered.
+        self.additional_special_tokens_ids = [100000]
+
     def convert_tokens_to_ids(self, token):
         assert token == "<IMG_CONTEXT>"
         return 99
@@ -95,7 +99,7 @@ def test_adaptive_compaction_different_visual_counts_same_batch():
         "inputs_embeds": torch.zeros((2, 8, 4), dtype=torch.float32),
         "perm": torch.zeros((2, 2), dtype=torch.long),
     }
-    out = inst.replace_placeholder_tokens(adaptor_dict=adaptor, pixel_values=pixel_values, inputs_embeds=emb.clone(), placeholder_values=[{}, {}], wp_encoder=None)
+    out = inst.replace_placeholder_tokens(adaptor_dict=adaptor, pixel_values=pixel_values, inputs_embeds=None, placeholder_values=[{}, {}], wp_encoder=None)
 
     # Diagnostics / contract checks (derived from actual patchifier outputs + input ids)
     patchifier = inst._m2_patchifier

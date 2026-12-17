@@ -20,6 +20,10 @@ def _load_internvl2_model_module():
 
 
 class _FakeTokenizer:
+    def __init__(self):
+        # Must be above any test input id so wp_encoder special-token replacement is not triggered.
+        self.additional_special_tokens_ids = [100000]
+
     def convert_tokens_to_ids(self, token):
         assert token == "<IMG_CONTEXT>"
         return 99
@@ -99,7 +103,7 @@ def test_adaptive_mode_allows_fewer_visual_tokens_than_placeholder_budget():
     out = inst.replace_placeholder_tokens(
         adaptor_dict=adaptor_dict,
         pixel_values=pixel_values,
-        inputs_embeds=language_inputs,
+        inputs_embeds=None,
         placeholder_values=[{}, {}],
         wp_encoder=None,
     )

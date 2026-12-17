@@ -20,8 +20,8 @@ def test_split_head_plan_1m_preset_param_count_is_about_1_1m():
     assert sum(p.numel() for p in m.k_proj.parameters()) == 164000
     assert sum(p.numel() for p in m.v_proj.parameters()) == 164000
     assert sum(p.numel() for p in m.attn_out.parameters()) == 164864
-    assert sum(p.numel() for p in m.policy_mlp[0].parameters()) == 393408
-    assert sum(p.numel() for p in m.policy_mlp[2].parameters()) == 193
+    assert sum(p.numel() for p in m.mlp[0].parameters()) == 393408
+    assert sum(p.numel() for p in m.mlp[2].parameters()) == 193
     n = _count_params(m)
     assert 900_000 <= n <= 1_300_000
     assert n == 1_050_465
