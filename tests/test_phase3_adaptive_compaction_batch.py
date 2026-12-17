@@ -136,7 +136,8 @@ def test_adaptive_compaction_different_visual_counts_same_batch():
     assert torch.allclose(e[0, 3:5], torch.full((2, 4), 2.0))
     assert e[0, 5, 0].item() == 22
     assert out["language_attention_mask"][0].tolist() == [1, 1, 1, 1, 1, 1]
-    assert out["language_loss_mask"][0].tolist() == [0, 1, 1, 1, 1, 1]
+    # loss mask preserves original token masks: original idx7 (text token) was 0
+    assert out["language_loss_mask"][0].tolist() == [0, 1, 1, 1, 1, 0]
     assert out["language_position_ids"][0].tolist() == [0, 1, 2, 3, 4, 5]
     # sample1: text, 2 visual (value 1.0 per call), text, pad
     assert e[1, 0, 0].item() == 33
