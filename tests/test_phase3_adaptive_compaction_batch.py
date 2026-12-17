@@ -34,12 +34,16 @@ class _FakePatchifier(torch.nn.Module):
     def __init__(self, n_tokens_per_call):
         super().__init__()
         self.n_tokens_per_call = list(n_tokens_per_call)
-        self.i = 0
+        self.call_count = 0
+        self.call_batches = []
+        self.call_n_tokens = []
 
     def forward(self, images, ego_state=None, target_points=None, rho=1.0):
         b = images.shape[0]
-        n = self.n_tokens_per_call[self.i]
-        self.i += 1
+        self.call_batches.append(int(b))
+        n = self.n_tokens_per_call[self.call_count]
+        self.call_count += 1
+        self.call_n_tokens.append(int(n))
         return (torch.full((b, n, 4), float(n), dtype=torch.float32), None, {"num_tokens": n})
 
 
@@ -66,8 +70,9 @@ def _make_inst(n_tokens_per_call):
 
 
 def test_adaptive_compaction_different_visual_counts_same_batch():
-    # sample0: 2 tiles * 2 tokens = 4 visual tokens; sample1: 2 tiles * 1 token = 2 visual tokens
-    inst = _make_inst([2, 1])  # per patchifier call (per tile) returns n tokens for batch
+    # 4 patchifier calls total (BS=2, NP=2 tiles each): (s0,t0)=2, (s0,t1)=2, (s1,t0)=1, (s1,t1)=1
+    # => sample0 visual tokens = 4, sample1 visual tokens = 2. Placeholder budget = 6 per sample.
+    inst = _make_inst([2, 2, 1, 1])
     BS, T, NP, C, H, W = 2, 1, 2, 3, 8, 8
     pixel_values = torch.randn(BS, T, NP, C, H, W)
     # budget 6 placeholders each
@@ -91,21 +96,49 @@ def test_adaptive_compaction_different_visual_counts_same_batch():
         "perm": torch.zeros((2, 2), dtype=torch.long),
     }
     out = inst.replace_placeholder_tokens(adaptor_dict=adaptor, pixel_values=pixel_values, inputs_embeds=emb.clone(), placeholder_values=[{}, {}], wp_encoder=None)
+
+    # Diagnostics / contract checks (derived from actual patchifier outputs + input ids)
+    patchifier = inst._m2_patchifier
+    assert patchifier.call_count == 4
+    assert patchifier.call_batches == [1, 1, 1, 1]  # one tile per call
+    calls_per_sample = NP
+    derived_visual = [sum(patchifier.call_n_tokens[i * calls_per_sample:(i + 1) * calls_per_sample]) for i in range(BS)]
+    assert derived_visual == [4, 2]  # from actual patchifier return values
+
+    counts = inst._last_visual_token_counts
+    assert isinstance(counts, list) and len(counts) == 2
+    assert counts[0]["sample_index"] == 0
+    assert counts[1]["sample_index"] == 1
+    assert counts[0]["placeholders"] == 6
+    assert counts[1]["placeholders"] == 6
+    # actual visual tokens come from patchifier outputs
+    assert counts[0]["visual_tokens"] == derived_visual[0]
+    assert counts[1]["visual_tokens"] == derived_visual[1]
+    # compaction triggered when visual < placeholders in adaptive_m2
+    assert counts[0].get("compressed_placeholders") == counts[0]["placeholders"] - counts[0]["visual_tokens"]
+    assert counts[1].get("compressed_placeholders") == counts[1]["placeholders"] - counts[1]["visual_tokens"]
+
     e = out["language_inputs"]
     # max kept length = 1 + 4 + 1 = 6 (sample0), sample1 kept 1+2+1=4 then padded to 6
     assert e.shape == (2, 6, 4)
     assert out["language_attention_mask"].shape == (2, 6)
+    assert out["language_loss_mask"].shape == (2, 6)
     assert out["language_position_ids"].shape == (2, 6)
-    # sample0: text, 4 visual (value 2.0), text
-    assert e[0,0,0].item() == 11
-    assert torch.allclose(e[0,1:5], torch.full((4,4), 2.0))
-    assert e[0,5,0].item() == 22
-    assert out["language_attention_mask"][0].tolist() == [1,1,1,1,1,1]
-    assert out["language_position_ids"][0].tolist() == [0,1,2,3,4,5]
-    # sample1: text, 2 visual (value 1.0), text, pad
-    assert e[1,0,0].item() == 33
-    assert torch.allclose(e[1,1:3], torch.full((2,4), 1.0))
-    assert e[1,3,0].item() == 44
-    assert out["language_attention_mask"][1].tolist() == [1,1,1,1,0,0]
-    assert out["language_position_ids"][1].tolist() == [0,1,2,3,0,0]
-    assert torch.allclose(e[1,4:], torch.zeros((2,4)))
+    assert out["language_inputs_ids"].shape == (2, 6)
+    assert out["language__ids"].shape == (2, 6)
+    # sample0: text, 4 visual (value 2.0 per call), text
+    assert e[0, 0, 0].item() == 11
+    assert torch.allclose(e[0, 1:3], torch.full((2, 4), 2.0))
+    assert torch.allclose(e[0, 3:5], torch.full((2, 4), 2.0))
+    assert e[0, 5, 0].item() == 22
+    assert out["language_attention_mask"][0].tolist() == [1, 1, 1, 1, 1, 1]
+    assert out["language_loss_mask"][0].tolist() == [0, 1, 1, 1, 1, 1]
+    assert out["language_position_ids"][0].tolist() == [0, 1, 2, 3, 4, 5]
+    # sample1: text, 2 visual (value 1.0 per call), text, pad
+    assert e[1, 0, 0].item() == 33
+    assert torch.allclose(e[1, 1:3], torch.full((2, 4), 1.0))
+    assert e[1, 3, 0].item() == 44
+    assert out["language_attention_mask"][1].tolist() == [1, 1, 1, 1, 0, 0]
+    assert out["language_loss_mask"][1].tolist() == [0, 1, 1, 0, 0, 0]
+    assert out["language_position_ids"][1].tolist() == [0, 1, 2, 3, 0, 0]
+    assert torch.allclose(e[1, 4:], torch.zeros((2, 4)))

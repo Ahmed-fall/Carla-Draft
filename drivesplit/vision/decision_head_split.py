@@ -55,7 +55,8 @@ class SplitDecisionHeadSPLIT(nn.Module if nn is not None else object):  # type: 
             resolved_attn = int(embed_dim) if attn_proj_dim is None else int(attn_proj_dim)
             resolved_mlp = int(embed_dim) if mlp_hidden_dim is None else int(mlp_hidden_dim)
         elif self.preset in {"plan_1m", "plan_1_1m", "1m"}:
-            # 4*(1024*160+160) + (2048*192+192) + (192*1+1) = 1,049,601 for D=1024,H=4
+            # D=1024,H=4: q/k/v=3*(1024*160+160)=492000, attn_out=(160*1024+1024)=164864,
+            # mlp= (2048*192+192) + (192*1+1)=393601 => total=1,050,465
             resolved_attn = 160 if attn_proj_dim is None else int(attn_proj_dim)
             resolved_mlp = 192 if mlp_hidden_dim is None else int(mlp_hidden_dim)
         else:

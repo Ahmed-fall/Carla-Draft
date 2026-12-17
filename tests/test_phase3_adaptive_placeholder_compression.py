@@ -34,9 +34,15 @@ class _FakePatchifier(torch.nn.Module):
     def __init__(self, n_tokens):
         super().__init__()
         self.n_tokens = n_tokens
+        self.call_count = 0
+        self.call_batches = []
+        self.call_n_tokens = []
 
     def forward(self, images, ego_state=None, target_points=None, rho=1.0):
         b = images.shape[0]
+        self.call_count += 1
+        self.call_batches.append(int(b))
+        self.call_n_tokens.append(int(self.n_tokens))
         return (torch.ones((b, self.n_tokens, 8), dtype=torch.float32), None, {"num_tokens": self.n_tokens})
 
 
@@ -98,20 +104,39 @@ def test_adaptive_mode_allows_fewer_visual_tokens_than_placeholder_budget():
         wp_encoder=None,
     )
 
+    # Diagnostics (from actual patchifier outputs / observed internal state)
+    patchifier = inst._m2_patchifier
+    assert patchifier.call_count == 4  # BS=2 samples * NP=2 tiles
+    assert patchifier.call_batches == [1, 1, 1, 1]
+    # derive visual tokens per sample from actual patchifier outputs
+    # call order in _extract_visual_features_adaptive_m2: for b in samples: for tile in tiles
+    calls_per_sample = NP
+    derived_visual = [sum(patchifier.call_n_tokens[i * calls_per_sample:(i + 1) * calls_per_sample]) for i in range(BS)]
+    assert derived_visual == [6, 6]
+
+    counts = inst._last_visual_token_counts
+    assert isinstance(counts, list) and len(counts) == 2
+    assert counts[0]["placeholders"] == 8
+    assert counts[1]["placeholders"] == 8
+    assert counts[0]["visual_tokens"] == derived_visual[0]
+    assert counts[1]["visual_tokens"] == derived_visual[1]
+    # compaction condition should trigger (adaptive_m2 and visual < placeholders)
+    assert counts[0].get("compressed_placeholders") == counts[0]["placeholders"] - counts[0]["visual_tokens"]
+    assert counts[1].get("compressed_placeholders") == counts[1]["placeholders"] - counts[1]["visual_tokens"]
+
     emb = out["language_inputs"]
-    # compacted length: 1 (text) + 6 (visual) + 1 (text) = 8
-    assert emb.shape[1] == 8
-    assert torch.allclose(emb[0, 1:7], torch.ones((6, 8)))
-    assert torch.allclose(emb[1, 1:7], torch.ones((6, 8)))
+    # compacted length: 1 (text) + visual_tokens + 1 (text) = 8
+    expected_len = 1 + derived_visual[0] + 1
+    assert emb.shape == (BS, expected_len, 8)
+    assert torch.allclose(emb[0, 1:1 + derived_visual[0]], torch.ones((derived_visual[0], 8)))
+    assert torch.allclose(emb[1, 1:1 + derived_visual[1]], torch.ones((derived_visual[1], 8)))
     # text tokens preserved in order
     assert emb[0, 0, 0].item() == 5
-    assert emb[0, 7, 0].item() == 7
-    # masks/ids compacted consistently
-    assert out["language_attention_mask"].shape[1] == 8
-    assert out["language_loss_mask"].shape[1] == 8
-    assert out["language_inputs_ids"].shape[1] == 8
-    assert out["language_position_ids"].shape[1] == 8
-    assert torch.equal(out["language_position_ids"][0], torch.arange(8))
-    assert inst._last_visual_token_counts[0]["visual_tokens"] == 6
-    assert inst._last_visual_token_counts[0]["placeholders"] == 8
-    assert inst._last_visual_token_counts[0]["compressed_placeholders"] == 2
+    assert emb[0, expected_len - 1, 0].item() == 7
+    # all sequence-aligned tensors must share compacted length
+    for key in ["language_attention_mask", "language_loss_mask", "language_inputs_ids", "language__ids", "language_position_ids", "language_inputs", "language_inputs_embeds"]:
+        assert out[key].shape[1] == expected_len, (key, out[key].shape)
+    assert out["inputs"].shape[1] == expected_len
+    assert out["inputs_embeds"].shape[1] == expected_len
+    assert torch.equal(out["language_position_ids"][0], torch.arange(expected_len))
+    assert torch.equal(out["language_position_ids"][1], torch.arange(expected_len))
