@@ -339,6 +339,7 @@ def project_mixed_scale_tokens(
     grid_hw: Tuple[int, int], # fine grid (H,W), e.g. (32,32)
     mlp1: Any,
     patch28_adapter: Optional[Any] = None,
+    patch56_adapter: Optional[Any] = None,
 ) -> Tuple[Optional[Any], str]:
     """Project mixed-scale spatial tokens through pretrained MLP1.
 
@@ -355,8 +356,11 @@ def project_mixed_scale_tokens(
         (repeat 1024-d token into 4 shuffle slots) then original MLP1. NOT dense-
         equivalent; preserved only for backward-compatible fallback behavior.
     - Groups covered by a single 56px token:
-      - if `patch28_adapter` is provided: explicitly rejected (unsupported).
-      - if `patch28_adapter` is None: legacy uniform expansion (non-equivalent).
+      - if `patch56_adapter` is provided: learned Patch56ToMLP1Adapter maps the
+        56px token to 4 pre-MLP1 group vectors (2x2 output groups) then original
+        frozen MLP1 is applied. NOT dense-equivalent; structural/contract adapter only.
+      - if `patch56_adapter` is None and `patch28_adapter` is provided: explicitly rejected (unsupported).
+      - if no mixed adapters are provided: legacy uniform expansion (non-equivalent).
 
     Returns (projected_tokens, projection_mode). projected_tokens is [B, M, D_out]
     where M = (grid_h/2)*(grid_w/2).
@@ -515,20 +519,40 @@ def project_mixed_scale_tokens(
                         # existing Patch28ToMLP1Adapter, then frozen MLP1 applied below.
                         used_non_equivalent_coarse = True
                         group_4096 = patch28_adapter(tok.unsqueeze(0).unsqueeze(0)).reshape(-1)
+                    elif patch56_adapter is not None:
+                        raise ValueError(
+                            f"28px token encountered but patch28_adapter was not provided "
+                            f"(sample {b}, out_cell {(oh,ow)}). Enable/provide Patch28 adapter for 28px mixed-scale support."
+                        )
                     else:
                         # Legacy non-equivalent fallback (backward-compatible only).
                         used_non_equivalent_coarse = True
                         group_4096 = torch.cat([tok, tok, tok, tok], dim=-1)
                 elif len(unique) == 1 and pss[0] == 56:
-                    if patch28_adapter is not None:
+                    if patch56_adapter is not None:
+                        # Learned approximation: 56px token -> 4 pre-MLP1 group vectors (2x2 output groups).
+                        # Deterministic spatial order: (oh_off,ow_off) in row-major within 56 region.
+                        used_non_equivalent_coarse = True
+                        tok = spatial_tokens[b, unique[0]]
+                        groups_4 = patch56_adapter(tok.unsqueeze(0).unsqueeze(0)).reshape(4, -1)  # [4,4096]
+                        rr, cc = owners[0][2], owners[0][3]  # token top-left in fine grid
+                        oh_off = oh - (rr // 2)
+                        ow_off = ow - (cc // 2)
+                        if oh_off < 0 or oh_off > 1 or ow_off < 0 or ow_off > 1:
+                            raise ValueError(
+                                f"56px token group offset out of range for sample {b}, out_cell {(oh,ow)}: {(oh_off, ow_off)}"
+                            )
+                        group_4096 = groups_4[oh_off * 2 + ow_off]
+                    elif patch28_adapter is not None:
                         raise ValueError(
-                            f"56px token is unsupported in mixed 14+28 Patch-28 adapter projection "
-                            f"(sample {b}, out_cell {(oh,ow)}). No validated 56px adapter exists."
+                            f"56px token is unsupported in mixed adapter projection "
+                            f"(sample {b}, out_cell {(oh,ow)}). Provide patch56_adapter for 56px mixed-scale support."
                         )
-                    # Legacy non-equivalent fallback (backward-compatible only).
-                    used_non_equivalent_coarse = True
-                    tok = spatial_tokens[b, unique[0]]
-                    group_4096 = torch.cat([tok, tok, tok, tok], dim=-1)
+                    else:
+                        # Legacy non-equivalent fallback (backward-compatible only).
+                        used_non_equivalent_coarse = True
+                        tok = spatial_tokens[b, unique[0]]
+                        group_4096 = torch.cat([tok, tok, tok, tok], dim=-1)
                 else:
                     raise ValueError(
                         f"Unsupported mixed-scale group ownership at sample {b}, out_cell {(oh,ow)}: "
