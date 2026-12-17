@@ -68,6 +68,32 @@ def test_cuda_check_without_torch_cuda(monkeypatch):
     assert PF.check_cuda(min_gb=20, _info=lambda: ("RTX A5000", 24.0)).status == PF.OK
 
 
+def test_cuda_default_accepts_the_12_gb_workstation():
+    # RTX 4070 Ti (docs/DECISIONS.md, hardware target) reports slightly less than 12 GiB
+    assert PF.check_cuda(_info=lambda: ("RTX 4070 Ti", 11.7)).status == PF.OK
+    assert PF.check_cuda(_info=lambda: ("RTX 4050", 6.0)).status == PF.WARN
+
+
+def test_flash_attn_must_not_be_installed():
+    assert PF.check_no_flash_attn(_find=lambda name: None).status == PF.OK
+    r = PF.check_no_flash_attn(_find=lambda name: object())
+    assert r.status == PF.FAIL and "flash" in r.detail
+
+
+def test_pretrained_revision(tmp_path: Path):
+    pin = "0d75ccd166b1d0b79446ae6c5d1a4a667f1e6187"
+    assert PF.check_pretrained(tmp_path, pin).status == PF.WARN  # not downloaded yet
+    (tmp_path / "conversation.py").write_text("")
+    r = PF.check_pretrained(tmp_path, pin)
+    assert r.status == PF.WARN and "revision" in r.detail  # code there, revision unknown
+    meta = tmp_path / ".cache" / "huggingface" / "download" / "conversation.py.metadata"
+    meta.parent.mkdir(parents=True)
+    meta.write_text(f"{pin}\netag\n1.0\n")
+    assert PF.check_pretrained(tmp_path, pin).status == PF.OK
+    meta.write_text("deadbeef\netag\n1.0\n")
+    assert PF.check_pretrained(tmp_path, pin).status == PF.FAIL
+
+
 def test_results_dir(tmp_path: Path):
     assert PF.check_results_dir(tmp_path / "results").status in (PF.OK, PF.WARN)
 

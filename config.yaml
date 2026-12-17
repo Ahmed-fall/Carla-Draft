@@ -39,6 +39,7 @@ upstream_pins:
   bench2drive_repo: "https://github.com/Thinklab-SJTU/Bench2Drive.git"
   bench2drive_commit: "main"
   hf_model_repo: "RenzKa/simlingo"
+  internvl2_revision: "0d75ccd166b1d0b79446ae6c5d1a4a667f1e6187"  # OpenGVLab/InternVL2-1B (docs/DECISIONS.md D8)
   carla_version: "0.9.15"
 
 # Shared Vision Interface (Integration Rule 1)

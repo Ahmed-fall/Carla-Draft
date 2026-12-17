@@ -1,6 +1,7 @@
-# M5 Phase 0: workstation runbook (24 GB GPU)
+# M5 workstation runbook (RTX 4070 Ti, 12 GB)
 
-Run these from the Carla-Draft repo root, on branch `m5/phase0-harness`.
+Run these from the Carla-Draft repo root, on an up-to-date `main`. Phase 0 runs in fp32; Phase 1 and
+the grid run in bf16 (docs/DECISIONS.md D8). Do not run them next to CARLA or a training job.
 
 ## 1. Environment (once)
 ```bash
@@ -15,7 +16,8 @@ git -C third_party/simlingo checkout 743b243afd6cf5ff51b9fa1f8cac86f22d569684
 ```bash
 export HF_HOME=/path/with/space/hf
 huggingface-cli download RenzKa/simlingo --local-dir checkpoints/simlingo
-huggingface-cli download OpenGVLab/InternVL2-1B --local-dir pretrained/InternVL2-1B
+huggingface-cli download OpenGVLab/InternVL2-1B --revision 0d75ccd166b1d0b79446ae6c5d1a4a667f1e6187 \
+  --local-dir pretrained/InternVL2-1B
 find checkpoints/simlingo -name "*.pt" -o -name config.yaml   # locate the state dict and .hydra/config.yaml
 ```
 `causal.phase0.hydra_config` defaults to the agent's rule (`<ckpt>/../../../.hydra/config.yaml`). Override it if the download layout differs.
@@ -29,11 +31,10 @@ python scripts/m5_extract_frames.py \
 
 ## 3b. Pre-flight (before every long run)
 ```bash
-python scripts/m5_preflight.py      # packages, GPU, SimLingo pin, checkpoint, frames, templates, disk
+python scripts/m5_preflight.py      # packages, GPU, no flash-attn, SimLingo and InternVL2 pins, checkpoint, frames, templates, disk
 ```
-It prints OK/WARN/FAIL per check and exits 1 if anything fails. A WARN on `experiment_log writer`
-means the machine is Windows: M6's logger needs `fcntl`, so the CSV row fails at the very end (the
-parquet and summary.json are already written by then).
+It prints OK/WARN/FAIL per check and exits 1 if anything fails. Do not install `flash-attn`: with it
+InternVL leaves the eager attention path (D8).
 
 ## 4. Tests, then runs
 ```bash
@@ -60,10 +61,11 @@ causal.phase0.num_frames=200`.
 ```bash
 python -m drivesplit.causal.run_phase1 causal.phase1.num_frames=5     # smoke test, all unblocked ops
 python -m drivesplit.causal.run_phase1 causal.phase1.num_frames=100   # timing check before the full run
-python -m drivesplit.causal.run_phase1                                # 1,000 frames, fp32, seed 42
+python -m drivesplit.causal.run_phase1                                # 1,000 frames, bf16, seed 42
 ```
-Per frame this runs 10 generations (clean, CAM_BLANK, 2 ego swaps, CMD_SWAP, 5 corruptions) and 9
-teacher-forced passes (SELF, PARAPHRASE, NEGATE, SWAP, DELETE, CAM_BLANK, 2 ego swaps, CMD_SWAP). Generation has no KV cache, so check
+Per frame this runs 9 generations (clean, CAM_BLANK, the speed swap, CMD_SWAP, 5 corruptions) and 8
+teacher-forced passes (SELF, PARAPHRASE, NEGATE, SWAP, DELETE, CAM_BLANK, the speed swap, CMD_SWAP).
+ES_SWAP_TP is logged as skipped in command mode (D6a). Generation has no KV cache, so check
 the per-frame time on the 100-frame run before starting the 1,000-frame run. Subsets:
 `causal.phase1.ops=SELF,NEGATE,DELETE,CAM_BLANK`.
 
@@ -75,7 +77,7 @@ command with `causal.phase1.run_id=<run_id printed at the start>`: saved frames 
 run refuses to resume if the settings or git commit changed.
 
 Decided settings are the config defaults (metrics.md C.1, C.2): `donor_rule=same_shard_other_route`
-(SWAP, ES_SWAP_SPEED, ES_SWAP_TP on) and follow-through `simlingo_end` + `floor`.
+(SWAP and ES_SWAP_SPEED on; ES_SWAP_TP only in target-point mode) and follow-through `simlingo_end` + `floor`.
 Smoke test on the real model first: `M5_RUN_GPU=1 pytest -q -s tests/causal/test_phase1_gpu.py`.
 
 Tables and figures for a run (written to `results/<run_id>/report/`):
@@ -96,7 +98,7 @@ python -m drivesplit.causal.run_grid causal.grid.grid_id=smoke causal.grid.num_f
 python -m drivesplit.causal.run_grid causal.grid.grid_id=g200                 # the full grid
 python scripts/m5_grid_report.py results/g200
 ```
-Workload per frame, condition and mask mode: 5 generations and 9 teacher-forced passes (the
+Workload per frame, condition and mask mode: 4 generations and 8 teacher-forced passes (the
 phase-1 ops without the corruptions, which are the condition axis here). A random-split cell runs
 6 conditions × 2 mask modes = 12 of these per frame, a vanilla cell 6. The full default grid is 9
 random-split cells and 3 vanilla cells, 25,200 frame × condition × mask units: time the smoke grid
