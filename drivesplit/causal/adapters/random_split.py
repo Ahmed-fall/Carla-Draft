@@ -10,10 +10,9 @@ one block (realised rho is logged). The merge mask is this model's ``split_mask`
 * ``generate`` / ``teacher_force`` accept ``split_mask=`` to force a mask (mask_held: the clean
   frame's mask; mask_free: a fresh draw with another salt via ``draw_mask``).
 
-A merged token sits at its block's top-left raster position. The stub saves no ViT compute (the
-encoder still sees every patch); n_tokens_vit is logged as 4 x n_tokens_llm (one LLM token =
-2 x 2 ViT patches after pixel shuffle), so realised rho is the same in both spaces. At rho = 1 the
-output is bit-identical to vanilla SimLingo (tested).
+A merged token sits at its block's top-left raster position. The stub saves no ViT compute: the
+encoder still sees every patch, so n_tokens_vit is vanilla's 2,050 at every rho (docs/DECISIONS.md
+D5d). At rho = 1 the output is bit-identical to vanilla SimLingo (tested).
 """
 
 from __future__ import annotations
@@ -26,21 +25,11 @@ from typing import Any, List, Optional, Sequence, Tuple
 import numpy as np
 import torch
 
+from drivesplit.budget import merge_count  # re-exported: M3, M4 and the tests import it from here
 from drivesplit.causal.adapters.base import Prepared, Rollout
 from drivesplit.causal.adapters.simlingo_adapter import SimLingoAdapter
 
 IMG_CONTEXT = "<IMG_CONTEXT>"
-
-
-def merge_count(full_tokens: int, n_blocks: int, rho: float) -> int:
-    """Number of 2x2 blocks to merge so that full - 3m is closest to rho * full."""
-    if not 0.0 < rho <= 1.0:
-        raise ValueError(f"rho must be in (0, 1], got {rho}")
-    min_rho = (full_tokens - 3 * n_blocks) / full_tokens
-    if rho < min_rho - 1e-9:
-        raise ValueError(f"rho={rho} below what 2x2 merging can reach ({min_rho:.3f})")
-    m = int(round((full_tokens - rho * full_tokens) / 3.0))
-    return max(0, min(n_blocks, m))
 
 
 def merge_tokens(feats: torch.Tensor, mask: np.ndarray) -> torch.Tensor:
@@ -141,10 +130,6 @@ class RandomSplitAdapter(SimLingoAdapter):
         mask = self._check_mask(prep.split_mask if split_mask is None else split_mask)
         self._mask = mask
         return dataclasses.replace(prep, split_mask=mask)
-
-    def _rollout(self, action, text, ids, eos, prep) -> Rollout:
-        r = super()._rollout(action, text, ids, eos, prep)
-        return dataclasses.replace(r, n_tokens_vit=4 * self.num_image_tokens)
 
     def generate(self, prep: Prepared, *, rho: Optional[float] = None, split_mask: Any = None) -> Rollout:
         return super().generate(self._with_mask(prep, split_mask))

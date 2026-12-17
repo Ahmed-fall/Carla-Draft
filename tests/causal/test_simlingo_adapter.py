@@ -160,7 +160,7 @@ def test_generate_rollout_metadata(tiny) -> None:
     assert r.action.q_p.shape == (20, 2) and r.action.q_w.shape == (10, 2)
     assert 1 <= len(r.token_ids) <= 5
     assert r.eos_reached == (r.token_ids[-1] == tiny[1].eos_token_id)
-    assert (r.n_tokens_vit, r.n_tokens_llm) == (F.N_TILES * 1024, F.NUM_IMAGE_TOKENS)
+    assert (r.n_tokens_vit, r.n_tokens_llm) == (F.N_TILES * 1025, F.NUM_IMAGE_TOKENS)
 
 
 def test_truncated_generation_has_no_eos(tiny) -> None:

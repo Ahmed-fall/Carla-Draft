@@ -69,6 +69,7 @@ def test_grid_end_to_end(tmp_path: Path, fake_fcntl) -> None:
     assert set(van["condition"]) == {"clean", "DARK"} and (van["rho_llm_realized"] == 1.0).all()
     # random split: two mask modes, realized rho 5/8 of the tiny model's 8 image tokens
     assert len(rs) == 2 * 2 * 2 * 4 and set(rs["mask_mode"]) == {"mask_held", "mask_free"}
+    assert (rs["rho_vit_realized"] == 1.0).all()  # random split merges after the ViT (D5d)
     assert (rs["rho_target"] == 0.6).all() and rs["rho_llm_realized"].tolist() == pytest.approx([5 / 8] * len(rs))
     # clean x mask_held vs mask_free differ only where the image changes (CAM_BLANK)
     sel = (rs["condition"] == "clean") & (rs["intervention"] == "SELF")

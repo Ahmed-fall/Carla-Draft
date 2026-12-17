@@ -71,6 +71,7 @@ def test_reduced_rho_prompt_tokens_and_mask(tiny):
     assert p.split_mask.sum() == 1 and p.split_mask.shape == (2,)
     r = rs.generate(p)
     assert r.n_tokens_llm == 5 and r.split_mask is not None
+    assert r.n_tokens_vit == F.N_TILES * 1025  # post-ViT merging: the encoder saw every patch (D5d)
     assert rs.realized_rho == pytest.approx(5 / 8)
 
 

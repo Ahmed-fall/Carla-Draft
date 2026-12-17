@@ -26,6 +26,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 
+from drivesplit.budget import VIT_TOKENS_PER_TILE
 from drivesplit.causal import grid as G
 from drivesplit.causal import labels as L
 from drivesplit.causal import text as T
@@ -224,6 +225,7 @@ def main(
             else:
                 adapter = _default_cell_adapter(base, cell, cfg)
             full_tokens = int(getattr(adapter, "full_tokens", None) or base.num_image_tokens)
+            full_vit = int(adapter.n_tiles) * VIT_TOKENS_PER_TILE
             parts = RunParts(gdir, cell.cell_id, {**settings, "model": cell.model, "rho": cell.rho,
                                                  "seed": cell.seed, "mask_modes": modes, "git_commit": git_commit},
                              flush_every=int(p.get("flush_every", 25) or 25))
@@ -243,7 +245,8 @@ def main(
                             rows += phase1_rows(fp, run_id=run_id, git_commit=git_commit, seed=cell.seed,
                                                 model=cell.model, scenario_name=rec.scenario,
                                                 gt_commentary=rec.commentary, lexicon=lexicon,
-                                                rho_target=cell.rho, full_tokens=full_tokens)
+                                                rho_target=cell.rho, full_tokens=full_tokens,
+                                                full_vit_tokens=full_vit)
                     parts.add(rec.frame_id, rows)
                     print(f"  [{i + 1}] {rec.frame_id} rows={len(rows)}", flush=True)
             rows = parts.load_rows()

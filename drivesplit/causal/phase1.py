@@ -37,6 +37,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
 import numpy as np
 
+from drivesplit.budget import vit_tokens
 from drivesplit.causal import command as CMD
 from drivesplit.causal import donors as D
 from drivesplit.causal import ego, vision
@@ -318,15 +319,17 @@ def phase1_rows(
     lexicon: L.Lexicon,
     rho_target: Optional[float] = None,
     full_tokens: Optional[int] = None,
+    full_vit_tokens: Optional[int] = None,
 ) -> List[Dict[str, Any]]:
-    """Section 5.3 rows. Realised rho = LLM image tokens / ``full_tokens`` (vanilla's count);
-    on the ViT side 4 fine tokens make one LLM token (pixel-unshuffle), so rho_vit uses 4x."""
+    """Section 5.3 rows. Realised rho = LLM image tokens / ``full_tokens`` (vanilla's count), and
+    tokens the ViT processed / ``full_vit_tokens`` (vanilla's, CLS included; default: from
+    ``full_tokens``). Methods that merge after the ViT therefore have rho_vit = 1 (D5d)."""
     nan = float("nan")
+    if full_vit_tokens is None and full_tokens is not None:
+        full_vit_tokens = vit_tokens(full_tokens)
 
-    def realized(n: Optional[int], per: int) -> float:
-        if full_tokens is None or n is None:
-            return 1.0
-        return n / (per * full_tokens)
+    def realized(n: Optional[int], full: Optional[int]) -> float:
+        return 1.0 if full is None or n is None else n / full
 
     rows = []
     for o in fp.outcomes:
@@ -335,7 +338,7 @@ def phase1_rows(
         n_llm = o.n_tokens_llm if o.n_tokens_llm is not None else fp.gen.n_tokens_llm
         rows.append(frame_row(
             run_id=run_id, git_commit=git_commit, seed=seed, model=model, rho_target=rho_target,
-            rho_vit_realized=realized(n_vit, 4), rho_llm_realized=realized(n_llm, 1),
+            rho_vit_realized=realized(n_vit, full_vit_tokens), rho_llm_realized=realized(n_llm, full_tokens),
             n_tokens_vit=n_vit, n_tokens_llm=n_llm,
             intervention=o.intervention, condition=o.condition, mask_mode=o.mask_mode,
             commentary_mode=o.commentary_mode,

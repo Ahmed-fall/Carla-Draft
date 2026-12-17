@@ -339,6 +339,7 @@ class FakeMaskAdapter(FakeAdapter):
     def __init__(self, **kw):
         super().__init__(**kw)
         self.masks = []
+        self.n_vit = 2050  # post-ViT method: the encoder sees every patch
 
     def prepare(self, sample, *, image_fn=None):
         p = super().prepare(sample, image_fn=image_fn)
@@ -353,7 +354,7 @@ class FakeMaskAdapter(FakeAdapter):
         r = self._roll(prep, text, eos)
         shift = {"clean": 0.0, "cond": 0.01}.get(m, 0.02)
         return dataclasses.replace(r, action=_action(float(r.action.q_p[0, 1]) + shift, float(r.action.q_w[0, 1])),
-                                   n_tokens_llm=256, n_tokens_vit=1024, split_mask=m)
+                                   n_tokens_llm=257, n_tokens_vit=self.n_vit, split_mask=m)
 
     def generate(self, prep, *, rho=None, split_mask=None):
         return self._roll_m(prep, self.gen_text, self.eos, split_mask)
@@ -390,12 +391,19 @@ def test_corruption_ops_only_on_clean_and_bad_modes(ctx):
 
 
 def test_rows_log_rho_target_and_realized(ctx):
-    ad = FakeMaskAdapter()
-    fp = P.run_phase1_frame(ad, _rec(), ops=["SELF"], seed=42, mask_mode="mask_held", **ctx)
-    r = P.phase1_rows(fp, run_id="r", git_commit="g", seed=42, model="fake", scenario_name="S",
-                      gt_commentary=GEN_TEXT, lexicon=ctx["lexicon"], rho_target=0.5, full_tokens=512)[0]
-    assert r["rho_target"] == 0.5 and r["rho_llm_realized"] == 0.5 and r["rho_vit_realized"] == 0.5
+    def row(n_vit, **kw):
+        ad = FakeMaskAdapter()
+        ad.n_vit = n_vit
+        fp = P.run_phase1_frame(ad, _rec(), ops=["SELF"], seed=42, mask_mode="mask_held", **ctx)
+        return P.phase1_rows(fp, run_id="r", git_commit="g", seed=42, model="fake", scenario_name="S",
+                             gt_commentary=GEN_TEXT, lexicon=ctx["lexicon"], rho_target=0.5, full_tokens=512, **kw)[0]
+
+    r = row(2050)  # post-ViT: no ViT saving (docs/DECISIONS.md D5d)
+    assert r["rho_target"] == 0.5 and r["rho_llm_realized"] == 257 / 512
+    assert r["n_tokens_vit"] == 2050 and r["rho_vit_realized"] == 1.0
     assert r["mask_mode"] == "mask_held" and r["condition"] == "clean"
+    assert row(1030)["rho_vit_realized"] == 1030 / 2050  # pre-ViT: 4 x 257 patches + 2 CLS
+    assert row(1030, full_vit_tokens=4100)["rho_vit_realized"] == 1030 / 4100
 
 
 class FakeEgoMaskAdapter(FakeMaskAdapter, FakeEgoAdapter):

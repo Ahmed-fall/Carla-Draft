@@ -24,6 +24,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+from drivesplit.budget import VIT_TOKENS_PER_TILE
 from drivesplit.causal.adapters.base import Prepared, Rollout
 from drivesplit.causal.adapters.simlingo_paths import ensure_simlingo_importable
 from drivesplit.causal.types import Action
@@ -38,7 +39,6 @@ SIMLINGO_SPECIAL_TOKENS = [
 ]  # agent_simlingo.py:159
 TILE_SIZE = 448
 MAX_TILES = 2
-VIT_PATCHES_PER_TILE = (448 // 14) ** 2  # 1024
 DEFAULT_NUM_IMAGE_TOKENS = 512  # 2 tiles x 256 after pixel-unshuffle (agent L605, L636-638)
 DEFAULT_MAX_NEW_TOKENS = 100  # driving.py:147
 
@@ -296,7 +296,7 @@ class SimLingoAdapter:
             text=text,
             token_ids=tuple(ids),
             eos_reached=bool(ids) and ids[-1] == eos,
-            n_tokens_vit=self.n_tiles * VIT_PATCHES_PER_TILE,
+            n_tokens_vit=self.n_tiles * VIT_TOKENS_PER_TILE,
             n_tokens_llm=self.num_image_tokens,
             split_mask=prep.split_mask,
         )

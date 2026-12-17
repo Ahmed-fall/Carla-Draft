@@ -67,7 +67,7 @@ def test_generate_at_rho_half_runs_and_reports_tokens(tiny, name):
     r = ad.generate(p)
     assert np.isfinite(r.action.q_p).all() and np.isfinite(r.action.q_w).all()
     assert r.n_tokens_llm == ad.n_kept()
-    assert r.n_tokens_vit == F.N_TILES * 1024
+    assert r.n_tokens_vit == F.N_TILES * 1025
     assert ad.realized_rho == pytest.approx(ad.n_kept() / 8)
 
 
