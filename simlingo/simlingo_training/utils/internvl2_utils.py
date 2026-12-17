@@ -119,7 +119,15 @@ def get_custom_chat_template(conversations: List[Dict], tokenizer, encoder_varia
     sys.modules['get_conv_template'] = conv_module
     spec.loader.exec_module(conv_module)
 
-    image_tokens_templates = IMG_START_TOKEN + IMG_CONTEXT_TOKEN * num_image_tokens_total + IMG_END_TOKEN
+    # Accept either a single int (legacy: same for all samples) or per-sample counts.
+    if isinstance(num_image_tokens_total, (list, tuple)):
+        per_sample_counts = [int(x) for x in num_image_tokens_total]
+        if len(per_sample_counts) != len(conversations):
+            raise ValueError(
+                f"num_image_tokens_total length {len(per_sample_counts)} != number of conversations {len(conversations)}"
+            )
+    else:
+        per_sample_counts = [int(num_image_tokens_total)] * len(conversations)
 
     prompts_conv = []
     prompts_question = []
@@ -128,6 +136,7 @@ def get_custom_chat_template(conversations: List[Dict], tokenizer, encoder_varia
         assert len(conv) == 2, "For question and answer templates only two turn conversation (user + assistant) is supported. During training is should work but is not checked!!"
         template_conv = conv_module.get_conv_template('internlm2-chat')
         template_question = conv_module.get_conv_template('internlm2-chat')
+        image_tokens_templates = IMG_START_TOKEN + IMG_CONTEXT_TOKEN * per_sample_counts[idx] + IMG_END_TOKEN
 
         # add full conversation
         for conv_part_idx, conv_part in enumerate(conv):

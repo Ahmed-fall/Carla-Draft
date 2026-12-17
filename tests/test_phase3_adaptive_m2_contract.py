@@ -112,9 +112,12 @@ def test_adaptive_mode_per_sample_variable_counts_and_no_leakage():
     assert inst._last_visual_token_counts[1]["visual_tokens"] == 3
 
 
-def test_adaptive_mode_mismatch_raises():
+def test_adaptive_mode_overflow_mismatch_raises():
+    """Visual tokens exceeding placeholder budget must still raise (cannot expand sequence safely)."""
     inst = _make_inst()
-    input_ids = torch.tensor([[999,999,999,999,1]], dtype=torch.long) # expects 4
+    # 5 placeholders but fake patchifier will produce only 3 visual tokens per sample by default;
+    # make overflow by using 2 placeholders with 3 visual tokens.
+    input_ids = torch.tensor([[999,999,1,1,1]], dtype=torch.long) # expects 2
     inputs_embeds = torch.zeros((1,5,8), dtype=torch.float32)
     adaptor = {
         "language_inputs": inputs_embeds.clone(),
@@ -127,5 +130,5 @@ def test_adaptive_mode_mismatch_raises():
     with pytest.raises(ValueError) as exc:
         inst.replace_placeholder_tokens(adaptor_dict=adaptor, pixel_values=pixel_values, placeholder_values=[], wp_encoder=None)
     assert "sample 0" in str(exc.value)
-    assert "placeholders=4" in str(exc.value)
+    assert "placeholders=2" in str(exc.value)
     assert "visual_tokens=3" in str(exc.value)

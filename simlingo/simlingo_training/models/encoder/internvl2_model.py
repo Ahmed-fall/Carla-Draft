@@ -428,13 +428,37 @@ class LingoInternVLModel(nn.Module):
 
                 # Per-sample placeholder assignment (no cross-sample flattening, no truncation fallback).
                 token_counts = []
+                mode = self._get_vision_tokenizer_mode()
                 for b in range(BS):
                     selected = (input_ids[b] == self.img_context_token_id)
-                    n_placeholders = int(selected.sum().item())
+                    selected_idx = torch.where(selected)[0]
+                    n_placeholders = int(selected_idx.numel())
                     vit_embeds_b = per_sample_visual_tokens[b]
                     n_visual_tokens = int(vit_embeds_b.shape[0])
                     token_counts.append({"sample_index": b, "placeholders": n_placeholders, "visual_tokens": n_visual_tokens})
                     if n_placeholders != n_visual_tokens:
+                        # Adaptive mode may produce fewer visual tokens than the fixed prompt budget (NP*256).
+                        # Genuine compaction: remove unused IMG_CONTEXT placeholder slots and rebuild
+                        # per-sample sequences (embeds/ids/masks/position_ids/loss masks) then re-pad batch.
+                        if mode == "adaptive_m2" and 0 <= n_visual_tokens <= n_placeholders:
+                            used_idx = selected_idx[:n_visual_tokens]
+                            unused_idx = selected_idx[n_visual_tokens:]
+                            if n_visual_tokens > 0:
+                                inputs_embeds[b, used_idx] = vit_embeds_b.to(
+                                    device=inputs_embeds.device,
+                                    dtype=inputs_embeds.dtype,
+                                )
+                            keep = torch.ones((input_ids.shape[1],), dtype=torch.bool, device=input_ids.device)
+                            if unused_idx.numel() > 0:
+                                keep[unused_idx] = False
+                            # Store per-sample compacted tensors on adaptor_dict for a batch rebuild after loop.
+                            adaptor_dict.setdefault("_m2_compact", {})[b] = {
+                                "keep": keep.detach().cpu(),
+                                "n_placeholders": n_placeholders,
+                                "n_visual_tokens": n_visual_tokens,
+                            }
+                            token_counts[-1]["compressed_placeholders"] = int(unused_idx.numel())
+                            continue
                         raise ValueError(
                             "IMG_CONTEXT placeholder count does not match visual feature count "
                             f"for sample {b}: placeholders={n_placeholders}, visual_tokens={n_visual_tokens}, "
@@ -447,6 +471,81 @@ class LingoInternVLModel(nn.Module):
                             dtype=inputs_embeds.dtype,
                         )
                 self._last_visual_token_counts = token_counts
+
+                # If any adaptive sample was compacted (unused IMG_CONTEXT slots removed), rebuild
+                # per-sample sequences and re-pad batch. This keeps tensor contracts consistent.
+                compact_map = adaptor_dict.pop("_m2_compact", None)
+                if compact_map:
+                    def _pad_1d(x, L, pad_val=0):
+                        if x.shape[0] == L:
+                            return x
+                        out = x.new_full((L,) + tuple(x.shape[1:]), pad_val)
+                        out[: x.shape[0]] = x
+                        return out
+
+                    def _pad_2d(x, L, pad_val=0):
+                        if x.shape[0] == L:
+                            return x
+                        out = x.new_full((L,) + tuple(x.shape[1:]), pad_val)
+                        out[: x.shape[0]] = x
+                        return out
+
+                    new_embeds = []
+                    new_ids = []
+                    new_attn = []
+                    new_loss = []
+                    new_pos = []
+                    keep_lens = []
+                    for b in range(BS):
+                        info = compact_map.get(b)
+                        keep = info["keep"].to(device=input_ids.device) if info is not None else torch.ones((input_ids.shape[1],), dtype=torch.bool, device=input_ids.device)
+                        keep_lens.append(int(keep.sum().item()))
+                        new_embeds.append(inputs_embeds[b, keep])
+                        new_ids.append(input_ids[b, keep])
+                        if "language_attention_mask" in adaptor_dict and adaptor_dict["language_attention_mask"] is not None:
+                            new_attn.append(adaptor_dict["language_attention_mask"][b, keep])
+                        if "language_loss_mask" in adaptor_dict and adaptor_dict["language_loss_mask"] is not None:
+                            new_loss.append(adaptor_dict["language_loss_mask"][b, keep])
+                        if "language_position_ids" in adaptor_dict and adaptor_dict["language_position_ids"] is not None:
+                            # Re-number position ids contiguously for kept tokens (masked slots removed).
+                            pos_kept = adaptor_dict["language_position_ids"][b, keep]
+                            # Build contiguous positions starting at 0 for kept sequence.
+                            new_pos.append(torch.arange(pos_kept.shape[0], device=pos_kept.device, dtype=pos_kept.dtype))
+
+                    maxL = max(keep_lens) if keep_lens else inputs_embeds.shape[1]
+                    inputs_embeds = torch.stack([_pad_2d(x, maxL, 0) for x in new_embeds], dim=0)
+                    input_ids = torch.stack([_pad_1d(x, maxL, 0) for x in new_ids], dim=0)
+                    if new_attn:
+                        adaptor_dict["language_attention_mask"] = torch.stack([_pad_1d(x, maxL, 0) for x in new_attn], dim=0)
+                    if new_loss:
+                        adaptor_dict["language_loss_mask"] = torch.stack([_pad_1d(x, maxL, 0) for x in new_loss], dim=0)
+                    if new_pos:
+                        adaptor_dict["language_position_ids"] = torch.stack([_pad_1d(x, maxL, 0) for x in new_pos], dim=0)
+                    # Update ids/embeds mirrors if present
+                    adaptor_dict["language__ids"] = input_ids
+                    if "language_inputs_ids" in adaptor_dict:
+                        adaptor_dict["language_inputs_ids"] = input_ids
+                    if "language_inputs_embeds" in adaptor_dict:
+                        adaptor_dict["language_inputs_embeds"] = inputs_embeds
+                    # Rebuild padded input buffers used downstream if present.
+                    if "inputs" in adaptor_dict and isinstance(adaptor_dict["inputs"], torch.Tensor):
+                        buf = adaptor_dict["inputs"]
+                        # Resize if needed
+                        if buf.shape[1] != maxL or buf.shape[2] != inputs_embeds.shape[2]:
+                            buf = inputs_embeds.new_zeros((BS, maxL, inputs_embeds.shape[2]))
+                        else:
+                            buf = buf.zero_()
+                        adaptor_dict["inputs"] = buf
+                    if "inputs_embeds" in adaptor_dict and isinstance(adaptor_dict["inputs_embeds"], torch.Tensor):
+                        buf = adaptor_dict["inputs_embeds"]
+                        if buf.shape[1] != maxL or buf.shape[2] != inputs_embeds.shape[2]:
+                            buf = inputs_embeds.new_zeros((BS, maxL, inputs_embeds.shape[2]))
+                        else:
+                            buf = buf.zero_()
+                        adaptor_dict["inputs_embeds"] = buf
+                    # Reset perm to start at 0 after compaction (kept tokens are contiguous at left).
+                    if "perm" in adaptor_dict and isinstance(adaptor_dict["perm"], torch.Tensor):
+                        adaptor_dict["perm"] = torch.zeros_like(adaptor_dict["perm"])
             # pixel_values is not None but is empty ---> text only cases
             elif pixel_values is not None and input_ids.shape[1] != 1 and pixel_values.size(0) == 0:
                 # there are no images

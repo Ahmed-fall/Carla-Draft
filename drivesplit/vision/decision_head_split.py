@@ -43,13 +43,25 @@ class SplitDecisionHeadSPLIT(nn.Module if nn is not None else object):  # type: 
         use_driving_context: bool = False,
         context_dim: int = 0,
         attn_proj_dim: Optional[int] = None,
+        preset: Optional[str] = None,
     ) -> None:
         _require_torch()
         super().__init__()  # type: ignore[misc]
         self.embed_dim = int(embed_dim)
         self.num_heads = int(num_heads)
-        self.mlp_hidden_dim = int(mlp_hidden_dim) if mlp_hidden_dim is not None else int(embed_dim)
-        self.attn_proj_dim = int(attn_proj_dim) if attn_proj_dim is not None else int(embed_dim)
+        self.preset = None if preset is None else str(preset).lower().strip()
+        # Presets (explicit). "plan_1m" targets ~1.05M params for embed_dim=1024,num_heads=4 (plan "~1.1M").
+        if self.preset in (None, "", "default", "legacy"):
+            resolved_attn = int(embed_dim) if attn_proj_dim is None else int(attn_proj_dim)
+            resolved_mlp = int(embed_dim) if mlp_hidden_dim is None else int(mlp_hidden_dim)
+        elif self.preset in {"plan_1m", "plan_1_1m", "1m"}:
+            # 4*(1024*160+160) + (2048*192+192) + (192*1+1) = 1,049,601 for D=1024,H=4
+            resolved_attn = 160 if attn_proj_dim is None else int(attn_proj_dim)
+            resolved_mlp = 192 if mlp_hidden_dim is None else int(mlp_hidden_dim)
+        else:
+            raise ValueError(f"Unsupported SplitDecisionHeadSPLIT preset={preset!r}")
+        self.mlp_hidden_dim = int(resolved_mlp)
+        self.attn_proj_dim = int(resolved_attn)
         self.use_driving_context = bool(use_driving_context)
         self.context_dim = int(context_dim)
 

@@ -35,7 +35,7 @@ from drivesplit.vision.sparse_encoder import (
     project_sparse_tokens_guarded,
     run_internvit_encoder_persample,
 )
-from drivesplit.vision.sparse_projection_adapter import Patch28ToMLP1Adapter, SparseProjectionAdapter
+from drivesplit.vision.sparse_projection_adapter import Patch28ToMLP1Adapter, Patch56ToMLP1Adapter, SparseProjectionAdapter
 
 try:
     import torch
@@ -274,6 +274,7 @@ class MultiScaleSplitVision(BaseVisionModule):
         mlp1: Optional[Any] = None,
         sparse_projection_adapter: Optional[Any] = None,
         patch28_mlp1_adapter: Optional[Any] = None,
+        patch56_mlp1_adapter: Optional[Any] = None,
     ) -> None:
         super().__init__(cfg)
         if nn is None:
@@ -311,14 +312,25 @@ class MultiScaleSplitVision(BaseVisionModule):
             num_layers=int(p_cfg.get("decision_head_layers", 2)),
         )
         # Faithful SPLIT head (opt-in). Baseline independent of rho/v_ego/corridor.
+        # preset can be used to target plan parameter budget (e.g. "plan_1m" ~1.05M for 1024-d).
+        split_preset = p_cfg.get("decision_head_split_preset", None)
+        split_mlp_dim = p_cfg.get("decision_head_split_mlp_dim", None)
+        split_attn_dim = p_cfg.get("decision_head_split_attn_dim", None)
+        # Preserve legacy default (embed_dim) when no preset and no explicit dims provided.
+        if split_preset in (None, "", "default", "legacy"):
+            if split_mlp_dim is None:
+                split_mlp_dim = self.embed_dim
+            if split_attn_dim is None:
+                split_attn_dim = self.embed_dim
         self.decision_head_split = SplitDecisionHeadSPLIT(
             embed_dim=self.embed_dim,
             num_heads=int(p_cfg.get("decision_head_heads", 4)),
-            mlp_hidden_dim=int(p_cfg.get("decision_head_split_mlp_dim", self.embed_dim)),
+            mlp_hidden_dim=None if split_mlp_dim is None else int(split_mlp_dim),
             dropout=float(p_cfg.get("decision_head_dropout", 0.0)),
             use_driving_context=self.decision_head_use_driving_context,
             context_dim=int(p_cfg.get("decision_head_context_dim", 3)),
-            attn_proj_dim=int(p_cfg.get("decision_head_split_attn_dim", self.embed_dim)),
+            attn_proj_dim=None if split_attn_dim is None else int(split_attn_dim),
+            preset=split_preset,
         )
         self.pack_varlen = bool(p_cfg.get("pack_variable_length", False))
         # Explicit opt-in only. Default preserves existing behavior.
@@ -351,6 +363,17 @@ class MultiScaleSplitVision(BaseVisionModule):
             self.patch28_mlp1_adapter = Patch28ToMLP1Adapter(
                 in_dim=patch28_in_dim,
                 out_dim=patch28_out_dim,
+            )
+        # Optional learned 56px adapter for mixed 14/28/56 projection (opt-in, non-dense-equivalent).
+        # Only constructed when explicitly requested or passed in.
+        self.use_patch56_mixed_scale_adapter = bool(p_cfg.get("use_patch56_mixed_scale_adapter", False))
+        self.patch56_mlp1_adapter = patch56_mlp1_adapter
+        if self.patch56_mlp1_adapter is None and self.use_patch56_mixed_scale_adapter:
+            patch56_in_dim = int(p_cfg.get("patch56_mlp1_adapter_in_dim", self.embed_dim))
+            patch56_group_out_dim = int(p_cfg.get("patch56_mlp1_adapter_group_out_dim", self.embed_dim * 4))
+            self.patch56_mlp1_adapter = Patch56ToMLP1Adapter(
+                in_dim=patch56_in_dim,
+                group_out_dim=patch56_group_out_dim,
             )
 
     def _prepare_image(self, images: Any) -> Any:
@@ -509,11 +532,14 @@ class MultiScaleSplitVision(BaseVisionModule):
             )
             # Mixed-scale projection is opt-in only. When the dense guard blocks (mixed
             # 14/28/56 layout), do not silently fall back to non-equivalent coarse expansion.
-            # The new opt-in uses Patch28ToMLP1Adapter for 28px groups and rejects 56px.
+            # Opt-in adapters: Patch28 for 28px groups, Patch56 for 56px groups (independent flags).
             if projected is None and projection_mode == "blocked_sparse_mixed_scale_no_dense_pixel_shuffle" and (not self.use_patch28_mlp1_adapter) and (not self.use_sparse_projection_adapter):
-                if self.use_patch28_mixed_scale_adapter:
-                    if self.patch28_mlp1_adapter is None:
+                use_mixed = bool(getattr(self, "use_patch28_mixed_scale_adapter", False) or getattr(self, "use_patch56_mixed_scale_adapter", False))
+                if use_mixed:
+                    if getattr(self, "use_patch28_mixed_scale_adapter", False) and self.patch28_mlp1_adapter is None:
                         raise RuntimeError("use_patch28_mixed_scale_adapter=True requires a patch28_mlp1_adapter")
+                    if getattr(self, "use_patch56_mixed_scale_adapter", False) and getattr(self, "patch56_mlp1_adapter", None) is None:
+                        raise RuntimeError("use_patch56_mixed_scale_adapter=True requires a patch56_mlp1_adapter")
                     projected, projection_mode = project_mixed_scale_tokens(
                         spatial_tokens=hidden_states,
                         area_k=area_k,
@@ -524,7 +550,8 @@ class MultiScaleSplitVision(BaseVisionModule):
                         token_width=token_width,
                         grid_hw=fine_hw,
                         mlp1=self.mlp1,
-                        patch28_adapter=self.patch28_mlp1_adapter,
+                        patch28_adapter=self.patch28_mlp1_adapter if getattr(self, "use_patch28_mixed_scale_adapter", False) else None,
+                        patch56_adapter=getattr(self, "patch56_mlp1_adapter", None) if getattr(self, "use_patch56_mixed_scale_adapter", False) else None,
                     )
 
         pre_mlp1_tokens = None
