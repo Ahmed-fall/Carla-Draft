@@ -30,6 +30,7 @@ paths:
   l2d_root: "${L2D_ROOT:-third_party/CARLA-Language2Drive}"
   simlingo_checkpoint: "${SIMLINGO_CKPT:-checkpoints/simlingo}"
   offline_data_dir: "${OFFLINE_DATA_DIR:-data/simlingo_10k}"
+  offline_manifest: null  # Defaults to manifest_10000.csv inside offline_data_dir.
   route_splits_dir: "configs/routes"
 
 # Upstream pinned commits (updated once cloned via scripts/setup_carla_bench2drive.sh)

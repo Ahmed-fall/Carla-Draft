@@ -1,0 +1,231 @@
+{
+  "seed": 42,
+  "source": "manifest_10000.csv",
+  "source_sha256": "b6bc8b46dcbf665c9831ccfcd5b993b602af2289ff4f61ea0770716dc6f56469",
+  "cohorts": {
+    "20": {
+      "manifest": "m6_junction_20.csv",
+      "sha256": "f87345e2aeb57a19bf134adcb454c88c5632fc02cb9151dc625b2fa3541a3b0b",
+      "frames": 20,
+      "routes": 18,
+      "splits": {
+        "train": 20
+      },
+      "shards": [
+        "data_simlingo_lb1_split_routes_training_OppositeVehicleRunningRedLight_chunk_001.tar.gz",
+        "data_simlingo_lb1_split_routes_training_SignalizedJunctionLeftTurn_chunk_001.tar.gz",
+        "data_simlingo_lb1_split_routes_training_SignalizedJunctionRightTurn_chunk_001.tar.gz"
+      ],
+      "strata": [
+        {
+          "command": "1",
+          "distance_edges_m": [
+            0,
+            5
+          ],
+          "frames": 2
+        },
+        {
+          "command": "1",
+          "distance_edges_m": [
+            5,
+            10
+          ],
+          "frames": 2
+        },
+        {
+          "command": "1",
+          "distance_edges_m": [
+            10,
+            15
+          ],
+          "frames": 2
+        },
+        {
+          "command": "1",
+          "distance_edges_m": [
+            15,
+            20
+          ],
+          "frames": 2
+        },
+        {
+          "command": "2",
+          "distance_edges_m": [
+            0,
+            5
+          ],
+          "frames": 2
+        },
+        {
+          "command": "2",
+          "distance_edges_m": [
+            5,
+            10
+          ],
+          "frames": 2
+        },
+        {
+          "command": "2",
+          "distance_edges_m": [
+            10,
+            15
+          ],
+          "frames": 2
+        },
+        {
+          "command": "2",
+          "distance_edges_m": [
+            15,
+            20
+          ],
+          "frames": 2
+        },
+        {
+          "command": "3",
+          "distance_edges_m": [
+            0,
+            5
+          ],
+          "frames": 1
+        },
+        {
+          "command": "3",
+          "distance_edges_m": [
+            5,
+            10
+          ],
+          "frames": 1
+        },
+        {
+          "command": "3",
+          "distance_edges_m": [
+            10,
+            15
+          ],
+          "frames": 1
+        },
+        {
+          "command": "3",
+          "distance_edges_m": [
+            15,
+            20
+          ],
+          "frames": 1
+        }
+      ]
+    },
+    "500": {
+      "manifest": "m6_junction_500.csv",
+      "sha256": "1e54a92cfc7c74525fd43e77f24296b89fde86d91e9c4c422e0491429efb7a65",
+      "frames": 500,
+      "routes": 137,
+      "splits": {
+        "train": 500
+      },
+      "shards": [
+        "data_simlingo_lb1_split_routes_training_OppositeVehicleRunningRedLight_chunk_001.tar.gz",
+        "data_simlingo_lb1_split_routes_training_SignalizedJunctionLeftTurn_chunk_001.tar.gz",
+        "data_simlingo_lb1_split_routes_training_SignalizedJunctionRightTurn_chunk_001.tar.gz"
+      ],
+      "strata": [
+        {
+          "command": "1",
+          "distance_edges_m": [
+            0,
+            5
+          ],
+          "frames": 56
+        },
+        {
+          "command": "1",
+          "distance_edges_m": [
+            5,
+            10
+          ],
+          "frames": 56
+        },
+        {
+          "command": "1",
+          "distance_edges_m": [
+            10,
+            15
+          ],
+          "frames": 18
+        },
+        {
+          "command": "1",
+          "distance_edges_m": [
+            15,
+            20
+          ],
+          "frames": 56
+        },
+        {
+          "command": "2",
+          "distance_edges_m": [
+            0,
+            5
+          ],
+          "frames": 56
+        },
+        {
+          "command": "2",
+          "distance_edges_m": [
+            5,
+            10
+          ],
+          "frames": 56
+        },
+        {
+          "command": "2",
+          "distance_edges_m": [
+            10,
+            15
+          ],
+          "frames": 31
+        },
+        {
+          "command": "2",
+          "distance_edges_m": [
+            15,
+            20
+          ],
+          "frames": 43
+        },
+        {
+          "command": "3",
+          "distance_edges_m": [
+            0,
+            5
+          ],
+          "frames": 56
+        },
+        {
+          "command": "3",
+          "distance_edges_m": [
+            5,
+            10
+          ],
+          "frames": 55
+        },
+        {
+          "command": "3",
+          "distance_edges_m": [
+            10,
+            15
+          ],
+          "frames": 7
+        },
+        {
+          "command": "3",
+          "distance_edges_m": [
+            15,
+            20
+          ],
+          "frames": 10
+        }
+      ]
+    }
+  }
+}

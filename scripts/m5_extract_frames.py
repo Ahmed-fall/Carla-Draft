@@ -21,11 +21,13 @@ from drivesplit.causal.data import extract_frames  # noqa: E402
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--csv", required=True, help="Sample CSV with an rgb_path column")
+    ap.add_argument("--csv", required=True, help="Legacy rgb_path index or a pinned M6 manifest")
     ap.add_argument("--archives", required=True, help="Folder with data_*/commentary_* .tar.gz shards (read-only)")
     ap.add_argument("--out", required=True, help="Output folder (must be outside --archives)")
+    ap.add_argument("--skip-commentary", action="store_true",
+                    help="Extract RGB and measurements for the standalone M4 offline audit")
     args = ap.parse_args()
-    stats = extract_frames(args.csv, args.archives, args.out)
+    stats = extract_frames(args.csv, args.archives, args.out, include_commentary=not args.skip_commentary)
     print(json.dumps(stats, indent=2))
     return 0 if not stats["missing"] else 1
 

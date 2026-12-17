@@ -22,13 +22,16 @@ def sample_junction_frames(index_csv: Path, bins: list[float], n_total: int, see
     Returns (frames, counts). Bins are half-open [edge_i, edge_i+1); frames outside
     [bins[0], bins[-1]) and commands other than 1/2/3 are dropped.
     """
-    df = pd.read_csv(index_csv, dtype={"scenario": str, "route": str})
-    missing = [c for c in REQUIRED if c not in df.columns]
+    df = pd.read_csv(index_csv, dtype={"scenario": str, "route": str, "route_id": str, "sample_id": str})
+    native = "sample_id" in df.columns and "image_path" in df.columns
+    required = ("junction_distance", "command", "scenario", "route_id", "frame_id") if native else REQUIRED
+    missing = [c for c in required if c not in df.columns]
     if missing:
         raise KeyError(f"index CSV missing columns {missing}; available columns: {list(df.columns)}")
 
     labels = _bin_labels(bins)
-    d = np.hypot(df["tp_x"].astype(float), df["tp_y"].astype(float))
+    d = (pd.to_numeric(df["junction_distance"], errors="raise") if native
+         else np.hypot(df["tp_x"].astype(float), df["tp_y"].astype(float)))
     df = df.assign(d_junction_m=d)
     df = df[df["command"].isin(COMMANDS)]
     idx = np.searchsorted(np.asarray(bins, dtype=float), df["d_junction_m"].to_numpy(), side="right") - 1
@@ -71,7 +74,8 @@ def sample_junction_frames(index_csv: Path, bins: list[float], n_total: int, see
         if n > 0:
             parts.append(pool.sample(n=n, random_state=rng))
     frames = pd.concat(parts) if parts else df.iloc[0:0]
-    frames = frames.sort_values(["scenario", "route", "frame"], kind="stable").reset_index(drop=True)
+    order = ["scenario", "route_id", "frame_id"] if native else ["scenario", "route", "frame"]
+    frames = frames.sort_values(order, kind="stable").reset_index(drop=True)
 
     counts = pd.DataFrame({
         "command": [c for c, _ in cells],

@@ -51,9 +51,8 @@ def main() -> None:
 
     images = batch["images"].to(device)
     ego_state = batch["ego_state"].to(device)
-    # Contract v2: a NavInput. The offline loader has no command column yet (FU-5), so the command
-    # stays VOID unless the batch provides one.
-    nav = NavInput.build(batch["target_points"], batch.get("command"), route_as="target_point").to(device)
+    nav = NavInput.build(batch["target_points"], batch.get("command"),
+                         next_command=batch.get("next_command"), route_as="target_point").to(device)
 
     with torch.no_grad():
         for _ in range(args.warmup):

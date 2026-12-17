@@ -17,11 +17,11 @@ except ImportError:  # Windows: M5's msvcrt stand-in (drivesplit/causal/winlock.
     import fcntl
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Mapping, Optional, Union
 
 from drivesplit.utils.git_info import get_git_commit, is_git_dirty
 
-EXPERIMENT_LOG_COLUMNS: List[str] = [
+LEGACY_EXPERIMENT_LOG_COLUMNS: List[str] = [
     "run_id",
     "timestamp_utc",
     "git_commit",
@@ -61,6 +61,36 @@ EXPERIMENT_LOG_COLUMNS: List[str] = [
     "injection_ade",
     "notes",
 ]
+
+PROFILING_COLUMNS = [
+    "number_of_frames",
+    "gpu_name",
+    "precision",
+    "attention_backend",
+    "batch_size",
+    "p50_latency_ms",
+    "p95_latency_ms",
+    "total_gpu_latency_ms",
+    "latency_std_ms",
+    "fps",
+    "vision_percent",
+    "peak_allocated_vram_mb",
+    "peak_reserved_vram_mb",
+    "action_llm_latency_ms",
+    "patchifier_latency_ms",
+    "load_latency_ms",
+    "h2d_latency_ms",
+    "input_tokens",
+    "output_tokens",
+    "vision_tokens",
+    "reference_waypoint_ade_m",
+    "reference_waypoint_fde_m",
+    "simlingo_commit",
+    "checkpoint",
+    "dataset_version",
+    "status",
+]
+EXPERIMENT_LOG_COLUMNS = LEGACY_EXPERIMENT_LOG_COLUMNS + PROFILING_COLUMNS
 
 DEFAULT_LOG_CSV = Path(__file__).resolve().parent.parent.parent / "results" / "experiment_log.csv"
 
@@ -113,6 +143,7 @@ def log_experiment_run(
     csv_path: Optional[Union[str, Path]] = None,
     git_commit: Optional[str] = None,
     git_dirty: Optional[bool] = None,
+    profiling_metrics: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, str]:
     """Append one run row to the shared CSV log with advisory file locking."""
     target = Path(csv_path) if csv_path is not None else DEFAULT_LOG_CSV
@@ -162,23 +193,32 @@ def log_experiment_run(
         "notes": _fmt(notes),
     }
 
+    profiling_metrics = profiling_metrics or {}
+    unknown = profiling_metrics.keys() - set(PROFILING_COLUMNS)
+    if unknown:
+        raise ValueError(f"Unknown profiling columns: {sorted(unknown)}")
+    row.update({field: _fmt(value) for field, value in profiling_metrics.items()})
+
     with target.open("a+", encoding="utf-8", newline="") as fh:
         fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
         try:
             fh.seek(0)
             is_empty = len(fh.read(1)) == 0
+            columns = EXPERIMENT_LOG_COLUMNS
             if not is_empty:
                 # Appending to a file written with another column set would silently misalign rows.
                 fh.seek(0)
                 header = next(csv.reader(fh), [])
-                if header != EXPERIMENT_LOG_COLUMNS:
+                if header == LEGACY_EXPERIMENT_LOG_COLUMNS and not profiling_metrics:
+                    columns = LEGACY_EXPERIMENT_LOG_COLUMNS
+                elif header != EXPERIMENT_LOG_COLUMNS:
                     raise RuntimeError(
                         f"{target} header does not match EXPERIMENT_LOG_COLUMNS "
                         f"({len(header)} vs {len(EXPERIMENT_LOG_COLUMNS)} columns). Move the old log "
                         "aside (it stays readable) and start a new one; never append across schemas."
                     )
             fh.seek(0, 2)
-            writer = csv.DictWriter(fh, fieldnames=EXPERIMENT_LOG_COLUMNS)
+            writer = csv.DictWriter(fh, fieldnames=columns)
             if is_empty:
                 writer.writeheader()
             writer.writerow(row)

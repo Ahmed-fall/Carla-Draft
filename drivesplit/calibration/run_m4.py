@@ -93,7 +93,7 @@ def check_dense_split(base, name, backend, record, cfg, seed):
 
 
 def _source(p):
-    return Phase0FrameSource(p["frames_csv"], p["data_root"], limit=p.get("num_frames"))
+    return Phase0FrameSource(p["frames_csv"], p["data_root"], limit=p.get("num_frames"), require_commentary=False)
 
 
 def _atomic_json(path, payload):

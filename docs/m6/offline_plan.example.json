@@ -1,0 +1,12 @@
+{
+  "manifest": "../../data/index/m6/manifest_profile_100.csv",
+  "vanilla_predictions": "../../data/index/m6/vanilla_profile_100.jsonl",
+  "candidates": [
+    {
+      "run_id": "replace_with_actual_run_id",
+      "model_name": "DriveSPLIT",
+      "rho_target": 0.5,
+      "predictions": "team_exports/actual_predictions.jsonl"
+    }
+  ]
+}
