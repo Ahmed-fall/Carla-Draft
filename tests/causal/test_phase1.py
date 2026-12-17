@@ -469,6 +469,18 @@ def test_cmd_swap_skipped_in_target_point_mode(ctx):
         assert "not in the prompt" in _by(fp, "CMD_SWAP", mode).skipped
 
 
+def test_target_point_swap_skipped_in_command_mode(ctx):
+    """docs/DECISIONS.md D6a: in command mode the target points reach the prompt only as a distance."""
+    recs, pool = _donor_setup(ctx)
+    ad = FakeCmdAdapter()
+    fp = P.run_phase1_frame(ad, recs[0], ops=["ES_SWAP_SPEED", "ES_SWAP_TP"], seed=42, donor_pool=pool,
+                            donor_rule="same_shard_other_route", **ctx)
+    for mode in ("held", "regen"):
+        o = _by(fp, "ES_SWAP_TP", mode)
+        assert "route_as=command" in o.skipped and o.drift is None
+        assert _by(fp, "ES_SWAP_SPEED", mode).skipped is None
+
+
 def test_summary_cis_and_by_command(ctx):
     recs, pool = _donor_setup(ctx)
     recs = [dataclasses.replace(r, command=(1 if i < 2 else 4), next_command=4) for i, r in enumerate(recs)]
