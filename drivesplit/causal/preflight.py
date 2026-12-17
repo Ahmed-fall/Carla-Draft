@@ -16,6 +16,7 @@ import sys
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _version
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
 
@@ -65,14 +66,21 @@ def _cuda_info() -> Optional[Tuple[str, float]]:
     return p.name, p.total_memory / 2**30
 
 
-def check_cuda(min_gb: float = 20.0, _info: Callable[[], Optional[Tuple[str, float]]] = _cuda_info) -> Result:
+def check_cuda(min_gb: float = 11.0, _info: Callable[[], Optional[Tuple[str, float]]] = _cuda_info) -> Result:
     info = _info()
     if info is None:
-        return Result("CUDA GPU", FAIL, "no CUDA device (runs are fp32 on the 24 GB workstation)")
+        return Result("CUDA GPU", FAIL, "no CUDA device (model runs need the 12 GB workstation)")
     name, gb = info
     if gb < min_gb:
-        return Result("CUDA GPU", WARN, f"{name}, {gb:.1f} GB < {min_gb:g} GB: fp32 may not fit")
+        return Result("CUDA GPU", WARN, f"{name}, {gb:.1f} GB < {min_gb:g} GB: the runs may not fit")
     return Result("CUDA GPU", OK, f"{name}, {gb:.1f} GB")
+
+
+def check_no_flash_attn(_find: Callable[[str], Any] = find_spec) -> Result:
+    """docs/DECISIONS.md D8: with flash-attn installed InternVL leaves the eager attention path."""
+    if _find("flash_attn") is not None:
+        return Result("no flash-attn", FAIL, "flash_attn is installed; uninstall it (docs/DECISIONS.md D8)")
+    return Result("no flash-attn", OK, "not installed")
 
 
 def check_simlingo(root: PathLike, pinned: str) -> Result:
@@ -109,10 +117,19 @@ def check_checkpoint(checkpoint: PathLike, hydra_config: Optional[PathLike]) -> 
     return out
 
 
-def check_pretrained(pretrained_dir: Optional[PathLike]) -> Result:
+def check_pretrained(pretrained_dir: Optional[PathLike], pinned: str = "") -> Result:
     d = Path(pretrained_dir) if pretrained_dir else Path("pretrained") / "InternVL2-1B"
     if (d / "conversation.py").is_file():
-        return Result("InternVL2-1B code", OK, str(d))
+        if not pinned:
+            return Result("InternVL2-1B code", OK, str(d))
+        # huggingface_hub writes the downloaded commit on the first line of this file
+        meta = d / ".cache" / "huggingface" / "download" / "conversation.py.metadata"
+        have = (meta.read_text(encoding="utf-8").splitlines() or [""])[0].strip() if meta.is_file() else ""
+        if not have:
+            return Result("InternVL2-1B code", WARN, f"{d}: revision unknown, need {pinned[:12]} (runbook step 2)")
+        if have != pinned:
+            return Result("InternVL2-1B code", FAIL, f"{d}: revision {have[:12]} != pinned {pinned[:12]}")
+        return Result("InternVL2-1B code", OK, f"{d} @ {have[:12]}")
     return Result("InternVL2-1B code", WARN, f"{d} missing: load_simlingo will download it (needs internet)")
 
 
@@ -186,9 +203,11 @@ def run_all(cfg: Mapping[str, Any]) -> List[Result]:
     if req.is_file():
         results += check_packages(exact_pins(req))
     results.append(check_cuda())
+    results.append(check_no_flash_attn())
     results.append(check_simlingo(simlingo_root(), cfg.get("upstream_pins", {}).get("simlingo_commit", "")))
     results += check_checkpoint(p["checkpoint"], p.get("hydra_config"))
-    results.append(check_pretrained(p.get("pretrained_dir")))
+    results.append(check_pretrained(p.get("pretrained_dir"),
+                                    cfg.get("upstream_pins", {}).get("internvl2_revision", "")))
     results.append(check_frames(p["sample_csv"], p["data_root"]))
     results.append(check_templates())
     results.append(check_results_dir(p["results_dir"]))

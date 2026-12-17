@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
@@ -24,6 +24,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+from drivesplit.budget import VIT_TOKENS_PER_TILE
 from drivesplit.causal.adapters.base import Prepared, Rollout
 from drivesplit.causal.adapters.simlingo_paths import ensure_simlingo_importable
 from drivesplit.causal.types import Action
@@ -38,7 +39,6 @@ SIMLINGO_SPECIAL_TOKENS = [
 ]  # agent_simlingo.py:159
 TILE_SIZE = 448
 MAX_TILES = 2
-VIT_PATCHES_PER_TILE = (448 // 14) ** 2  # 1024
 DEFAULT_NUM_IMAGE_TOKENS = 512  # 2 tiles x 256 after pixel-unshuffle (agent L605, L636-638)
 DEFAULT_MAX_NEW_TOKENS = 100  # driving.py:147
 
@@ -140,6 +140,22 @@ def load_conv_template_fn(conversation_py: Union[str, Path]) -> GetConvTemplate:
 
 
 # ----------------------------------------------------------------------------- adapter
+@contextmanager
+def deterministic_heads(driving: Any):
+    """Let SimLingo's action heads run in deterministic mode on CUDA.
+
+    The pinned PyTorch lacks a deterministic float CUDA cumsum. SimLingo runs cumsum immediately
+    after each head, so the small head outputs are moved to the CPU. Needed around every call that
+    reaches ``get_predictions``, including a direct ``DrivingModel.forward``. No effect on CPU or
+    outside deterministic mode.
+    """
+    with ExitStack() as hooks:
+        if torch.are_deterministic_algorithms_enabled():
+            for name in driving.order:
+                hooks.callback(driving.heads[name].register_forward_hook(lambda _m, _a, out: out.cpu()).remove)
+        yield
+
+
 class SimLingoAdapter:
     """AuditModel for vanilla SimLingo (no token compression; rho/split_mask are ignored)."""
 
@@ -280,13 +296,7 @@ class SimLingoAdapter:
         concat = torch.cat((input_embeds, inputs_driving["inputs"][0].unsqueeze(0)), dim=1)
         features, logits = m.language_model.forward(concat)
         n = inputs_driving["inputs"].size(1)
-        with ExitStack() as hooks:
-            if features.is_cuda and torch.are_deterministic_algorithms_enabled():
-                # The pinned PyTorch lacks a deterministic float CUDA cumsum. SimLingo runs
-                # cumsum immediately after each head, so move just those small outputs to CPU.
-                for name in driving.order:
-                    handle = driving.heads[name].register_forward_hook(lambda _m, _args, output: output.cpu())
-                    hooks.callback(handle.remove)
+        with deterministic_heads(driving):
             preds = driving.get_predictions(features[:, -n:], logits[:, -n:])
         return Action(q_p=preds["route"], q_w=preds["speed_wps"])
 
@@ -296,7 +306,7 @@ class SimLingoAdapter:
             text=text,
             token_ids=tuple(ids),
             eos_reached=bool(ids) and ids[-1] == eos,
-            n_tokens_vit=self.n_tiles * VIT_PATCHES_PER_TILE,
+            n_tokens_vit=self.n_tiles * VIT_TOKENS_PER_TILE,
             n_tokens_llm=self.num_image_tokens,
             split_mask=prep.split_mask,
         )

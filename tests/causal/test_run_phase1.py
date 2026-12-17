@@ -63,7 +63,9 @@ def test_cli_end_to_end(tmp_path: Path, fake_fcntl) -> None:
     assert cmd["skipped"].isna().all() and set(cmd["command_to"]) <= {1, 2, 3} and (cmd["command"] == 4).all()
     assert set(df["intervention"]) == set(P.ALL_OPS)
     # all synthetic frames share route "R": no donor under same_shard_other_route -> skipped, not dropped
-    assert df[df["intervention"] == "ES_SWAP_TP"]["skipped"].str.contains("no ES_SWAP_TP donor").all()
+    assert df[df["intervention"] == "ES_SWAP_SPEED"]["skipped"].str.contains("no ES_SWAP_SPEED donor").all()
+    # command mode: the target-point swap is not defined (docs/DECISIONS.md D6a)
+    assert df[df["intervention"] == "ES_SWAP_TP"]["skipped"].str.contains("route_as=command").all()
     # follow-through on by default (simlingo_end + floor); tiny model text has no decision -> None
     assert df["follow_through"].isna().all()
     # the tiny model's text has no decision sentence: PARAPHRASE / NEGATE are skipped, DELETE is not

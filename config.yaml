@@ -39,6 +39,7 @@ upstream_pins:
   bench2drive_repo: "https://github.com/Thinklab-SJTU/Bench2Drive.git"
   bench2drive_commit: "main"
   hf_model_repo: "RenzKa/simlingo"
+  internvl2_revision: "0d75ccd166b1d0b79446ae6c5d1a4a667f1e6187"  # OpenGVLab/InternVL2-1B (docs/DECISIONS.md D8)
   carla_version: "0.9.15"
 
 # Shared Vision Interface (Integration Rule 1)
@@ -244,9 +245,10 @@ causal:
     results_dir: "results"             # per-frame parquet -> results/<run_id>/frames.parquet
     log_csv: "results/experiment_log.csv"
   # Phase 1 (offline interventions): python -m drivesplit.causal.run_phase1
-  # Keys not set here are taken from phase0 (checkpoint, data, dtype, device, ...).
+  # Keys not set here are taken from phase0 (checkpoint, data, device, ...).
   phase1:
     run_id: null                       # null -> m5_phase1_<model>_<dtype>_s<seed>_<timestamp>
+    dtype: "bf16"                      # D8: as the closed loop and M4's tables; fp32 is only the Phase-0 gate
     seed: 42
     num_frames: 1000
     ops: null                          # null -> all ops (donor ops need donor_rule); or e.g. "NEGATE,DELETE,CAM_BLANK"
@@ -258,6 +260,7 @@ causal:
     bootstrap_resamples: 10000         # CIs for rho/MS: M5 frame bootstrap (flagged, metrics.md C.10); 0 = off
   grid:                                # handoff Phase 1 item 5; keys left out come from phase1, then phase0
     grid_id: null                      # null -> m5_grid_<dtype>_<timestamp>; rerun with the same id to resume
+    dtype: "bf16"                      # D8
     models: ["vanilla", "random_split"]  # vanilla runs once per seed at rho 1, mask_mode none
     rhos: [0.7, 0.5, 0.35]
     conditions: ["clean", "NOISE_30", "NOISE_50", "FOG_0.3", "FOG_0.7", "DARK"]

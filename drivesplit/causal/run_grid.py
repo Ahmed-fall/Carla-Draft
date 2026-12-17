@@ -26,6 +26,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 
+from drivesplit.budget import VIT_TOKENS_PER_TILE
 from drivesplit.causal import grid as G
 from drivesplit.causal import labels as L
 from drivesplit.causal import text as T
@@ -224,6 +225,7 @@ def main(
             else:
                 adapter = _default_cell_adapter(base, cell, cfg)
             full_tokens = int(getattr(adapter, "full_tokens", None) or base.num_image_tokens)
+            full_vit = int(adapter.n_tiles) * VIT_TOKENS_PER_TILE
             parts = RunParts(gdir, cell.cell_id, {**settings, "model": cell.model, "rho": cell.rho,
                                                  "seed": cell.seed, "mask_modes": modes, "git_commit": git_commit},
                              flush_every=int(p.get("flush_every", 25) or 25))
@@ -243,13 +245,16 @@ def main(
                             rows += phase1_rows(fp, run_id=run_id, git_commit=git_commit, seed=cell.seed,
                                                 model=cell.model, scenario_name=rec.scenario,
                                                 gt_commentary=rec.commentary, lexicon=lexicon,
-                                                rho_target=cell.rho, full_tokens=full_tokens)
+                                                rho_target=cell.rho, full_tokens=full_tokens,
+                                                full_vit_tokens=full_vit)
                     parts.add(rec.frame_id, rows)
                     print(f"  [{i + 1}] {rec.frame_id} rows={len(rows)}", flush=True)
             rows = parts.load_rows()
             if not rows:
                 raise RuntimeError(f"No frames were processed in {cell.cell_id}")
             parts.finalize(rows)
+        # a rebuilt cell (frames.parquet without summary.json) keeps the commit that produced its frames
+        cell_commit = str(rows[0]["git_commit"])
         summaries = _summarize_cell(rows, cell, conditions, modes, n_resamples)
         for s in summaries.values():
             s.update({"model": cell.model, "dtype": dtype, "donor_rule": donor_rule, "route_as": settings["route_as"],
@@ -259,13 +264,13 @@ def main(
                 continue
             cond, mm = key.split("/")
             summary_row_phase1(s, run_id=f"{run_id}/{key}", seed=cell.seed, ms_per_frame=s["ms_per_frame"],
-                               csv_path=p["log_csv"], git_commit=git_commit, git_dirty=is_git_dirty(),
+                               csv_path=p["log_csv"], git_commit=cell_commit, git_dirty=is_git_dirty(),
                                split=split, rho=cell.rho, condition=cond, mask_mode=mm,
                                rho_realized=s["rho_llm_realized"])
         tmp = summary_path.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(_json_safe(
             {"grid_id": grid_id, "cell_id": cell.cell_id, "model": cell.model, "rho": cell.rho, "seed": cell.seed,
-             "git_commit": git_commit, **settings, "summaries": summaries}), indent=2), encoding="utf-8")
+             **settings, "git_commit": cell_commit, "summaries": summaries}), indent=2), encoding="utf-8")
         tmp.replace(summary_path)
 
     long: List[Dict[str, Any]] = []

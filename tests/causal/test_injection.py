@@ -64,7 +64,7 @@ def test_injection_rows_have_spec_fields_and_levels(adapter) -> None:
         assert set(FRAME_FIELDS) <= set(r)
         assert r["intervention"] == "SELF" and r["commentary_mode"] == "held" and r["condition"] == "clean"
         assert r["mask_mode"] == "none" and r["rho_target"] is None
-        assert r["n_tokens_vit"] == F.N_TILES * 1024 and r["n_tokens_llm"] == F.NUM_IMAGE_TOKENS
+        assert r["n_tokens_vit"] == F.N_TILES * 1025 and r["n_tokens_llm"] == F.NUM_IMAGE_TOKENS
         assert r["frame_id"] == "S/R/0000"
         for k in ("passed", "passed_p", "passed_w", "max_abs_m", "eos_reached", "roundtrip_ids_equal", "commentary"):
             assert k in r
