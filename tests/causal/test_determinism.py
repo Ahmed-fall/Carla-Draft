@@ -103,3 +103,21 @@ def test_two_identical_gpu_forwards_are_bitwise_equal() -> None:
         y1 = net(x)
         y2 = net(x)
     assert torch.equal(y1, y2)
+
+
+def test_deterministic_heads_hook_only_inside_deterministic_mode():
+    """The heads' outputs go to the CPU (cumsum) in deterministic mode; the hooks never outlive the call."""
+    from types import SimpleNamespace
+
+    from drivesplit.causal.adapters.simlingo_adapter import deterministic_heads
+
+    head = torch.nn.Linear(2, 2)
+    driving = SimpleNamespace(order=["route"], heads={"route": head})
+    with deterministic_heads(driving):
+        assert len(head._forward_hooks) == 0
+    with deterministic_mode(0):
+        with pytest.raises(RuntimeError, match="boom"):
+            with deterministic_heads(driving):
+                assert len(head._forward_hooks) == 1
+                raise RuntimeError("boom")
+    assert len(head._forward_hooks) == 0

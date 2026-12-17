@@ -44,6 +44,7 @@ def test_real_prompt_and_tokens(setup) -> None:
 
 
 def test_generate_matches_drivingmodel_forward_on_real_frames(setup) -> None:
+    from drivesplit.causal.adapters.simlingo_adapter import deterministic_heads
     from drivesplit.causal.determinism import deterministic_mode
 
     adapter, recs = setup
@@ -51,7 +52,7 @@ def test_generate_matches_drivingmodel_forward_on_real_frames(setup) -> None:
         prep = adapter.prepare(rec)
         with deterministic_mode(42):
             ours = adapter.generate(prep)
-            with torch.no_grad():
+            with torch.no_grad(), deterministic_heads(adapter.model.adaptors.driving):
                 speed_wps, route, language = adapter.model(adapter._driving_input(prep))
         assert torch.equal(torch.from_numpy(ours.action.q_p).float(), route[0].float().cpu())
         assert torch.equal(torch.from_numpy(ours.action.q_w).float(), speed_wps[0].float().cpu())

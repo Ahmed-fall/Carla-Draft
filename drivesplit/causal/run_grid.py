@@ -253,6 +253,8 @@ def main(
             if not rows:
                 raise RuntimeError(f"No frames were processed in {cell.cell_id}")
             parts.finalize(rows)
+        # a rebuilt cell (frames.parquet without summary.json) keeps the commit that produced its frames
+        cell_commit = str(rows[0]["git_commit"])
         summaries = _summarize_cell(rows, cell, conditions, modes, n_resamples)
         for s in summaries.values():
             s.update({"model": cell.model, "dtype": dtype, "donor_rule": donor_rule, "route_as": settings["route_as"],
@@ -262,13 +264,13 @@ def main(
                 continue
             cond, mm = key.split("/")
             summary_row_phase1(s, run_id=f"{run_id}/{key}", seed=cell.seed, ms_per_frame=s["ms_per_frame"],
-                               csv_path=p["log_csv"], git_commit=git_commit, git_dirty=is_git_dirty(),
+                               csv_path=p["log_csv"], git_commit=cell_commit, git_dirty=is_git_dirty(),
                                split=split, rho=cell.rho, condition=cond, mask_mode=mm,
                                rho_realized=s["rho_llm_realized"])
         tmp = summary_path.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(_json_safe(
             {"grid_id": grid_id, "cell_id": cell.cell_id, "model": cell.model, "rho": cell.rho, "seed": cell.seed,
-             "git_commit": git_commit, **settings, "summaries": summaries}), indent=2), encoding="utf-8")
+             **settings, "git_commit": cell_commit, "summaries": summaries}), indent=2), encoding="utf-8")
         tmp.replace(summary_path)
 
     long: List[Dict[str, Any]] = []

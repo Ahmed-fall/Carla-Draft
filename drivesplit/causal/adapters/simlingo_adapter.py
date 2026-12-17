@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
@@ -140,6 +140,22 @@ def load_conv_template_fn(conversation_py: Union[str, Path]) -> GetConvTemplate:
 
 
 # ----------------------------------------------------------------------------- adapter
+@contextmanager
+def deterministic_heads(driving: Any):
+    """Let SimLingo's action heads run in deterministic mode on CUDA.
+
+    The pinned PyTorch lacks a deterministic float CUDA cumsum. SimLingo runs cumsum immediately
+    after each head, so the small head outputs are moved to the CPU. Needed around every call that
+    reaches ``get_predictions``, including a direct ``DrivingModel.forward``. No effect on CPU or
+    outside deterministic mode.
+    """
+    with ExitStack() as hooks:
+        if torch.are_deterministic_algorithms_enabled():
+            for name in driving.order:
+                hooks.callback(driving.heads[name].register_forward_hook(lambda _m, _a, out: out.cpu()).remove)
+        yield
+
+
 class SimLingoAdapter:
     """AuditModel for vanilla SimLingo (no token compression; rho/split_mask are ignored)."""
 
@@ -280,13 +296,7 @@ class SimLingoAdapter:
         concat = torch.cat((input_embeds, inputs_driving["inputs"][0].unsqueeze(0)), dim=1)
         features, logits = m.language_model.forward(concat)
         n = inputs_driving["inputs"].size(1)
-        with ExitStack() as hooks:
-            if features.is_cuda and torch.are_deterministic_algorithms_enabled():
-                # The pinned PyTorch lacks a deterministic float CUDA cumsum. SimLingo runs
-                # cumsum immediately after each head, so move just those small outputs to CPU.
-                for name in driving.order:
-                    handle = driving.heads[name].register_forward_hook(lambda _m, _args, output: output.cpu())
-                    hooks.callback(handle.remove)
+        with deterministic_heads(driving):
             preds = driving.get_predictions(features[:, -n:], logits[:, -n:])
         return Action(q_p=preds["route"], q_w=preds["speed_wps"])
 

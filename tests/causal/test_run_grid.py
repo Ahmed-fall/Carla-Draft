@@ -109,3 +109,24 @@ def test_grid_resumes_and_skips_finished_cells(tmp_path: Path, fake_fcntl) -> No
     assert calls == ["random_split_rho0.6_s42"]  # the finished vanilla cell is not rerun
     g = pd.read_csv(tmp_path / "g1" / "grid_summary.csv")
     assert set(g["cell_id"]) == {"vanilla_rho1_s42", "random_split_rho0.6_s42"}
+
+
+def test_rebuilt_summary_keeps_the_commit_of_the_frames(tmp_path: Path, fake_fcntl, monkeypatch) -> None:
+    """A crash between frames.parquet and summary.json: the rebuild logs the commit that made the frames."""
+    import csv as _csv
+
+    from drivesplit.utils import git_info
+
+    model, tok = F.build_tiny_simlingo(seed=0)
+    recs = _records(tmp_path, 3)
+    only = ("causal.grid.models=vanilla", "causal.grid.conditions=clean")
+    monkeypatch.setattr(git_info, "get_git_commit", lambda *a, **k: "aaaa")
+    assert _main(tmp_path, recs, model, tok, *only) == 0
+    (tmp_path / "g1" / "vanilla_rho1_s42" / "summary.json").unlink()
+    (tmp_path / "log.csv").unlink()
+    monkeypatch.setattr(git_info, "get_git_commit", lambda *a, **k: "bbbb")
+    assert _main(tmp_path, recs, model, tok, *only, cell_factory=lambda b, c: pytest.fail("inference repeated")) == 0
+    s = json.loads((tmp_path / "g1" / "vanilla_rho1_s42" / "summary.json").read_text())
+    assert s["git_commit"] == "aaaa"
+    with (tmp_path / "log.csv").open(newline="", encoding="utf-8") as fh:
+        assert {r["git_commit"] for r in _csv.DictReader(fh)} == {"aaaa"}
