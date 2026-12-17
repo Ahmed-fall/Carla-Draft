@@ -22,7 +22,11 @@ from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 from drivesplit.interfaces import BaseVisionModule, VisionOutput
 from drivesplit.registry import register_vision_module
-from drivesplit.vision.selection import select_multiscale_quadtree, select_multiscale_quadtree_sequential
+from drivesplit.vision.selection import (
+    select_multiscale_quadtree,
+    select_multiscale_quadtree_faithful_budgeted,
+    select_multiscale_quadtree_sequential,
+)
 from drivesplit.vision.decision_head_split import SplitDecisionHeadSPLIT
 from drivesplit.vision.sparse_encoder import (
     build_sparse_positional_embeddings,
@@ -31,7 +35,7 @@ from drivesplit.vision.sparse_encoder import (
     project_sparse_tokens_guarded,
     run_internvit_encoder_persample,
 )
-from drivesplit.vision.sparse_projection_adapter import Patch28ToMLP1Adapter, SparseProjectionAdapter
+from drivesplit.vision.sparse_projection_adapter import Patch28ToMLP1Adapter, Patch56ToMLP1Adapter, SparseProjectionAdapter
 
 try:
     import torch
@@ -270,6 +274,7 @@ class MultiScaleSplitVision(BaseVisionModule):
         mlp1: Optional[Any] = None,
         sparse_projection_adapter: Optional[Any] = None,
         patch28_mlp1_adapter: Optional[Any] = None,
+        patch56_mlp1_adapter: Optional[Any] = None,
     ) -> None:
         super().__init__(cfg)
         if nn is None:
@@ -290,7 +295,7 @@ class MultiScaleSplitVision(BaseVisionModule):
         self.embedding_mode = str(p_cfg.get("embedding_mode", "legacy_derived_conv"))
         self.decision_head_use_driving_context = bool(p_cfg.get("decision_head_use_driving_context", False))
         valid_arch = {"legacy_global", "split_faithful"}
-        valid_sel = {"legacy_budgeted_topk", "sequential_split_p_gt_0_5"}
+        valid_sel = {"legacy_budgeted_topk", "sequential_split_p_gt_0_5", "faithful_budgeted_quadtree"}
         valid_emb = {"legacy_derived_conv", "apt_dual_path"}
         if self.decision_head_arch not in valid_arch:
             raise ValueError(f"Unsupported decision_head_arch={self.decision_head_arch!r}. Expected one of {sorted(valid_arch)}")
@@ -307,18 +312,32 @@ class MultiScaleSplitVision(BaseVisionModule):
             num_layers=int(p_cfg.get("decision_head_layers", 2)),
         )
         # Faithful SPLIT head (opt-in). Baseline independent of rho/v_ego/corridor.
+        # preset can be used to target plan parameter budget (e.g. "plan_1m" ~1.05M for 1024-d).
+        split_preset = p_cfg.get("decision_head_split_preset", None)
+        split_mlp_dim = p_cfg.get("decision_head_split_mlp_dim", None)
+        split_attn_dim = p_cfg.get("decision_head_split_attn_dim", None)
+        # Preserve legacy default (embed_dim) when no preset and no explicit dims provided.
+        if split_preset in (None, "", "default", "legacy"):
+            if split_mlp_dim is None:
+                split_mlp_dim = self.embed_dim
+            if split_attn_dim is None:
+                split_attn_dim = self.embed_dim
         self.decision_head_split = SplitDecisionHeadSPLIT(
             embed_dim=self.embed_dim,
             num_heads=int(p_cfg.get("decision_head_heads", 4)),
-            mlp_hidden_dim=int(p_cfg.get("decision_head_split_mlp_dim", self.embed_dim)),
+            mlp_hidden_dim=None if split_mlp_dim is None else int(split_mlp_dim),
             dropout=float(p_cfg.get("decision_head_dropout", 0.0)),
             use_driving_context=self.decision_head_use_driving_context,
             context_dim=int(p_cfg.get("decision_head_context_dim", 3)),
-            attn_proj_dim=int(p_cfg.get("decision_head_split_attn_dim", self.embed_dim)),
+            attn_proj_dim=None if split_attn_dim is None else int(split_attn_dim),
+            preset=split_preset,
         )
         self.pack_varlen = bool(p_cfg.get("pack_variable_length", False))
         # Explicit opt-in only. Default preserves existing behavior.
         self.use_pretrained_sparse_encoder = bool(p_cfg.get("use_pretrained_sparse_encoder", False))
+        # Phase 4: when True, expose projected 896-d LLM-ready tokens as VisionOutput.tokens (if available).
+        # Default False preserves existing hidden-state contract for M2 consumers.
+        self.return_projected_tokens = bool(p_cfg.get("return_projected_tokens", False))
         # Experimental opt-in only. Default preserves existing 1024-d output contract.
         self.use_sparse_projection_adapter = bool(p_cfg.get("use_sparse_projection_adapter", False))
         # New opt-in: Patch-28 [B,256,1024] -> learned adapter [B,256,4096] -> frozen mlp1 -> [B,256,896].
@@ -344,6 +363,17 @@ class MultiScaleSplitVision(BaseVisionModule):
             self.patch28_mlp1_adapter = Patch28ToMLP1Adapter(
                 in_dim=patch28_in_dim,
                 out_dim=patch28_out_dim,
+            )
+        # Optional learned 56px adapter for mixed 14/28/56 projection (opt-in, non-dense-equivalent).
+        # Only constructed when explicitly requested or passed in.
+        self.use_patch56_mixed_scale_adapter = bool(p_cfg.get("use_patch56_mixed_scale_adapter", False))
+        self.patch56_mlp1_adapter = patch56_mlp1_adapter
+        if self.patch56_mlp1_adapter is None and self.use_patch56_mixed_scale_adapter:
+            patch56_in_dim = int(p_cfg.get("patch56_mlp1_adapter_in_dim", self.embed_dim))
+            patch56_group_out_dim = int(p_cfg.get("patch56_mlp1_adapter_group_out_dim", self.embed_dim * 4))
+            self.patch56_mlp1_adapter = Patch56ToMLP1Adapter(
+                in_dim=patch56_in_dim,
+                group_out_dim=patch56_group_out_dim,
             )
 
     def _prepare_image(self, images: Any) -> Any:
@@ -502,11 +532,14 @@ class MultiScaleSplitVision(BaseVisionModule):
             )
             # Mixed-scale projection is opt-in only. When the dense guard blocks (mixed
             # 14/28/56 layout), do not silently fall back to non-equivalent coarse expansion.
-            # The new opt-in uses Patch28ToMLP1Adapter for 28px groups and rejects 56px.
+            # Opt-in adapters: Patch28 for 28px groups, Patch56 for 56px groups (independent flags).
             if projected is None and projection_mode == "blocked_sparse_mixed_scale_no_dense_pixel_shuffle" and (not self.use_patch28_mlp1_adapter) and (not self.use_sparse_projection_adapter):
-                if self.use_patch28_mixed_scale_adapter:
-                    if self.patch28_mlp1_adapter is None:
+                use_mixed = bool(getattr(self, "use_patch28_mixed_scale_adapter", False) or getattr(self, "use_patch56_mixed_scale_adapter", False))
+                if use_mixed:
+                    if getattr(self, "use_patch28_mixed_scale_adapter", False) and self.patch28_mlp1_adapter is None:
                         raise RuntimeError("use_patch28_mixed_scale_adapter=True requires a patch28_mlp1_adapter")
+                    if getattr(self, "use_patch56_mixed_scale_adapter", False) and getattr(self, "patch56_mlp1_adapter", None) is None:
+                        raise RuntimeError("use_patch56_mixed_scale_adapter=True requires a patch56_mlp1_adapter")
                     projected, projection_mode = project_mixed_scale_tokens(
                         spatial_tokens=hidden_states,
                         area_k=area_k,
@@ -517,7 +550,8 @@ class MultiScaleSplitVision(BaseVisionModule):
                         token_width=token_width,
                         grid_hw=fine_hw,
                         mlp1=self.mlp1,
-                        patch28_adapter=self.patch28_mlp1_adapter,
+                        patch28_adapter=self.patch28_mlp1_adapter if getattr(self, "use_patch28_mixed_scale_adapter", False) else None,
+                        patch56_adapter=getattr(self, "patch56_mlp1_adapter", None) if getattr(self, "use_patch56_mixed_scale_adapter", False) else None,
                     )
 
         pre_mlp1_tokens = None
@@ -651,15 +685,17 @@ class MultiScaleSplitVision(BaseVisionModule):
 
         selection_mode = getattr(self, "selection_mode", "legacy_budgeted_topk")
         decision_head_arch = getattr(self, "decision_head_arch", "legacy_global")
-        if (selection_mode == "sequential_split_p_gt_0_5") != (decision_head_arch == "split_faithful"):
+        faithful_modes = {"sequential_split_p_gt_0_5", "faithful_budgeted_quadtree"}
+        if (selection_mode in faithful_modes) != (decision_head_arch == "split_faithful"):
             raise ValueError(
                 f"Incompatible Phase A selection/head config: selection_mode={selection_mode!r}, "
                 f"decision_head_arch={decision_head_arch!r}. Use legacy_budgeted_topk+legacy_global or "
-                f"sequential_split_p_gt_0_5+split_faithful."
+                f"sequential_split_p_gt_0_5/faithful_budgeted_quadtree+split_faithful."
             )
 
-        if selection_mode == "sequential_split_p_gt_0_5" and decision_head_arch == "split_faithful":
-            # Phase A faithful path: sequential 56->28->14, same SPLIT head across stages.
+        if selection_mode in faithful_modes and decision_head_arch == "split_faithful":
+            # Faithful path: use SPLIT head probabilities as source of split/merge decisions.
+            # Budget-aware hierarchical selection consumes rho (no fixed p>0.5 budget claim).
             # Pre-positional embeddings; no rho/v_ego/corridor in baseline head.
             sh, sw = super_hw; ch, cw = coarse_hw; fh, fw = fine_hw
             # Stage 1: 56 parents vs their four 28 children.
@@ -671,35 +707,20 @@ class MultiScaleSplitVision(BaseVisionModule):
             super_children_28 = torch.stack(super_children_28, dim=1)  # [B,N56,4,D]
             split_probs_56 = self.decision_head_split(super_tokens, super_children_28)
 
-            # Active 28 parents are only children of split 56 parents.
-            active_mask_28 = torch.zeros((bsz, ch * cw), dtype=torch.bool, device=coarse_tokens.device)
-            for b in range(bsz):
-                for s_idx in range(sh * sw):
-                    if bool(float(split_probs_56[b, s_idx].item()) > 0.5):
-                        sr = s_idx // sw; sc_ = s_idx % sw
-                        for dr in range(2):
-                            for dc in range(2):
-                                active_mask_28[b, (2 * sr + dr) * cw + (2 * sc_ + dc)] = True
-
-            # Stage 2: only active 28 parents vs their four 14 children.
-            split_probs_28 = torch.zeros((bsz, ch * cw), device=coarse_tokens.device, dtype=split_probs_56.dtype)
-            for b in range(bsz):
-                active_indices = torch.where(active_mask_28[b])[0]
-                if active_indices.numel() == 0:
-                    continue
-                parent_28 = coarse_tokens[b, active_indices, :].unsqueeze(0)  # [1,P,D]
-                child_14 = []
-                for c_idx in active_indices.tolist():
-                    cr, cc = divmod(c_idx, cw)
-                    fine_idxs = [(2 * cr + dr) * fw + (2 * cc + dc) for dr in range(2) for dc in range(2)]
-                    child_14.append(fine_tokens[b, fine_idxs, :])  # [4,D]
-                child_14 = torch.stack(child_14, dim=0).unsqueeze(0)  # [1,P,4,D]
-                p28_active = self.decision_head_split(parent_28, child_14)  # [1,P]
-                split_probs_28[b, active_indices] = p28_active.squeeze(0)
+            # Stage 2: score all 28 parents against their four 14 children.
+            # Budgeted selection may choose any feasible 28 split, so probabilities are
+            # computed for all 28 regions (not only active-by-threshold children).
+            coarse_children_14 = []
+            for cr in range(ch):
+                for cc_ in range(cw):
+                    fine_idxs = [(2 * cr + dr) * fw + (2 * cc_ + dc) for dr in range(2) for dc in range(2)]
+                    coarse_children_14.append(fine_tokens[:, fine_idxs, :])  # [B,4,D]
+            coarse_children_14 = torch.stack(coarse_children_14, dim=1)  # [B,N28,4,D]
+            split_probs_28 = self.decision_head_split(coarse_tokens, coarse_children_14)
 
             merge_scores_56 = split_probs_56
             split_scores_28 = split_probs_28
-            sel = select_multiscale_quadtree_sequential(
+            sel = select_multiscale_quadtree_faithful_budgeted(
                 fine_tokens=fine_tokens,
                 coarse_tokens=coarse_tokens,
                 super_tokens=super_tokens,
@@ -708,7 +729,8 @@ class MultiScaleSplitVision(BaseVisionModule):
                 super_grid_hw=super_hw,
                 split_probs_56=split_probs_56,
                 split_probs_28=split_probs_28,
-                split_threshold=0.5,
+                rho=float(rho),
+                base_num_tokens=int(self.base_num_tokens),
             )
         else:
             # Legacy default path (preserved): rho-budgeted global top-k with legacy head.
@@ -754,7 +776,18 @@ class MultiScaleSplitVision(BaseVisionModule):
                 coarse_hw=coarse_hw,
                 super_hw=super_hw,
             )
-            tokens = encoder_info["hidden_states"]
+            # Preserve hidden states in aux; optionally expose projected LLM-ready tokens as primary output.
+            return_projected = bool(getattr(self, "return_projected_tokens", False))
+            projected = encoder_info.get("projected_tokens")
+            if return_projected:
+                if projected is None:
+                    raise RuntimeError(
+                        "return_projected_tokens=True but encoder did not produce projected_tokens. "
+                        f"projection_mode={encoder_info.get('projection_mode')!r}"
+                    )
+                tokens = projected
+            else:
+                tokens = encoder_info["hidden_states"]
             # Patch-28 adapter canonicalizes to row-major for teacher alignment; keep metadata consistent.
             if encoder_info.get("projection_mode") == "patch28_learned_adapter_plus_frozen_mlp1":
                 area_k = encoder_info["area_k"]
@@ -857,6 +890,7 @@ class MultiScaleSplitVision(BaseVisionModule):
             "token_width": token_width,
         }
         if encoder_info.get("enabled"):
+            aux_timing["hidden_states"] = encoder_info.get("hidden_states")
             aux_timing["encoder_fallback"] = encoder_info.get("encoder_fallback")
             aux_timing["flash_attention"] = bool(encoder_info.get("flash_attention", False))
             aux_timing["projection_mode"] = encoder_info.get("projection_mode")
