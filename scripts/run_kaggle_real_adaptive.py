@@ -67,7 +67,7 @@ def assess_records(records: list[dict[str, object]], frames: int, budgets: list[
     if len(adaptive) != frames * len(budgets) or any(r is None for r in adaptive):
         failures.append("adaptive inference did not finish for all frames and budgets")
     else:
-        stages.append("adaptive_passed")
+        adaptive_failures: list[str] = []
         for r in adaptive:
             for key in ("generation_stats", "teacher_forced_stats"):
                 stats = r[key]
@@ -76,11 +76,11 @@ def assess_records(records: list[dict[str, object]], frames: int, budgets: list[
                 masks = stats.get("attention_mask_lengths", [])
                 positions = stats.get("position_id_lengths", [])
                 if counts != after or masks != positions or not counts:
-                    failures.append(f"image-token alignment failed for {r['sample_id']} rho={r['rho']} {key}")
+                    adaptive_failures.append(f"image-token alignment failed for {r['sample_id']} rho={r['rho']} {key}")
         compressed = [r for r in adaptive if float(r["rho"]) < 1.0]
         if not all(all(int(n) < 1024 for n in r["generation_stats"].get("pre_vit_spatial_per_tile", []))
                    and r["generation_stats"].get("pre_vit_spatial_per_tile") for r in compressed):
-            failures.append("actual pre-ViT token reduction was not observed at every compressed budget")
+            adaptive_failures.append("actual pre-ViT token reduction was not observed at every compressed budget")
         if not all(
             int(r["generation_stats"].get("visual_tokens_total", 512)) < 512 and
             all(int(n) < int(before) for n, before in zip(
@@ -88,7 +88,11 @@ def assess_records(records: list[dict[str, object]], frames: int, budgets: list[
                 r["generation_stats"].get("placeholder_tokens_before", [])))
             for r in compressed
         ):
-            failures.append("LLM image tokens and placeholders remained at the 512-token vanilla allocation")
+            adaptive_failures.append("LLM image tokens and placeholders remained at the 512-token vanilla allocation")
+        if adaptive_failures:
+            failures.extend(adaptive_failures)
+        else:
+            stages.append("adaptive_passed")
 
     if not failures:
         stages.append("validation_completed")
