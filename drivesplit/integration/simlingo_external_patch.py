@@ -34,12 +34,21 @@ def install(model_class: Any) -> None:
         if pixel_values.ndim != 6 or int(pixel_values.shape[1]) != 1:
             raise ValueError(f"DriveSPLIT restricted path expects [B,1,NP,C,H,W], got {tuple(pixel_values.shape)}")
         tiles = pixel_values.reshape(batch * int(pixel_values.shape[2]), *pixel_values.shape[3:])
+        if tiles.is_cuda:
+            patchifier_start = torch.cuda.Event(enable_timing=True)
+            patchifier_end = torch.cuda.Event(enable_timing=True)
+            patchifier_start.record()
+        else:  # pragma: no cover - the external validation requires CUDA
+            patchifier_start = patchifier_end = None
         features = extract_simlingo_visual_features(
             self,
             tiles,
             mode=mode,
             rho=float(os.environ.get("DRIVESPLIT_RHO", "0.70")),
         )
+        if patchifier_start is not None:
+            patchifier_end.record()
+            patchifier_end.synchronize()
         per_sample = []
         offset = 0
         for _b in range(batch):
@@ -56,6 +65,8 @@ def install(model_class: Any) -> None:
                 int((input_ids[b] == int(self.img_context_token_id)).sum().item())
                 for b in range(batch)
             ],
+            "patchifier_ms": (patchifier_start.elapsed_time(patchifier_end)
+                              if patchifier_start is not None else None),
         }
         compact = compact_image_placeholders(
             input_ids,
