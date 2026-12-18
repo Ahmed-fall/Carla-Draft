@@ -47,12 +47,18 @@ ablation, then the full matched 100-frame optimized comparison at rho values
 1.0, .85, .70, .50, and .35. It exports `stage_cpu_ms` and `stage_gpu_ms` for
 embedding, decision, selection, sparse positional assembly, InternViT,
 projection, and the existing M6 LLM spans.
+The current notebook also runs embedding, selection, positional assembly, and
+projection as separate five-frame ablation modes. The runtime records token
+gathering, sparse projection adapter, pretrained MLP1, placeholder compaction,
+and image-token insertion separately when the new package is executed.
 
 ## Correctness evidence
 
-After the changes, the local full suite passed **572 tests**, with **31
+After the changes, the local full suite passed **574 tests**, with **31
 skipped** and **32 warnings**. New tests compare optimized sparse positional
 assembly and mixed 14/28 projection against the retained reference path.
+The reporting tests also verify percentile/bootstrap output and that selection
+overlays are generated only from recorded M2 coordinates.
 
 ## GPU results
 
@@ -96,6 +102,12 @@ the larger inclusive bridge span. These records are in
 The output archive is
 `dist/DriveSPLIT-M2-optimized-100-results.zip` with SHA-256
 `3a99640682c32529d5832a59f27d52492e0f95b13c46b545a8aa9f160c686591`.
+
+That archive predates the latest selection-topology micro-optimization and the
+expanded timing fields. It remains the actual completed GPU evidence. The
+independent ablation results and coordinate-based overlays must be obtained by
+executing the updated notebook; they are not inferred from the combined
+reference/all-optimized comparison.
 
 ## Interpretation and remaining limitation
 

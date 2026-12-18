@@ -389,6 +389,7 @@ def _project_mixed_14_28_vectorized(
     grid_hw: Tuple[int, int],
     mlp1: Any,
     patch28_adapter: Any,
+    stage_recorder: Any = None,
 ) -> Tuple[Any, str]:
     """Vectorized 14/28 projection for the restricted M2 path.
 
@@ -425,15 +426,27 @@ def _project_mixed_14_28_vectorized(
     all_coarse = (ps28 == 28).all(dim=-1)
     if not bool((all_fine | all_coarse).all()):
         raise ValueError("Vectorized 14/28 projection encountered unsupported mixed output-group ownership")
+    if stage_recorder is not None:
+        stage_recorder.begin("token_gather_assembly")
     fine_group = spatial_tokens.unsqueeze(1).expand(-1, out_h * out_w, -1, -1).gather(
         2, idx14.clamp_min(0).unsqueeze(-1).expand(-1, -1, -1, dim)
     )
     fine_group = fine_group.reshape(bsz, out_h * out_w, 4 * dim)
     coarse_idx = idx28[:, :, 0].clamp_min(0)
     coarse_tokens = spatial_tokens.gather(1, coarse_idx.unsqueeze(-1).expand(-1, -1, dim))
+    if stage_recorder is not None:
+        stage_recorder.end("token_gather_assembly")
+        stage_recorder.begin("sparse_projection_adapter")
     coarse_group = patch28_adapter(coarse_tokens)
+    if stage_recorder is not None:
+        stage_recorder.end("sparse_projection_adapter")
     groups = torch.where(all_fine.unsqueeze(-1), fine_group, coarse_group)
-    return mlp1(groups), "mixed_scale_exact14_plus_learned28_patch28adapter_plus_frozen_mlp1"
+    if stage_recorder is not None:
+        stage_recorder.begin("pretrained_mlp1")
+    projected = mlp1(groups)
+    if stage_recorder is not None:
+        stage_recorder.end("pretrained_mlp1")
+    return projected, "mixed_scale_exact14_plus_learned28_patch28adapter_plus_frozen_mlp1"
 
 
 def project_mixed_scale_tokens(
@@ -450,6 +463,7 @@ def project_mixed_scale_tokens(
     patch28_adapter: Optional[Any] = None,
     patch56_adapter: Optional[Any] = None,
     vectorized: bool = False,
+    stage_recorder: Any = None,
 ) -> Tuple[Optional[Any], str]:
     """Project mixed-scale spatial tokens through pretrained MLP1.
 
@@ -564,6 +578,7 @@ def project_mixed_scale_tokens(
             grid_hw=grid_hw,
             mlp1=mlp1,
             patch28_adapter=patch28_adapter,
+            stage_recorder=stage_recorder,
         )
 
     order = _pixel_shuffle_channel_order_indices()

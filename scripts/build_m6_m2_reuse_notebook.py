@@ -111,13 +111,14 @@ def encoder_stats(adapter):
     encoder = adapter.model.vision_model.image_encoder
     return dict(getattr(encoder, "_drivesplit_last_stats", {}))
 
-def run_mode(mode, rho, limit, warmup, optimized=True):
+def run_mode(mode, rho, limit, warmup, optimized=True, optimization_mode="all"):
     dataset = SimLingoDataset(DATA, MANIFEST, split="train")
     loader = make_loader(dataset, limit=limit, workers=0, seed=42, batch_size=1)
     expected = selected_ids(limit)
     os.environ["DRIVESPLIT_VISION_MODE"] = mode
     os.environ["DRIVESPLIT_RHO"] = str(rho)
     os.environ["DRIVESPLIT_M2_OPTIMIZED"] = "1" if optimized else "0"
+    os.environ["DRIVESPLIT_M2_OPTIMIZATION"] = optimization_mode
     os.environ["DRIVESPLIT_STAGE_TIMING"] = "1"
     adapter = SimLingo("cuda:0", "float16")
     first = next(iter(loader))[0]
@@ -201,10 +202,17 @@ save("smoke_5.json", smoke)
 # 100-frame results below use the optimized path.
 reference_smoke = run_mode("adaptive", 0.70, limit=5, warmup=2, optimized=False)
 optimized_smoke = run_mode("adaptive", 0.70, limit=5, warmup=2, optimized=True)
+independent_smoke = {
+    optimization_mode: run_mode("adaptive", 0.70, limit=5, warmup=2, optimized=True,
+                                optimization_mode=optimization_mode)
+    for optimization_mode in ("embedding", "selection", "positional", "projection")
+}
 save("optimization_ablation_5.json", {
     "settings": {"seed": 42, "frames": 5, "warmup": 2, "rho": 0.70},
     "reference": {"records": reference_smoke, "summary": summary(reference_smoke)},
     "optimized": {"records": optimized_smoke, "summary": summary(optimized_smoke)},
+    "independent": {name: {"records": records, "summary": summary(records)}
+                    for name, records in independent_smoke.items()},
 })
 print("Five-frame smoke and optimization ablation passed.")
 
@@ -225,6 +233,26 @@ payload = {"settings": {"seed": 42, "frames": 100, "warmup": 20, "batch_size": 1
                          "simlingo_source_revision": "743b243afd6cf5ff51b9fa1f8cac86f22d569684"},
           "summaries": summaries, "records": all_records}
 save("comparison_100.json", payload)
+from scripts.analyze_m2_optimization_results import analyze
+from scripts.export_m2_selection_overlays import export as export_selection_overlays
+
+label_map = {}
+labels_path = RESULTS / "manifest_10000_trajectories.jsonl"
+if labels_path.is_file():
+    with labels_path.open(encoding="utf-8") as stream:
+        for line in stream:
+            item = json.loads(line)
+            label_map[str(item["sample_id"])] = item["speed_waypoints_xy_m"]
+if label_map:
+    save("optimization_statistics.json", analyze(payload, label_map))
+try:
+    export_selection_overlays(payload, M2_RESULTS / "selection_overlays", samples_per_budget=1)
+except RuntimeError as exc:
+    # Older source runs may not have emitted selection coordinates.  Keep the
+    # benchmark valid but make the missing deliverable explicit in the log.
+    (M2_RESULTS / "selection_overlays_status.json").write_text(
+        json.dumps({"status": "unavailable", "reason": str(exc)}, indent=2)
+    )
 with zipfile.ZipFile(Path("/kaggle/working/DriveSPLIT-M6-M2-comparison-results.zip"), "w", zipfile.ZIP_DEFLATED) as archive:
     for path in sorted(M2_RESULTS.rglob("*")):
         if path.is_file():
@@ -285,7 +313,12 @@ def main() -> int:
     notebook["cells"] = prefix + suffix
     notebook["metadata"].setdefault("language_info", {})["version"] = "3.13"
     NOTEBOOK.write_text(json.dumps(notebook, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    # Keep the package's public notebook name synchronized with the working
+    # reuse notebook; the former must not remain the old preparation-only file.
+    package_notebook = ROOT / "notebooks/experimental/DriveSPLIT-M2-Adaptive-Kaggle.ipynb"
+    package_notebook.write_text(NOTEBOOK.read_text(encoding="utf-8"), encoding="utf-8")
     print(f"Wrote {NOTEBOOK}")
+    print(f"Wrote {package_notebook}")
     return 0
 
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import time
 from typing import Any
 
 import torch
@@ -49,9 +50,23 @@ def install(model_class: Any) -> None:
         if patchifier_start is not None:
             patchifier_end.record()
             patchifier_end.synchronize()
-        stage_recorder = getattr(getattr(self, "_drivesplit_patchifier", None), "_drivesplit_last_stage_recorder", None)
-        stage_cpu_ms = dict(getattr(stage_recorder, "cpu", {}) or {})
-        stage_gpu_ms = dict(stage_recorder.gpu_results()) if stage_recorder is not None else {}
+        stage_recorders = list(getattr(self, "_drivesplit_stage_recorders", []) or [])
+        if not stage_recorders:
+            last_recorder = getattr(getattr(self, "_drivesplit_patchifier", None), "_drivesplit_last_stage_recorder", None)
+            if last_recorder is not None:
+                stage_recorders = [last_recorder]
+        stage_cpu_ms = {}
+        stage_gpu_ms = {}
+        if stage_recorders:
+            names = sorted({name for recorder in stage_recorders for name in getattr(recorder, "cpu", {})})
+            for name in names:
+                cpu_values = [float(recorder.cpu[name]) for recorder in stage_recorders if name in recorder.cpu]
+                gpu_values = [float(recorder.gpu_results()[name]) for recorder in stage_recorders if name in recorder.gpu_results()]
+                if cpu_values:
+                    stage_cpu_ms[name] = sum(cpu_values)
+                if gpu_values:
+                    stage_gpu_ms[name] = sum(gpu_values)
+        bridge_start = time.perf_counter()
         per_sample = []
         offset = 0
         for _b in range(batch):
@@ -72,7 +87,10 @@ def install(model_class: Any) -> None:
                               if patchifier_start is not None else None),
             "stage_cpu_ms": stage_cpu_ms,
             "stage_gpu_ms": stage_gpu_ms,
+            "selection_records": list(getattr(self, "_drivesplit_selection_records", []) or []),
         }
+        self._drivesplit_last_stats["feature_bridge_cpu_ms"] = (time.perf_counter() - bridge_start) * 1000.0
+        compact_start = time.perf_counter()
         compact = compact_image_placeholders(
             input_ids,
             image_token_id=int(self.img_context_token_id),
@@ -80,7 +98,9 @@ def install(model_class: Any) -> None:
             attention_mask=adaptor.get("language_inputs_mask"),
             pad_token_id=int(getattr(tokenizer, "pad_token_id", 0) or 0),
         )
+        placeholder_compaction_cpu_ms = (time.perf_counter() - compact_start) * 1000.0
         rebuilt = language.new_zeros((batch, compact.input_ids.shape[1], language.shape[-1]))
+        insertion_start = time.perf_counter()
         for b, keep in enumerate(compact.keep_masks):
             kept = language[b][keep]
             rebuilt[b, :kept.shape[0]] = kept
@@ -88,6 +108,7 @@ def install(model_class: Any) -> None:
             if int(image_pos.numel()) != counts[b]:
                 raise RuntimeError(f"placeholder compaction mismatch for sample {b}")
             rebuilt[b, image_pos] = per_sample[b].to(device=rebuilt.device, dtype=rebuilt.dtype)
+        insertion_cpu_ms = (time.perf_counter() - insertion_start) * 1000.0
         adaptor["language_inputs"] = rebuilt
         adaptor["language__ids"] = compact.input_ids
         adaptor["language_inputs_mask"] = compact.attention_mask
@@ -98,6 +119,8 @@ def install(model_class: Any) -> None:
             "pre_vit_spatial_per_tile": self._drivesplit_vit_counts if mode.startswith("adaptive") else [1024] * len(tiles),
             "attention_mask_lengths": [int(x.sum().item()) for x in compact.attention_mask],
             "position_id_lengths": [int(x.numel()) for x in compact.position_ids],
+            "placeholder_compaction_cpu_ms": placeholder_compaction_cpu_ms,
+            "image_token_insertion_cpu_ms": insertion_cpu_ms,
         })
         kwargs["adaptor_dict"] = adaptor
         kwargs["pixel_values"] = None

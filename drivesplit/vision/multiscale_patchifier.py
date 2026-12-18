@@ -376,6 +376,10 @@ class MultiScaleSplitVision(BaseVisionModule):
         # Inference-only implementation optimizations.  The reference paths
         # remain available for ablation and compatibility tests.
         self.optimized_inference = bool(p_cfg.get("optimized_inference", False))
+        self.optimized_embedding = bool(p_cfg.get("optimized_embedding", self.optimized_inference))
+        self.optimized_selection = bool(p_cfg.get("optimized_selection", self.optimized_inference))
+        self.optimized_positional = bool(p_cfg.get("optimized_positional", self.optimized_inference))
+        self.optimized_projection = bool(p_cfg.get("optimized_projection", self.optimized_inference))
         self.stage_timing = bool(p_cfg.get("stage_timing", False))
         self._drivesplit_pos_cache: Dict[Any, Any] = {}
         # Explicit opt-in only. Default preserves existing behavior.
@@ -461,7 +465,7 @@ class MultiScaleSplitVision(BaseVisionModule):
         # are added once after selection by the sparse encoder.  Calling the
         # full forward_embeddings method used to construct and discard three
         # complete CLS+position sequences on every tile.
-        if hasattr(self.embedder, "forward_patch_embeds"):
+        if self.optimized_embedding and hasattr(self.embedder, "forward_patch_embeds"):
             try:
                 fine_out = self.embedder.forward_patch_embeds(x, patch_size=14, mode=mode)
                 coarse_out = self.embedder.forward_patch_embeds(x, patch_size=28, mode=mode)
@@ -501,7 +505,7 @@ class MultiScaleSplitVision(BaseVisionModule):
         src = self.embedder.source_embeddings
         target_dtype = src.patch_embedding.weight.dtype
         cache_key = (str(x.device), str(target_dtype), tuple(fine_hw), tuple(coarse_hw), tuple(super_hw))
-        if self.optimized_inference and not torch.is_grad_enabled() and cache_key in self._drivesplit_pos_cache:
+        if self.optimized_positional and not torch.is_grad_enabled() and cache_key in self._drivesplit_pos_cache:
             return self._drivesplit_pos_cache[cache_key]
         cls_tok = src.class_embedding[:, :1, :].to(device=x.device, dtype=target_dtype)
         cls_pos = src.position_embedding[:, :1, :].to(device=x.device, dtype=target_dtype)
@@ -512,7 +516,7 @@ class MultiScaleSplitVision(BaseVisionModule):
             pos_full = torch.cat([src.position_embedding[:, :1, :], patch_pos], dim=1)
             pos_by_ps[ps] = pos_full.to(device=x.device, dtype=target_dtype)
         result = (cls_tok, cls_pos, pos_by_ps, grid_by_ps)
-        if self.optimized_inference and not torch.is_grad_enabled():
+        if self.optimized_positional and not torch.is_grad_enabled():
             self._drivesplit_pos_cache[cache_key] = result
         return result
 
@@ -564,7 +568,7 @@ class MultiScaleSplitVision(BaseVisionModule):
                 cls_pos_embed=cls_pos,
                 grid_hw_by_patch_size=grid_by_ps,
                 cls_token_embed=cls_tok,
-                vectorized=self.optimized_inference,
+                vectorized=self.optimized_positional,
             )
             if emb.ndim == 2:
                 emb = emb.unsqueeze(0)
@@ -633,7 +637,8 @@ class MultiScaleSplitVision(BaseVisionModule):
                         mlp1=self.mlp1,
                         patch28_adapter=self.patch28_mlp1_adapter if getattr(self, "use_patch28_mixed_scale_adapter", False) else None,
                         patch56_adapter=getattr(self, "patch56_mlp1_adapter", None) if getattr(self, "use_patch56_mixed_scale_adapter", False) else None,
-                        vectorized=self.optimized_inference,
+                        vectorized=self.optimized_projection,
+                        stage_recorder=stage,
                     )
 
         if stage is not None:
@@ -791,7 +796,7 @@ class MultiScaleSplitVision(BaseVisionModule):
             # Pre-positional embeddings; no rho/v_ego/corridor in baseline head.
             sh, sw = super_hw; ch, cw = coarse_hw; fh, fw = fine_hw
             # Stage 1: 56 parents vs their four 28 children.
-            if self.optimized_inference:
+            if self.optimized_selection:
                 sr = torch.arange(sh, device=coarse_tokens.device).view(sh, 1, 1, 1)
                 sc_ = torch.arange(sw, device=coarse_tokens.device).view(1, sw, 1, 1)
                 dr = torch.arange(2, device=coarse_tokens.device).view(1, 1, 2, 1)
@@ -810,7 +815,7 @@ class MultiScaleSplitVision(BaseVisionModule):
             # Stage 2: score all 28 parents against their four 14 children.
             # Budgeted selection may choose any feasible 28 split, so probabilities are
             # computed for all 28 regions (not only active-by-threshold children).
-            if self.optimized_inference:
+            if self.optimized_selection:
                 cr = torch.arange(ch, device=fine_tokens.device).view(ch, 1, 1, 1)
                 cc_ = torch.arange(cw, device=fine_tokens.device).view(1, cw, 1, 1)
                 dr = torch.arange(2, device=fine_tokens.device).view(1, 1, 2, 1)
@@ -844,6 +849,7 @@ class MultiScaleSplitVision(BaseVisionModule):
                 rho=float(rho),
                 base_num_tokens=int(self.base_num_tokens),
                 allow_patch56=self.allow_patch56,
+                optimized_topology=self.optimized_selection,
             )
             if stage is not None:
                 stage.end("selection")

@@ -29,6 +29,8 @@ FILES = (
     "notebooks/experimental/DriveSPLIT-Kaggle-Preflight.ipynb",
     "notebooks/experimental/DriveSPLIT-M2-Adaptive-Kaggle.ipynb",
     "scripts/build_kaggle_experimental_package.py",
+    "scripts/analyze_m2_optimization_results.py",
+    "scripts/export_m2_selection_overlays.py",
     "scripts/kaggle_drivesplit_adaptive_validation.py",
     "scripts/kaggle_preflight.py",
     "scripts/prepare_simlingo_external.py",

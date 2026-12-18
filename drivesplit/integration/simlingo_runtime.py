@@ -53,6 +53,15 @@ def extract_simlingo_visual_features(image_encoder: Any, pixel_values: torch.Ten
                 "pack_variable_length": False,
             },
         }
+        optimization_mode = os.environ.get("DRIVESPLIT_M2_OPTIMIZATION", "all").strip().lower()
+        valid_modes = {"all", "reference", "embedding", "selection", "positional", "projection"}
+        if optimization_mode not in valid_modes:
+            raise ValueError(f"Unsupported DRIVESPLIT_M2_OPTIMIZATION={optimization_mode!r}")
+        p_cfg = cfg["patchifier"]
+        p_cfg["optimized_embedding"] = optimization_mode in {"all", "embedding"}
+        p_cfg["optimized_selection"] = optimization_mode in {"all", "selection"}
+        p_cfg["optimized_positional"] = optimization_mode in {"all", "positional"}
+        p_cfg["optimized_projection"] = optimization_mode in {"all", "projection"}
         image_encoder._drivesplit_patchifier = MultiScaleSplitVision(
             cfg=cfg,
             embedder=build_multiscale_embedder_from_vision_model(model.vision_model),
@@ -65,12 +74,30 @@ def extract_simlingo_visual_features(image_encoder: Any, pixel_values: torch.Ten
     )
     outputs = []
     image_encoder._drivesplit_vit_counts = []
+    image_encoder._drivesplit_stage_recorders = []
+    image_encoder._drivesplit_selection_records = []
     for tile in pixel_values:
         result = patchifier(tile.unsqueeze(0), None, nav, rho=float(rho))
+        recorder = getattr(patchifier, "_drivesplit_last_stage_recorder", None)
+        if recorder is not None:
+            image_encoder._drivesplit_stage_recorders.append(recorder)
         n = int(result.aux_timing["hidden_states"].shape[1])
         if n != result.aux_timing["token_patch_size"].numel() or (rho < 1 and n >= 1024):
             raise RuntimeError(f"Unexpected spatial ViT count {n} for rho={rho}")
         image_encoder._drivesplit_vit_counts.append(n)
+        aux = result.aux_timing
+        def _cpu_list(name: str) -> list[Any]:
+            value = aux.get(name)
+            if value is None or not hasattr(value, "detach"):
+                return []
+            return value.detach().reshape(-1).cpu().tolist()
+        image_encoder._drivesplit_selection_records.append({
+            "patch_size": _cpu_list("token_patch_size"),
+            "row": _cpu_list("token_row"),
+            "col": _cpu_list("token_col"),
+            "height": _cpu_list("token_height"),
+            "width": _cpu_list("token_width"),
+        })
         tokens = result.tokens if hasattr(result, "tokens") else result[0]
         if tokens.ndim != 3 or int(tokens.shape[-1]) != 896:
             raise RuntimeError(f"Adaptive projection must produce [1,N,896], got {tuple(tokens.shape)}")

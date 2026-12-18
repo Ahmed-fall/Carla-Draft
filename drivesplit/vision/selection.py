@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Dict, List, Optional, Tuple
 
 try:
@@ -529,6 +530,22 @@ def _validate_faithful_budget_inputs(*, rho: Any, base_num_tokens: Any, p56: Any
     return rho_f, int(base_num_tokens)
 
 
+@lru_cache(maxsize=32)
+def _faithful_quadtree_topology(
+    sh: int, sw: int, ch: int, cw: int, fh: int, fw: int
+) -> Tuple[Tuple[Tuple[int, ...], ...], Tuple[Tuple[int, ...], ...]]:
+    """Cache immutable row-major parent/child index topology."""
+    super_to_coarse = tuple(
+        tuple((sr * 2 + dr) * cw + (sc * 2 + dc) for dr in range(2) for dc in range(2))
+        for sr in range(sh) for sc in range(sw)
+    )
+    coarse_to_fine = tuple(
+        tuple((cr * 2 + dr) * fw + (cc * 2 + dc) for dr in range(2) for dc in range(2))
+        for cr in range(ch) for cc in range(cw)
+    )
+    return super_to_coarse, coarse_to_fine
+
+
 def _group_options_56(
     p56_g: float,
     p28_children: List[float],
@@ -635,6 +652,7 @@ def select_multiscale_quadtree_faithful_budgeted(
     rho: float,
     base_num_tokens: int,
     allow_patch56: bool = True,
+    optimized_topology: bool = True,
 ) -> SelectionResult:
     """Budget-aware faithful quadtree selection (mixed-regime exact DP).
 
@@ -691,15 +709,24 @@ def select_multiscale_quadtree_faithful_budgeted(
     target_tokens = max(min_tokens, min(max_tokens, target_tokens))
     budget_feasible = (requested_tokens_clamped == target_tokens)
 
-    # Precompute groupings.
-    super_to_coarse: List[List[int]] = []
-    for sr in range(sh):
-        for sc in range(sw):
-            super_to_coarse.append([(sr * 2 + dr) * cw + (sc * 2 + dc) for dr in range(2) for dc in range(2)])
-    coarse_to_fine: List[List[int]] = []
-    for cr in range(ch):
-        for cc in range(cw):
-            coarse_to_fine.append([(cr * 2 + dr) * fw + (cc * 2 + dc) for dr in range(2) for dc in range(2)])
+    # Precompute/cache groupings. The reference branch retains the original
+    # per-call construction for independent ablation timings.
+    if optimized_topology:
+        # Copy probabilities to CPU once rather than synchronizing the CUDA
+        # stream for every scalar .item() in the DP setup.
+        super_to_coarse, coarse_to_fine = _faithful_quadtree_topology(sh, sw, ch, cw, fh, fw)
+        p56_cpu = p56.detach().to(device="cpu", dtype=torch.float32).tolist()
+        p28_cpu = p28.detach().to(device="cpu", dtype=torch.float32).tolist()
+    else:
+        super_to_coarse = [
+            [(sr * 2 + dr) * cw + (sc * 2 + dc) for dr in range(2) for dc in range(2)]
+            for sr in range(sh) for sc in range(sw)
+        ]
+        coarse_to_fine = [
+            [(cr * 2 + dr) * fw + (cc * 2 + dc) for dr in range(2) for dc in range(2)]
+            for cr in range(ch) for cc in range(cw)
+        ]
+        p56_cpu = p28_cpu = None
 
     out_tokens: List[Any] = []
     out_area: List[Any] = []
@@ -716,8 +743,12 @@ def select_multiscale_quadtree_faithful_budgeted(
         group_options: List[List[Dict[str, Any]]] = []
         for s_idx in range(n56):
             children = super_to_coarse[s_idx]
-            p56_g = float(p56[b, s_idx].item())
-            p28_children = [float(p28[b, c_idx].item()) for c_idx in children]
+            if optimized_topology:
+                p56_g = float(p56_cpu[b][s_idx])
+                p28_children = [float(p28_cpu[b][c_idx]) for c_idx in children]
+            else:
+                p56_g = float(p56[b, s_idx].item())
+                p28_children = [float(p28[b, c_idx].item()) for c_idx in children]
             group_options.append(_group_options_56(p56_g, p28_children, eps=1e-6, allow_patch56=allow_patch56))
         chosen = _solve_budgeted_group_dp(group_options, target_tokens=target_tokens, n56=n56, n14=n14)
 
