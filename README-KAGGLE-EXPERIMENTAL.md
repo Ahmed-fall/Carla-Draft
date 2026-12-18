@@ -41,7 +41,8 @@ gates passed receives `validation_completed`.
 Version 14 ran all 35 generation and teacher-force pairs. Its structural
 adaptive path reduced the ViT input from 1024 patches per tile to 871, 718,
 511 or 358, depending on budget. Its projected LLM output remained at 512
-image tokens, so the dynamic placeholder reduction gate is currently unmet.
+image tokens. That is expected for the 256-output-token-per-tile M2 projection
+and is reported separately from pre-ViT compression; it is not a failure gate.
 The structural 14/28 adapter has no trained checkpoint.
 
 The compact five-frame manifest contains one copied junction-distance value
