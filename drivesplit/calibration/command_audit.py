@@ -72,7 +72,9 @@ def audit_frame(adapter, record, *, ref_action, cfg, capture):
         return [{**row_base, "skip_reason": "not a junction command"}]
     oracle = cfg["calibration"]["oracle"]
     corridor = cfg["policy"]["corridor"]
-    d = math.hypot(*record.target_point)
+    d = getattr(record, "junction_distance_m", None)
+    if d is None:
+        d = math.hypot(*record.target_point)
     row_base.update(d_junction_m=d, d_feas_m=d_feas(
         record.speed, corridor["reaction_time_s"], corridor["max_decel_mps2"], oracle["v_turn_mps"]))
 

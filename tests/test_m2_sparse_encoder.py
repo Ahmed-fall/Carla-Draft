@@ -10,6 +10,7 @@ nn = torch.nn
 from drivesplit.vision.sparse_encoder import (  # noqa: E402
     build_sparse_positional_embeddings,
     can_use_dense_pixel_shuffle,
+    project_mixed_scale_tokens,
     project_sparse_tokens_guarded,
     run_internvit_encoder_persample,
 )
@@ -98,6 +99,54 @@ def test_run_internvit_encoder_persample_no_cross_sample_leakage():
     assert cls_out[1].shape == (1, 4)
     assert spatial_out[0].shape == (1, 2, 4)
     assert spatial_out[1].shape == (1, 4, 4)
+
+
+def test_vectorized_sparse_positions_match_reference():
+    d = 4
+    patch = torch.randn(1, 5, d)
+    sizes = torch.tensor([[28, 14, 14, 14, 14]])
+    rows = torch.tensor([[0, 0, 0, 1, 1]])
+    cols = torch.tensor([[0, 2, 3, 2, 3]])
+    pos14 = torch.randn(1, 17, d)
+    pos28 = torch.randn(1, 5, d)
+    kwargs = dict(
+        selected_patch_embeds=patch,
+        selected_patch_size=sizes,
+        selected_row=rows,
+        selected_col=cols,
+        pos_embed_by_patch_size={14: pos14, 28: pos28},
+        cls_pos_embed=torch.randn(1, 1, d),
+        grid_hw_by_patch_size={14: (4, 4), 28: (2, 2)},
+        cls_token_embed=torch.randn(1, 1, d),
+    )
+    reference = build_sparse_positional_embeddings(**kwargs)
+    optimized = build_sparse_positional_embeddings(**kwargs, vectorized=True)
+    assert torch.equal(optimized, reference)
+
+
+def test_vectorized_mixed_projection_matches_reference():
+    torch.manual_seed(17)
+    bsz, height, width, dim = 2, 4, 4, 4
+    rows = [0]; cols = [0]; sizes = [28]; heights = [2]; widths = [2]; areas = [4]
+    for r in range(height):
+        for c in range(width):
+            if r < 2 and c < 2:
+                continue
+            rows.append(r); cols.append(c); sizes.append(14); heights.append(1); widths.append(1); areas.append(1)
+    meta = lambda values: torch.tensor([values] * bsz, dtype=torch.long)
+    spatial = torch.randn(bsz, len(rows), dim)
+    adapter = nn.Linear(dim, dim * 4)
+    mlp1 = nn.Linear(dim * 4, 7)
+    common = dict(
+        spatial_tokens=spatial,
+        area_k=meta(areas), token_patch_size=meta(sizes), token_row=meta(rows), token_col=meta(cols),
+        token_height=meta(heights), token_width=meta(widths), grid_hw=(height, width),
+        mlp1=mlp1, patch28_adapter=adapter,
+    )
+    reference, ref_mode = project_mixed_scale_tokens(**common)
+    optimized, opt_mode = project_mixed_scale_tokens(**common, vectorized=True)
+    assert opt_mode == ref_mode
+    assert torch.allclose(optimized, reference, atol=1e-6, rtol=1e-6)
 
 
 def test_dense_pixel_shuffle_guard_and_projection():

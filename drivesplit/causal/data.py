@@ -1,4 +1,4 @@
-"""Phase-0 frame access for the M5 audit (stand-in until M6's shared DataLoader exists).
+"""Frame access for M4 and M5 using legacy or pinned M6 indices.
 
 - `extract_frames` streams the compressed SimLingo shards once each (read-only) and writes
   only the rgb/, measurements/ and commentary/ files of the sampled frames to `out_dir`.
@@ -17,6 +17,8 @@ import tarfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Tuple, Union
+
+from drivesplit.offline_data import archive_member, frame_path
 
 PathLike = Union[str, Path]
 
@@ -40,7 +42,8 @@ def _read_rows(csv_path: PathLike) -> List[Dict[str, str]]:
         return list(csv.DictReader(fh))
 
 
-def extract_frames(csv_path: PathLike, archives_dir: PathLike, out_dir: PathLike) -> Dict[str, object]:
+def extract_frames(csv_path: PathLike, archives_dir: PathLike, out_dir: PathLike, *,
+                   include_commentary: bool = True) -> Dict[str, object]:
     """Extract only the sampled frames' rgb/measurements/commentary members into `out_dir`.
 
     Archives are opened read-only in streaming mode; nothing is written next to them.
@@ -53,7 +56,15 @@ def extract_frames(csv_path: PathLike, archives_dir: PathLike, out_dir: PathLike
 
     wanted = set()
     for row in _read_rows(csv_path):
-        wanted.update(member_paths_for(row["rgb_path"]).values())
+        if "sample_id" in row and "image_path" in row:
+            rgb = archive_member(row, "image_path")
+            wanted.add(rgb)
+            wanted.add(archive_member(row, "metadata_path"))
+            if include_commentary:
+                wanted.add(member_paths_for(rgb)["commentary"])
+        else:
+            paths = member_paths_for(row["rgb_path"])
+            wanted.update(value for key, value in paths.items() if include_commentary or key != "commentary")
 
     todo = {m for m in wanted if not (out / m).is_file()}
     skipped = len(wanted) - len(todo)
@@ -111,15 +122,20 @@ class FrameRecord:
     decision_lon: str
     decision_lat: str
     next_command: Optional[int] = None
+    junction_distance_m: Optional[float] = None
 
 
 class Phase0FrameSource:
     """Indexable source over the phase-0 sample CSV and an extraction directory."""
 
-    def __init__(self, csv_path: PathLike, data_root: PathLike, limit: Optional[int] = None) -> None:
+    def __init__(
+        self, csv_path: PathLike, data_root: PathLike, limit: Optional[int] = None,
+        *, require_commentary: bool = True,
+    ) -> None:
         rows = _read_rows(csv_path)
         self.rows = rows if limit is None else rows[: max(int(limit), 0)]
         self.data_root = Path(data_root)
+        self.require_commentary = require_commentary
 
     def __len__(self) -> int:
         return len(self.rows)
@@ -130,21 +146,42 @@ class Phase0FrameSource:
 
     def __getitem__(self, idx: int) -> FrameRecord:
         row = self.rows[idx]
-        paths = member_paths_for(row["rgb_path"])
-        meas = _load_json_gz(self.data_root / paths["measurements"])
-        comm = _load_json_gz(self.data_root / paths["commentary"])
-        rgb = self.data_root / paths["rgb"]
+        is_m6 = "sample_id" in row and "image_path" in row
+        if is_m6:
+            paths = member_paths_for(archive_member(row, "image_path"))
+            rgb = frame_path(self.data_root, row, "image_path")
+            meas = _load_json_gz(frame_path(self.data_root, row, "metadata_path"))
+            frame = int(row["frame_id"])
+            route = row["route_id"]
+            frame_id = row["sample_id"]
+            distance = float(row["junction_distance"]) if row.get("junction_distance") else None
+        else:
+            paths = member_paths_for(row["rgb_path"])
+            rgb = self.data_root / paths["rgb"]
+            meas = _load_json_gz(self.data_root / paths["measurements"])
+            frame = int(row["frame"])
+            route = row["route"]
+            frame_id = f"{row['scenario']}/{route}/{frame:04d}"
+            distance = None
+        commentary_path = self.data_root / paths["commentary"]
+        if is_m6 and not commentary_path.is_file():
+            prefixed = self.data_root / row["source_shard"] / paths["commentary"]
+            if prefixed.is_file():
+                commentary_path = prefixed
+        if self.require_commentary or commentary_path.is_file():
+            comm = _load_json_gz(commentary_path)
+        else:
+            comm = {"commentary": "", "commentary_template": ""}
         if not rgb.is_file():
             raise FileNotFoundError(
                 f"{rgb} not found. Extract the sample first: python scripts/m5_extract_frames.py --help"
             )
-        frame = int(row["frame"])
         tp = meas["target_point"]
         tpn = meas["target_point_next"]
         return FrameRecord(
-            frame_id=f"{row['scenario']}/{row['route']}/{frame:04d}",
+            frame_id=frame_id,
             scenario=row["scenario"],
-            route=row["route"],
+            route=route,
             frame=frame,
             rgb_path=rgb,
             speed=float(meas["speed"]),
@@ -156,4 +193,5 @@ class Phase0FrameSource:
             decision_lon=row.get("decision_lon", ""),
             decision_lat=row.get("decision_lat", ""),
             next_command=int(meas["next_command"]) if meas.get("next_command") is not None else None,
+            junction_distance_m=distance,
         )

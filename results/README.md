@@ -2,6 +2,8 @@
 
 `experiment_log.csv` is the **single shared experiment ledger** for all 6 members (Integration Rule 4).
 
+The canonical Phase 0 vanilla baseline is run `aefd3794eff84fd691876be91e36a90e` (10,000 frames). The historical 100-frame pilot `98ceb830e4ae41b7945b8237c17be0dd` remains in the ledger for smoke tests and workstation debugging only.
+
 Every GPU / CARLA run on the workstation MUST append a row using `drivesplit.utils.experiment_logger.log_experiment_run(...)` before results are discussed at check-ins.
 
 Columns:

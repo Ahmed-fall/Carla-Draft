@@ -1,0 +1,35 @@
+{
+  "source_manifest": "manifest_10000.csv",
+  "source_manifest_sha256": "b6bc8b46dcbf665c9831ccfcd5b993b602af2289ff4f61ea0770716dc6f56469",
+  "seed": 42,
+  "procedure": "sort command-4 rows by sample_id, sample Random(seed), sort selection by sample_id",
+  "frames": 20,
+  "routes": 20,
+  "command_distribution": {
+    "4": 20
+  },
+  "sample_ids": [
+    "0a1ede69735ae36cd12a493e",
+    "0ad05e3405a54ea4a59371ae",
+    "0bd8eb6eaa64624b114714be",
+    "0cf289ff6a5723f52be50b4c",
+    "233819c8fb4a460f72a4b973",
+    "262a297343080aae00577710",
+    "2a003799c12a5c77ddf69e5b",
+    "2db80fe590eb6f4c9ee1fc59",
+    "3adc716881ab79bb48b6cbc6",
+    "5ba46f4f3346e9be7b311450",
+    "5dc2642dece5d4c4d6ff453b",
+    "60e0dca61de4323b98ae80a1",
+    "66e43f9cf6e4b48d0992ae13",
+    "733ebf0add8a1d559aa960e5",
+    "b0cfbe26fb238657aee440be",
+    "d325e94ca13a32a592827a2e",
+    "e2ebd3be9895b0fc4f27ad14",
+    "e9d6b2d186ac7ccccf3073b9",
+    "f5ab0402fb732d94ea016c93",
+    "fb547639aa639bc3d0e2815a"
+  ],
+  "output": "m6_follow_road_20.csv",
+  "output_sha256": "a102b11f538cace63631ac8fdd3577697da58948726c1808b83ea5ce2c5e7fff"
+}

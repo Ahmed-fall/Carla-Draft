@@ -68,3 +68,4 @@ configs/workstation.env
 lightning_logs/
 wandb/
 .hydra/
+download.txt

@@ -73,6 +73,7 @@ def build_sparse_positional_embeddings(
     cls_pos_embed: Any,              # [1,1,D] or [B,1,D]
     grid_hw_by_patch_size: Dict[int, Tuple[int, int]],
     cls_token_embed: Any = None,     # optional learned class embedding [D]/[1,D]/[1,1,D]/[B,1,D]
+    vectorized: bool = False,
 ) -> Any:
     """Assemble [CLS+pos, selected_patch+pos] embeddings for one or batch samples.
 
@@ -144,6 +145,58 @@ def build_sparse_positional_embeddings(
         cls_tok = _to_device_dtype(cls_tok[:, :1, :], device=device, dtype=dtype)
         if cls_tok.shape[-1] != d:
             raise ValueError(f"cls_token_embed hidden dim {cls_tok.shape[-1]} does not match token dim {d}")
+
+    if vectorized:
+        # The reference implementation below is intentionally retained for
+        # compatibility and detailed error reporting.  Production inference
+        # can use this equivalent tensorized path: it avoids one GPU scalar
+        # read, device conversion, and stack operation per selected token.
+        sizes = selected_patch_size.to(device=device, dtype=torch.long)
+        rows = selected_row.to(device=device, dtype=torch.long)
+        cols = selected_col.to(device=device, dtype=torch.long)
+        allowed = torch.zeros_like(sizes, dtype=torch.bool)
+        patch_positions = torch.zeros_like(selected_patch_embeds)
+        for ps, pos_full in pos_embed_by_patch_size.items():
+            ps_i = int(ps)
+            if ps_i not in grid_hw_by_patch_size:
+                raise KeyError(f"Missing grid size for patch_size={ps_i}")
+            mask = sizes == ps_i
+            allowed = allowed | mask
+            if not bool(mask.any()):
+                continue
+            scale = ps_i // 14
+            if scale <= 0:
+                raise ValueError(f"Unsupported patch_size={ps_i}")
+            if bool(((rows[mask] % scale) != 0).any()) or bool(((cols[mask] % scale) != 0).any()):
+                raise ValueError("Token row/col is not aligned to patch size")
+            gh, gw = (int(v) for v in grid_hw_by_patch_size[ps_i])
+            sr = rows // scale
+            sc = cols // scale
+            if bool((sr[mask] < 0).any()) or bool((sc[mask] < 0).any()) or bool((sr[mask] >= gh).any()) or bool((sc[mask] >= gw).any()):
+                raise ValueError(f"Token grid index is out of range for {ps_i} grid {gh}x{gw}")
+            pos = pos_full
+            if pos.ndim == 2:
+                pos = pos.unsqueeze(0)
+            if pos.ndim != 3:
+                raise ValueError(
+                    f"pos_embed for patch_size={ps_i} must be [1,1+H*W,D] or [B,1+H*W,D], got shape {getattr(pos, 'shape', None)}"
+                )
+            if pos.shape[0] == 1 and bsz > 1:
+                pos = pos.expand(bsz, -1, -1)
+            elif pos.shape[0] != bsz:
+                raise ValueError(f"pos_embed for patch_size={ps_i} batch dim {pos.shape[0]} does not match batch size {bsz}")
+            pos = _to_device_dtype(pos[:, 1:, :], device=device, dtype=dtype)
+            if pos.shape[-1] != d or int(pos.shape[1]) != gh * gw:
+                raise ValueError(f"pos_embed for patch_size={ps_i} has incompatible shape {tuple(pos.shape)}")
+            indices = (sr * gw + sc).clamp_min(0).clamp_max(gh * gw - 1)
+            gathered = torch.gather(pos, 1, indices.unsqueeze(-1).expand(-1, -1, d))
+            patch_positions = torch.where(mask.unsqueeze(-1), gathered, patch_positions)
+        if not bool(allowed.all()):
+            bad = int(sizes[~allowed][0].item())
+            raise KeyError(f"Missing pos_embed for patch_size={bad}")
+        cls = cls_pos if cls_tok is None else cls_tok + cls_pos
+        out_t = torch.cat([cls, selected_patch_embeds + patch_positions], dim=1)
+        return out_t[0] if squeeze else out_t
 
     out = []
     for b in range(bsz):
@@ -327,6 +380,75 @@ def _pixel_shuffle_channel_order_indices() -> Tuple[Tuple[int, int], Tuple[int, 
     return ((0, 0), (0, 1), (1, 0), (1, 1))
 
 
+def _project_mixed_14_28_vectorized(
+    *,
+    spatial_tokens: Any,
+    token_patch_size: Any,
+    token_row: Any,
+    token_col: Any,
+    grid_hw: Tuple[int, int],
+    mlp1: Any,
+    patch28_adapter: Any,
+    stage_recorder: Any = None,
+) -> Tuple[Any, str]:
+    """Vectorized 14/28 projection for the restricted M2 path.
+
+    The metadata has already passed the reference validator.  A scatter map of
+    token top-lefts replaces the old per-output-cell Python ownership search;
+    all Patch-28 adapter calls become one batched call.  The arithmetic and
+    channel ordering are identical to the reference implementation.
+    """
+    bsz, _n, dim = spatial_tokens.shape
+    gh, gw = (int(grid_hw[0]), int(grid_hw[1]))
+    out_h, out_w = gh // 2, gw // 2
+    device = spatial_tokens.device
+    start = torch.full((bsz, gh * gw), -1, dtype=torch.long, device=device)
+    start_ps = torch.zeros((bsz, gh * gw), dtype=torch.long, device=device)
+    token_indices = torch.arange(spatial_tokens.shape[1], device=device, dtype=torch.long).unsqueeze(0).expand(bsz, -1)
+    starts = token_row.to(device=device, dtype=torch.long) * gw + token_col.to(device=device, dtype=torch.long)
+    start.scatter_(1, starts, token_indices)
+    start_ps.scatter_(1, starts, token_patch_size.to(device=device, dtype=torch.long))
+
+    oh = torch.arange(out_h, device=device, dtype=torch.long).view(1, out_h, 1, 1)
+    ow = torch.arange(out_w, device=device, dtype=torch.long).view(1, 1, out_w, 1)
+    dr = torch.tensor((0, 0, 1, 1), device=device, dtype=torch.long).view(1, 1, 1, 4)
+    dc = torch.tensor((0, 1, 0, 1), device=device, dtype=torch.long).view(1, 1, 1, 4)
+    cell_r = (oh * 2 + dr).expand(1, out_h, out_w, 4).reshape(1, -1)
+    cell_c = (ow * 2 + dc).expand(1, out_h, out_w, 4).reshape(1, -1)
+    cell_flat = cell_r * gw + cell_c
+    coarse_flat = ((cell_r // 2) * 2 * gw + (cell_c // 2) * 2)
+    idx14 = start.gather(1, cell_flat.expand(bsz, -1)).reshape(bsz, out_h * out_w, 4)
+    ps14 = start_ps.gather(1, cell_flat.expand(bsz, -1)).reshape(bsz, out_h * out_w, 4)
+    idx28 = start.gather(1, coarse_flat.expand(bsz, -1)).reshape(bsz, out_h * out_w, 4)
+    ps28 = start_ps.gather(1, coarse_flat.expand(bsz, -1)).reshape(bsz, out_h * out_w, 4)
+
+    all_fine = (ps14 == 14).all(dim=-1)
+    all_coarse = (ps28 == 28).all(dim=-1)
+    if not bool((all_fine | all_coarse).all()):
+        raise ValueError("Vectorized 14/28 projection encountered unsupported mixed output-group ownership")
+    if stage_recorder is not None:
+        stage_recorder.begin("token_gather_assembly")
+    fine_group = spatial_tokens.unsqueeze(1).expand(-1, out_h * out_w, -1, -1).gather(
+        2, idx14.clamp_min(0).unsqueeze(-1).expand(-1, -1, -1, dim)
+    )
+    fine_group = fine_group.reshape(bsz, out_h * out_w, 4 * dim)
+    coarse_idx = idx28[:, :, 0].clamp_min(0)
+    coarse_tokens = spatial_tokens.gather(1, coarse_idx.unsqueeze(-1).expand(-1, -1, dim))
+    if stage_recorder is not None:
+        stage_recorder.end("token_gather_assembly")
+        stage_recorder.begin("sparse_projection_adapter")
+    coarse_group = patch28_adapter(coarse_tokens)
+    if stage_recorder is not None:
+        stage_recorder.end("sparse_projection_adapter")
+    groups = torch.where(all_fine.unsqueeze(-1), fine_group, coarse_group)
+    if stage_recorder is not None:
+        stage_recorder.begin("pretrained_mlp1")
+    projected = mlp1(groups)
+    if stage_recorder is not None:
+        stage_recorder.end("pretrained_mlp1")
+    return projected, "mixed_scale_exact14_plus_learned28_patch28adapter_plus_frozen_mlp1"
+
+
 def project_mixed_scale_tokens(
     *,
     spatial_tokens: Any,      # [B,N,D] (no CLS)
@@ -339,6 +461,9 @@ def project_mixed_scale_tokens(
     grid_hw: Tuple[int, int], # fine grid (H,W), e.g. (32,32)
     mlp1: Any,
     patch28_adapter: Optional[Any] = None,
+    patch56_adapter: Optional[Any] = None,
+    vectorized: bool = False,
+    stage_recorder: Any = None,
 ) -> Tuple[Optional[Any], str]:
     """Project mixed-scale spatial tokens through pretrained MLP1.
 
@@ -355,8 +480,11 @@ def project_mixed_scale_tokens(
         (repeat 1024-d token into 4 shuffle slots) then original MLP1. NOT dense-
         equivalent; preserved only for backward-compatible fallback behavior.
     - Groups covered by a single 56px token:
-      - if `patch28_adapter` is provided: explicitly rejected (unsupported).
-      - if `patch28_adapter` is None: legacy uniform expansion (non-equivalent).
+      - if `patch56_adapter` is provided: learned Patch56ToMLP1Adapter maps the
+        56px token to 4 pre-MLP1 group vectors (2x2 output groups) then original
+        frozen MLP1 is applied. NOT dense-equivalent; structural/contract adapter only.
+      - if `patch56_adapter` is None and `patch28_adapter` is provided: explicitly rejected (unsupported).
+      - if no mixed adapters are provided: legacy uniform expansion (non-equivalent).
 
     Returns (projected_tokens, projection_mode). projected_tokens is [B, M, D_out]
     where M = (grid_h/2)*(grid_w/2).
@@ -441,6 +569,18 @@ def project_mixed_scale_tokens(
             return x2
         return project_dense_tokens(spatial_tokens=spatial_tokens, grid_hw=grid_hw, pixel_shuffle_fn=_ps_v2, mlp1=mlp1), "dense_pixel_shuffle_mlp1"
 
+    if vectorized and patch28_adapter is not None and patch56_adapter is None and not bool((token_patch_size == 56).any()):
+        return _project_mixed_14_28_vectorized(
+            spatial_tokens=spatial_tokens,
+            token_patch_size=token_patch_size,
+            token_row=token_row,
+            token_col=token_col,
+            grid_hw=grid_hw,
+            mlp1=mlp1,
+            patch28_adapter=patch28_adapter,
+            stage_recorder=stage_recorder,
+        )
+
     order = _pixel_shuffle_channel_order_indices()
     out_batches = []
     used_non_equivalent_coarse = False
@@ -515,20 +655,40 @@ def project_mixed_scale_tokens(
                         # existing Patch28ToMLP1Adapter, then frozen MLP1 applied below.
                         used_non_equivalent_coarse = True
                         group_4096 = patch28_adapter(tok.unsqueeze(0).unsqueeze(0)).reshape(-1)
+                    elif patch56_adapter is not None:
+                        raise ValueError(
+                            f"28px token encountered but patch28_adapter was not provided "
+                            f"(sample {b}, out_cell {(oh,ow)}). Enable/provide Patch28 adapter for 28px mixed-scale support."
+                        )
                     else:
                         # Legacy non-equivalent fallback (backward-compatible only).
                         used_non_equivalent_coarse = True
                         group_4096 = torch.cat([tok, tok, tok, tok], dim=-1)
                 elif len(unique) == 1 and pss[0] == 56:
-                    if patch28_adapter is not None:
+                    if patch56_adapter is not None:
+                        # Learned approximation: 56px token -> 4 pre-MLP1 group vectors (2x2 output groups).
+                        # Deterministic spatial order: (oh_off,ow_off) in row-major within 56 region.
+                        used_non_equivalent_coarse = True
+                        tok = spatial_tokens[b, unique[0]]
+                        groups_4 = patch56_adapter(tok.unsqueeze(0).unsqueeze(0)).reshape(4, -1)  # [4,4096]
+                        rr, cc = owners[0][2], owners[0][3]  # token top-left in fine grid
+                        oh_off = oh - (rr // 2)
+                        ow_off = ow - (cc // 2)
+                        if oh_off < 0 or oh_off > 1 or ow_off < 0 or ow_off > 1:
+                            raise ValueError(
+                                f"56px token group offset out of range for sample {b}, out_cell {(oh,ow)}: {(oh_off, ow_off)}"
+                            )
+                        group_4096 = groups_4[oh_off * 2 + ow_off]
+                    elif patch28_adapter is not None:
                         raise ValueError(
-                            f"56px token is unsupported in mixed 14+28 Patch-28 adapter projection "
-                            f"(sample {b}, out_cell {(oh,ow)}). No validated 56px adapter exists."
+                            f"56px token is unsupported in mixed adapter projection "
+                            f"(sample {b}, out_cell {(oh,ow)}). Provide patch56_adapter for 56px mixed-scale support."
                         )
-                    # Legacy non-equivalent fallback (backward-compatible only).
-                    used_non_equivalent_coarse = True
-                    tok = spatial_tokens[b, unique[0]]
-                    group_4096 = torch.cat([tok, tok, tok, tok], dim=-1)
+                    else:
+                        # Legacy non-equivalent fallback (backward-compatible only).
+                        used_non_equivalent_coarse = True
+                        tok = spatial_tokens[b, unique[0]]
+                        group_4096 = torch.cat([tok, tok, tok, tok], dim=-1)
                 else:
                     raise ValueError(
                         f"Unsupported mixed-scale group ownership at sample {b}, out_cell {(oh,ow)}: "

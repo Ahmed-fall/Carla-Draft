@@ -82,3 +82,9 @@ python3 scripts/workstation_queue.py drain --gpu 0
 - **Phase 1 (Offline Vision Core)**: Merge M2 + M3 + M4 into `drivesplit`; Offline ADE/FDE and CSI beat APT and LoFi at `rho=0.50`; budget error `< 3%`; M6 confirms real ms speedup; M1 500 ms latency wrapper + scoped junction suite verified.
 - **Phase 2 (Closed-Loop & Causal)**: Lock *Vanilla*, *Best Baseline*, *Route-Only SPLIT* (`drivesplit` with `policy.prior_mode=route`), and *Command-Aware DriveSPLIT* (`drivesplit`) into the master table; 3 seeds finish on Stratified-44; Latency-Injected DS improves over Vanilla; PSR does not collapse under compression; speed-text shortcut ratio SR_speed stays bounded; 95% paired bootstrap CIs computed.
 - **Phase 3 (Writeup)**: 8-page IEEEtran paper (IEEE ITSC / IEEE IV) with reproducible table scripts.
+
+## Member 6 offline data and reporting
+
+See [M6 integration](docs/m6/team-integration.md) for the primary 10K offline
+manifest, quick-test and M4/M5 cohorts, follow-road CIS pilot, shared
+DataLoader, and reporting tools.

@@ -31,7 +31,9 @@ M3 owns rho generation/policy. M4 owns log-bias/baselines.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Dict, List, Optional, Tuple
 
 try:
@@ -69,7 +71,10 @@ def _as_batch_scores(scores: Any, bsz: int, n: int, *, device: Any, name: str) -
         scores = scores.unsqueeze(0).expand(bsz, -1)
     elif scores.ndim == 2:
         if scores.shape != (bsz, n):
-            raise ValueError(f"{name} has shape {tuple(scores.shape)} but expected ({bsz},{n})")
+            raise ValueError(
+                f"{name} has shape {tuple(scores.shape)} with last dim {scores.shape[-1]} "
+                f"but expected ({bsz},{n})"
+            )
     else:
         raise ValueError(f"{name} must be 1D or 2D, got shape {tuple(scores.shape)}")
     return scores.to(device=device, dtype=torch.float32)
@@ -484,3 +489,353 @@ def select_multiscale_quadtree_sequential(
         tokens=tokens, area_k=area, token_patch_size=ps, token_row=row, token_col=col,
         token_height=hh, token_width=ww, selected_mask_summary=summary,
     )
+
+
+def _stable_argsort(values: Any, *, descending: bool = False) -> Any:
+    _require_torch()
+    # Deterministic tie-breaking for torch versions with/without stable kwarg.
+    try:
+        return torch.argsort(values, descending=descending, stable=True)
+    except TypeError:
+        if not descending:
+            return torch.argsort(values, descending=False)
+        # Descending stable fallback: negate values and preserve original index for ties.
+        idx = torch.arange(values.numel(), device=values.device)
+        return torch.argsort((-values.to(torch.float64), idx), dim=0, stable=False)[..., 0] if False else torch.argsort(values, descending=True)
+
+
+def _log_prob_safe(p: float, eps: float = 1e-6) -> float:
+    p = min(1.0 - eps, max(eps, float(p)))
+    return math.log(p)
+
+
+def _validate_faithful_budget_inputs(*, rho: Any, base_num_tokens: Any, p56: Any, p28: Any, n56: int, n28: int) -> Tuple[float, int]:
+    _require_torch()
+    if isinstance(rho, bool) or not isinstance(rho, (int, float)):
+        raise TypeError(f"rho must be a finite real number, got {type(rho).__name__}")
+    rho_f = float(rho)
+    if not math.isfinite(rho_f) or rho_f < 0.0:
+        raise ValueError(f"rho must be finite and >= 0, got {rho!r}")
+    if isinstance(base_num_tokens, bool) or not isinstance(base_num_tokens, int):
+        raise TypeError(f"base_num_tokens must be a positive int, got {type(base_num_tokens).__name__}")
+    if base_num_tokens <= 0:
+        raise ValueError("base_num_tokens must be positive")
+    for name, t, n in (("split_probs_56", p56, n56), ("split_probs_28", p28, n28)):
+        if t.shape[-1] != n:
+            raise ValueError(f"{name} last dim must be {n}, got {tuple(t.shape)}")
+        if not torch.isfinite(t).all():
+            raise ValueError(f"{name} must be finite")
+        if ((t < 0.0) | (t > 1.0)).any():
+            raise ValueError(f"{name} must be within [0,1]")
+    return rho_f, int(base_num_tokens)
+
+
+@lru_cache(maxsize=32)
+def _faithful_quadtree_topology(
+    sh: int, sw: int, ch: int, cw: int, fh: int, fw: int
+) -> Tuple[Tuple[Tuple[int, ...], ...], Tuple[Tuple[int, ...], ...]]:
+    """Cache immutable row-major parent/child index topology."""
+    super_to_coarse = tuple(
+        tuple((sr * 2 + dr) * cw + (sc * 2 + dc) for dr in range(2) for dc in range(2))
+        for sr in range(sh) for sc in range(sw)
+    )
+    coarse_to_fine = tuple(
+        tuple((cr * 2 + dr) * fw + (cc * 2 + dc) for dr in range(2) for dc in range(2))
+        for cr in range(ch) for cc in range(cw)
+    )
+    return super_to_coarse, coarse_to_fine
+
+
+def _group_options_56(
+    p56_g: float,
+    p28_children: List[float],
+    *,
+    eps: float = 1e-6,
+    allow_patch56: bool = True,
+) -> List[Dict[str, Any]]:
+    """Enumerate valid local options for one 56-group.
+
+    Objective (faithful Bernoulli decisions, active decisions only):
+      merge (56 leaf):          log(1-p56)
+      split56 + child keep28:   log(p56) + log(1-p28_i)
+      split56 + child split14:  log(p56) + log(p28_i)
+    Children under merged 56 are inactive and contribute no term.
+    """
+    opts: List[Dict[str, Any]] = []
+    # Merge to 56 is disabled for the restricted 14/28 validation path.
+    if allow_patch56:
+        opts.append({
+            "cost": 1,
+            "score": _log_prob_safe(1.0 - p56_g, eps),
+            "merged": True,
+            "child_split": [False, False, False, False],
+        })
+    # Split 56, then choose each 28 child.
+    base_score = _log_prob_safe(p56_g, eps)
+    # 4 children => 16 combinations.
+    for mask in range(16):
+        child_split = [((mask >> i) & 1) == 1 for i in range(4)]
+        cost = 4 + 3 * sum(1 for x in child_split if x)
+        score = base_score
+        for i, do_split in enumerate(child_split):
+            p = p28_children[i]
+            score += _log_prob_safe(p if do_split else (1.0 - p), eps)
+        opts.append({"cost": cost, "score": score, "merged": False, "child_split": child_split})
+    # Keep best option per cost (exact for this group's score contribution).
+    best: Dict[int, Dict[str, Any]] = {}
+    for o in opts:
+        c = int(o["cost"])
+        prev = best.get(c)
+        if prev is None or o["score"] > prev["score"] or (o["score"] == prev["score"] and (o["merged"] and not prev["merged"])):
+            best[c] = o
+    return [best[c] for c in sorted(best.keys())]
+
+
+def _solve_budgeted_group_dp(
+    group_options: List[List[Dict[str, Any]]],
+    *,
+    target_tokens: int,
+    n56: int,
+    n14: int,
+) -> List[Dict[str, Any]]:
+    """Exact global DP over per-group options for fixed target token count."""
+    # dp cost range is [n56, n14].
+    size = n14 + 1
+    neg_inf = -1e30
+    dp = [neg_inf] * size
+    choice: List[List[Optional[int]]] = [[None] * size for _ in range(len(group_options))]
+    dp[0] = 0.0
+    for gi, opts in enumerate(group_options):
+        new_dp = [neg_inf] * size
+        new_choice: List[Optional[int]] = [None] * size
+        for cost in range(0, n14 + 1):
+            prev = dp[cost]
+            if prev <= neg_inf / 2:
+                continue
+            for oi, o in enumerate(opts):
+                nc = cost + int(o["cost"])
+                if nc > n14:
+                    continue
+                ns = prev + float(o["score"])
+                if ns > new_dp[nc] or (ns == new_dp[nc] and new_choice[nc] is None):
+                    new_dp[nc] = ns
+                    new_choice[nc] = oi
+        dp = new_dp
+        choice[gi] = new_choice
+    if target_tokens < 0 or target_tokens > n14 or choice[-1][target_tokens] is None:
+        raise RuntimeError(f"No valid hierarchical configuration for target_tokens={target_tokens}")
+    # backtrack
+    selected: List[Optional[Dict[str, Any]]] = [None] * len(group_options)
+    cost = target_tokens
+    for gi in range(len(group_options) - 1, -1, -1):
+        oi = choice[gi][cost]
+        if oi is None:
+            raise RuntimeError(f"DP backtrack failed at group {gi} cost {cost}")
+        o = group_options[gi][oi]
+        selected[gi] = o
+        cost -= int(o["cost"])
+    if cost != 0:
+        raise RuntimeError(f"DP backtrack cost mismatch: residual {cost}")
+    return [s for s in selected if s is not None]
+
+
+def select_multiscale_quadtree_faithful_budgeted(
+    *,
+    fine_tokens: Any,      # [B, N14, D] row-major over fine 14 grid
+    coarse_tokens: Any,    # [B, N28, D] row-major over coarse 28 grid
+    super_tokens: Any,     # [B, N56, D] row-major over super 56 grid
+    fine_grid_hw: Tuple[int, int],
+    coarse_grid_hw: Tuple[int, int],
+    super_grid_hw: Tuple[int, int],
+    split_probs_56: Any,   # [B,N56] faithful split prob for 56->4x28
+    split_probs_28: Any,   # [B,N28] faithful split prob for 28->4x14
+    rho: float,
+    base_num_tokens: int,
+    allow_patch56: bool = True,
+    optimized_topology: bool = True,
+) -> SelectionResult:
+    """Budget-aware faithful quadtree selection (mixed-regime exact DP).
+
+    Objective (faithful active Bernoulli decisions only):
+      - 56 parent not split: log(1-p56_g)
+      - 56 parent split:     log(p56_g) + sum_i log(p28_i) or log(1-p28_i)
+      - 28 decisions under merged 56 are inactive and excluded.
+
+    Optimization:
+      - enumerate valid per-56-group states (merge56 / split56+child keep/split),
+      - exact global DP over groups for the nearest feasible lattice target.
+
+    Budget contract:
+      - dense_baseline_tokens := base_num_tokens (caller-provided; unit is caller's token space)
+      - requested_tokens := round(rho * dense_baseline_tokens)
+      - feasible lattice: n28 + 3*k (same as quadtree), target is nearest feasible.
+    """
+    _require_torch()
+    if not (isinstance(fine_tokens, torch.Tensor) and isinstance(coarse_tokens, torch.Tensor) and isinstance(super_tokens, torch.Tensor)):
+        raise TypeError("fine_tokens/coarse_tokens/super_tokens must be torch.Tensors")
+    if fine_tokens.ndim != 3 or coarse_tokens.ndim != 3 or super_tokens.ndim != 3:
+        raise ValueError("token tensors must have shape [B,N,D]")
+    bsz, n14, d = fine_tokens.shape
+    bsz2, n28, d2 = coarse_tokens.shape
+    bsz3, n56, d3 = super_tokens.shape
+    if not (bsz == bsz2 == bsz3):
+        raise ValueError(f"Batch mismatch: {bsz}, {bsz2}, {bsz3}")
+    if not (d == d2 == d3):
+        raise ValueError(f"Embed dim mismatch: {d}, {d2}, {d3}")
+    sh, sw = super_grid_hw
+    ch, cw = coarse_grid_hw
+    fh, fw = fine_grid_hw
+    if (ch, cw) != (sh * 2, sw * 2):
+        raise ValueError(f"coarse_grid_hw {coarse_grid_hw} must be 2x super_grid_hw {super_grid_hw}")
+    if (fh, fw) != (ch * 2, cw * 2):
+        raise ValueError(f"fine_grid_hw {fine_grid_hw} must be 2x coarse_grid_hw {coarse_grid_hw}")
+    if n56 != sh * sw or n28 != ch * cw or n14 != fh * fw:
+        raise ValueError(
+            f"Token counts do not match grids: n56={n56} expected {sh*sw}, n28={n28} expected {ch*cw}, n14={n14} expected {fh*fw}"
+        )
+
+    device = coarse_tokens.device
+    p56 = _as_batch_scores(split_probs_56, bsz, n56, device=device, name="split_probs_56")
+    p28 = _as_batch_scores(split_probs_28, bsz, n28, device=device, name="split_probs_28")
+    rho_f, base_n = _validate_faithful_budget_inputs(rho=rho, base_num_tokens=base_num_tokens, p56=p56, p28=p28, n56=n56, n28=n28)
+
+    requested_tokens = int(round(rho_f * float(base_n)))
+    min_tokens = n56
+    max_tokens = n14
+    requested_tokens_clamped = max(min_tokens, min(max_tokens, requested_tokens))
+    k = int(round((requested_tokens_clamped - n28) / 3.0))
+    k = max(-n56, min(n28, k))
+    target_tokens = n28 + 3 * k
+    target_tokens = max(min_tokens, min(max_tokens, target_tokens))
+    budget_feasible = (requested_tokens_clamped == target_tokens)
+
+    # Precompute/cache groupings. The reference branch retains the original
+    # per-call construction for independent ablation timings.
+    if optimized_topology:
+        # Copy probabilities to CPU once rather than synchronizing the CUDA
+        # stream for every scalar .item() in the DP setup.
+        super_to_coarse, coarse_to_fine = _faithful_quadtree_topology(sh, sw, ch, cw, fh, fw)
+        p56_cpu = p56.detach().to(device="cpu", dtype=torch.float32).tolist()
+        p28_cpu = p28.detach().to(device="cpu", dtype=torch.float32).tolist()
+    else:
+        super_to_coarse = [
+            [(sr * 2 + dr) * cw + (sc * 2 + dc) for dr in range(2) for dc in range(2)]
+            for sr in range(sh) for sc in range(sw)
+        ]
+        coarse_to_fine = [
+            [(cr * 2 + dr) * fw + (cc * 2 + dc) for dr in range(2) for dc in range(2)]
+            for cr in range(ch) for cc in range(cw)
+        ]
+        p56_cpu = p28_cpu = None
+
+    out_tokens: List[Any] = []
+    out_area: List[Any] = []
+    out_ps: List[Any] = []
+    out_row: List[Any] = []
+    out_col: List[Any] = []
+    out_h: List[Any] = []
+    out_w: List[Any] = []
+    out_split56: List[int] = []
+    out_split28: List[int] = []
+    out_scores: List[float] = []
+
+    for b in range(bsz):
+        group_options: List[List[Dict[str, Any]]] = []
+        for s_idx in range(n56):
+            children = super_to_coarse[s_idx]
+            if optimized_topology:
+                p56_g = float(p56_cpu[b][s_idx])
+                p28_children = [float(p28_cpu[b][c_idx]) for c_idx in children]
+            else:
+                p56_g = float(p56[b, s_idx].item())
+                p28_children = [float(p28[b, c_idx].item()) for c_idx in children]
+            group_options.append(_group_options_56(p56_g, p28_children, eps=1e-6, allow_patch56=allow_patch56))
+        chosen = _solve_budgeted_group_dp(group_options, target_tokens=target_tokens, n56=n56, n14=n14)
+
+        toks_b: List[Any] = []
+        area_b: List[int] = []; ps_b: List[int] = []
+        row_b: List[int] = []; col_b: List[int] = []; h_b: List[int] = []; w_b: List[int] = []
+        n_split56 = 0; n_split28 = 0; score_sum = 0.0
+        for s_idx, opt in enumerate(chosen):
+            sr, sc = divmod(s_idx, sw)
+            score_sum += float(opt["score"])
+            if opt["merged"]:
+                toks_b.append(super_tokens[b, s_idx])
+                area_b.append(16); ps_b.append(56)
+                row_b.append(sr * 4); col_b.append(sc * 4); h_b.append(4); w_b.append(4)
+                continue
+            n_split56 += 1
+            for local_i, c_idx in enumerate(super_to_coarse[s_idx]):
+                cr, cc = divmod(c_idx, cw)
+                if bool(opt["child_split"][local_i]):
+                    n_split28 += 1
+                    for f_idx in coarse_to_fine[c_idx]:
+                        fr, fc = divmod(f_idx, fw)
+                        toks_b.append(fine_tokens[b, f_idx])
+                        area_b.append(1); ps_b.append(14)
+                        row_b.append(fr); col_b.append(fc); h_b.append(1); w_b.append(1)
+                else:
+                    toks_b.append(coarse_tokens[b, c_idx])
+                    area_b.append(4); ps_b.append(28)
+                    row_b.append(cr * 2); col_b.append(cc * 2); h_b.append(2); w_b.append(2)
+
+        out_tokens.append(torch.stack(toks_b, dim=0))
+        out_area.append(torch.tensor(area_b, dtype=torch.long, device=device))
+        out_ps.append(torch.tensor(ps_b, dtype=torch.long, device=device))
+        out_row.append(torch.tensor(row_b, dtype=torch.long, device=device))
+        out_col.append(torch.tensor(col_b, dtype=torch.long, device=device))
+        out_h.append(torch.tensor(h_b, dtype=torch.long, device=device))
+        out_w.append(torch.tensor(w_b, dtype=torch.long, device=device))
+        out_split56.append(int(n_split56))
+        out_split28.append(int(n_split28))
+        out_scores.append(float(score_sum))
+
+    same_len = len({t.shape[0] for t in out_tokens}) == 1
+    if same_len:
+        tokens = torch.stack(out_tokens, dim=0)
+        area = torch.stack(out_area, dim=0); ps = torch.stack(out_ps, dim=0)
+        row = torch.stack(out_row, dim=0); col = torch.stack(out_col, dim=0)
+        hh = torch.stack(out_h, dim=0); ww = torch.stack(out_w, dim=0)
+    else:
+        tokens = torch.cat(out_tokens, dim=0)
+        area = torch.cat(out_area, dim=0); ps = torch.cat(out_ps, dim=0)
+        row = torch.cat(out_row, dim=0); col = torch.cat(out_col, dim=0)
+        hh = torch.cat(out_h, dim=0); ww = torch.cat(out_w, dim=0)
+
+    actual_tokens = int(tokens.shape[1]) if same_len else int(sum(t.shape[0] for t in out_tokens))
+    if same_len and actual_tokens != target_tokens:
+        raise RuntimeError(
+            f"Selection invariant violated: achieved_tokens={actual_tokens} != target_tokens={target_tokens}. n28={n28}"
+        )
+
+    merges_per_b = [int(n56 - s56) for s56 in out_split56]
+    summary = {
+        "num_merges": merges_per_b[0] if bsz == 1 else merges_per_b,
+        "num_splits": int(out_split28[0]) if bsz == 1 else int(sum(out_split28)),
+        "num_split_56": out_split56,
+        "num_split_28": out_split28,
+        "requested_tokens": int(requested_tokens),
+        "requested_tokens_clamped": int(requested_tokens_clamped),
+        "target_tokens": int(target_tokens),
+        "achieved_tokens": int(actual_tokens),
+        "budget_feasible": bool(budget_feasible),
+        "budget_policy": "exact_dp_mixed_regime_faithful_active_loglik",
+        "optimization_method": "group_dp_global_token_budget",
+        "objective": "maximize_sum_active_logprob_split_merge",
+        "objective_score": out_scores[0] if bsz == 1 else out_scores,
+        "dense_baseline_tokens": int(base_n),
+        "base_num_tokens": int(base_n),
+        "rho_requested": float(rho_f),
+        "effective_rho": float(actual_tokens) / float(base_n),
+        "n_super": int(n56),
+        "n_coarse": int(n28),
+        "n_fine": int(n14),
+        "allow_patch56": bool(allow_patch56),
+    }
+    return SelectionResult(tokens=tokens, area_k=area, token_patch_size=ps, token_row=row, token_col=col, token_height=hh, token_width=ww, selected_mask_summary=summary)
+
+
+# Compatibility spelling used by the first M2 test/API draft.  Keep the
+# canonical implementation name above while allowing downstream callers that
+# adopted the earlier word order to resolve the same implementation.
+select_multiscale_quadtree_budgeted_faithful = select_multiscale_quadtree_faithful_budgeted

@@ -1,0 +1,33 @@
+experiment:
+  run_id: "experimental_adaptive_5frame"
+  member: "M2-M3"
+  phase: "phase1"
+  seeds: [42, 43, 44]
+  log_csv: "results/experiment_log.csv"
+
+paths:
+  offline_manifest: "data/index/m6/manifest_10000.csv"
+  simlingo_root: "${SIMLINGO_ROOT:-../simlingo}"
+  simlingo_checkpoint: "${SIMLINGO_CKPT:-/kaggle/input/simlingo/checkpoint}"
+
+vision:
+  method: "drivesplit"
+  rho: 0.70
+  rho_eval_grid: [1.0, 0.85, 0.70, 0.50, 0.35]
+  use_flash_attention: false
+  checkpoint_path: null
+
+patchifier:
+  pack_variable_length: false
+  use_patch28_mixed_scale_adapter: false
+  use_sparse_projection_adapter: false
+
+policy:
+  enabled: false
+  freeze_vit: true
+  freeze_llm: true
+
+profiling:
+  batch_size: 1
+  num_workers: 0
+  max_frames: 5
