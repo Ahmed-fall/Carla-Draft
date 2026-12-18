@@ -70,7 +70,10 @@ def _as_batch_scores(scores: Any, bsz: int, n: int, *, device: Any, name: str) -
         scores = scores.unsqueeze(0).expand(bsz, -1)
     elif scores.ndim == 2:
         if scores.shape != (bsz, n):
-            raise ValueError(f"{name} has shape {tuple(scores.shape)} but expected ({bsz},{n})")
+            raise ValueError(
+                f"{name} has shape {tuple(scores.shape)} with last dim {scores.shape[-1]} "
+                f"but expected ({bsz},{n})"
+            )
     else:
         raise ValueError(f"{name} must be 1D or 2D, got shape {tuple(scores.shape)}")
     return scores.to(device=device, dtype=torch.float32)

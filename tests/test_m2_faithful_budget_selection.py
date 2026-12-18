@@ -4,8 +4,10 @@ torch = pytest.importorskip("torch")
 
 from drivesplit.vision.selection import (  # noqa: E402
     select_multiscale_quadtree_budgeted_faithful,
+    select_multiscale_quadtree_faithful_budgeted,
     select_multiscale_quadtree_sequential,
 )
+from drivesplit.interfaces import NavInput  # noqa: E402
 from drivesplit.vision.multiscale_patchifier import MultiScaleSplitVision  # noqa: E402
 
 
@@ -60,7 +62,10 @@ def test_faithful_budgeted_rho1_baseline_n28_keeps_all_28():
     n28 = 16
     sel = select_multiscale_quadtree_budgeted_faithful(
         **args,
-        split_probs_56=torch.zeros(1, 4),
+        # A 28-pixel baseline means every 56-pixel parent is split and every
+        # 28-pixel child is kept.  p56=0 correctly prefers 56 merges, so it is
+        # not the probability configuration for an all-28 expectation.
+        split_probs_56=torch.ones(1, 4),
         split_probs_28=torch.zeros(1, 16),
         rho=1.0,
         base_num_tokens=n28,
@@ -207,8 +212,9 @@ def test_patchifier_faithful_path_consumes_rho_and_reports_budget_metadata():
         }
     )
     images = torch.randn(1, 2, 3, 56, 56)
-    out_lo = model(images, ego_state=None, target_points=None, rho=0.25)
-    out_hi = model(images, ego_state=None, target_points=None, rho=4.0)
+    nav = NavInput.build(torch.tensor([[[15.0, 0.0], [30.0, 0.0]]]))
+    out_lo = model(images, ego_state=None, nav=nav, rho=0.25)
+    out_hi = model(images, ego_state=None, nav=nav, rho=4.0)
     n_lo = out_lo.aux_timing["num_tokens"]
     n_hi = out_hi.aux_timing["num_tokens"]
     assert n_hi > n_lo
@@ -276,7 +282,11 @@ def test_dp_matches_exhaustive_optimum_small_hierarchy():
         assert (s["achieved_tokens"]-n28)%3==0
         # exhaustive
         p56_list=p56[0].tolist()
-        p28_by_group=[p28[0].tolist()[0:4], p28[0].tolist()[4:8]]
+        p28_values = p28[0].tolist()
+        p28_by_group=[
+            [p28_values[i] for i in (0, 1, 4, 5)],
+            [p28_values[i] for i in (2, 3, 6, 7)],
+        ]
         best,_=_exhaustive_best(s["target_tokens"], p56_list, p28_by_group, eps=1e-6)
         assert best is not None
         assert s["objective_score"] == pytest.approx(best, rel=1e-5, abs=1e-5)
@@ -308,7 +318,12 @@ def test_mixed_merge_and_split_selected_when_optimal():
     assert (0,0) in merged
     assert len(fine) == 4  # one 28-child split
     # exhaustive check
-    p56_list=p56[0].tolist(); p28_by_group=[p28[0].tolist()[0:4], p28[0].tolist()[4:8]]
+    p56_list=p56[0].tolist()
+    p28_values = p28[0].tolist()
+    p28_by_group=[
+        [p28_values[i] for i in (0, 1, 4, 5)],
+        [p28_values[i] for i in (2, 3, 6, 7)],
+    ]
     best,_=_exhaustive_best(8,p56_list,p28_by_group,eps=1e-6)
     assert s["objective_score"] == pytest.approx(best, rel=1e-5, abs=1e-5)
     assert torch.all(_coverage(sel, fine_hw) == 1)

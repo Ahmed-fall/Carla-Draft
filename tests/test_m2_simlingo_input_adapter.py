@@ -58,7 +58,7 @@ def test_restore_round_trip_preserves_batch_tile_mapping():
 
     merged = restore_tile_batch_to_simlingo(tiles, meta, merge_time_and_tiles=True)
     assert merged.shape == (2, 4, 1, 2, 2)
-    assert torch.equal(merged[:, :, 0], x[:, 0])
+    assert torch.equal(merged, x[:, 0])
 
 
 def test_restore_rejects_wrong_flat_batch_size():
