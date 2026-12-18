@@ -1,19 +1,33 @@
 # M6 integration on the supplied team main
 
-The branch is based on the supplied GitHub archive for commit
-`704a1418ab48522261e39ea9776291f2e7dcfb88`. The source package contains pinned
-manifests, provenance, and the saved 100-frame vanilla prediction cache.
+The shared offline default is the committed 10,000-frame training manifest:
+`data/index/m6/manifest_10000.csv` with SHA-256
+`b6bc8b46dcbf665c9831ccfcd5b993b602af2289ff4f61ea0770716dc6f56469`.
+Its trajectory sidecar is `manifest_10000_trajectories.jsonl` and contains 8,194
+reference waypoint records. The pinned dataset revision is
+`796abab62acaddb6183d0d01c9b43a622c5c58c8`.
+
+The 100-frame manifest is retained for quick profiling and smoke tests. M4/M5
+use the explicitly pinned `m6_junction_20.csv` pilot and `m6_junction_500.csv`
+cohort; neither is replaced by the 10K default. The separate CIS follow-road
+pilot is `m6_follow_road_20.csv`, generated with seed 42 from command-4 rows.
 
 ## M2 and M6 shared loader
 
 Use `drivesplit.profiling.dataloader.build_offline_dataloader(cfg)`. Set
-`paths.offline_data_dir` to the extracted data directory and `paths.offline_manifest`
-to the M6 10K CSV. When the manifest path is unset, the loader reads
-`manifest_10000.csv` inside the data directory. The loader accepts both the
+`paths.offline_data_dir` to the extracted data directory. The repository
+configuration sets `paths.offline_manifest` to the 10K CSV explicitly. The
+loader accepts both the
 shard-prefixed layout from the Kaggle setup and the original archive-member layout
 from the team extractor. To recreate the former, use `m6.download_dataset` and
 the `manifest_10000.csv` supplied in the original Phase 0 package. Store the
-optional `manifest_10000_trajectories.jsonl` alongside the CSV.
+optional `manifest_10000_trajectories.jsonl` alongside the CSV. For a quick
+smoke test, override `paths.offline_manifest=data/index/m6/manifest_profile_100.csv`.
+
+The original result archive is `DriveSPLIT-M6-10000-results.zip`; it contains
+the manifest, sidecar, predictions, profiling records and environment metadata.
+The archive SHA-256 is
+`b3109521549872bb4fb28b71f2f671bce98609c307c76aaf45f8d5837c19405a`.
 
 The loader reuses the team SimLingo adapter's JPEG decoder, crop and native tiling.
 It reads exact ego speed, target points and navigation commands from the measurement
@@ -48,6 +62,34 @@ prompt still uses its existing target-point-derived command distance.
 Use the M4 command-mode vanilla results on the same pilot or 500-frame cohort
 for paired action comparisons. The shipped 100-frame Kaggle cache used
 target-waypoint prompts and applies to that separate timing cohort.
+
+## Follow-road CIS pilot
+
+`data/index/m6/m6_follow_road_20.csv` contains 20 command-4 frames selected
+from the 5,000 command-4 rows in the 10K manifest. The deterministic procedure
+sorts eligible rows by `sample_id`, uses `random.Random(42).sample`, and sorts
+the selected rows again by `sample_id`. The source and output hashes, selected
+IDs, and command distribution are recorded in
+`m6_follow_road_20_provenance.json`. Regenerate it with:
+
+```bash
+python scripts/pin_follow_road_cohort.py \
+  data/index/m6/manifest_10000.csv \
+  data/index/m6/m6_follow_road_20.csv --count 20 --seed 42
+```
+
+The full M6 index and archived prediction/profiling ID checks are reproducible
+with `python scripts/validate_m6_index.py`. Build a disk-backed index without
+copying images into Git:
+
+```bash
+python -m drivesplit.profiling.scalable_dataloader build \
+  /path/to/train.sqlite data/index/m6/manifest_10000.csv --split train
+```
+
+The builder reads the sibling trajectory sidecar when present. RGB,
+measurements, boxes and commentary remain external dataset artifacts; this
+checkout does not claim those files are locally available.
 
 ## Legacy M5 labels
 

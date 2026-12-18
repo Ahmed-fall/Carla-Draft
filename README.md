@@ -85,4 +85,6 @@ python3 scripts/workstation_queue.py drain --gpu 0
 
 ## Member 6 offline data and reporting
 
-See [M6 integration](docs/m6/team-integration.md) for the shared DataLoader, pinned junction pilot, and reporting tools.
+See [M6 integration](docs/m6/team-integration.md) for the primary 10K offline
+manifest, quick-test and M4/M5 cohorts, follow-road CIS pilot, shared
+DataLoader, and reporting tools.
