@@ -103,11 +103,38 @@ The output archive is
 `dist/DriveSPLIT-M2-optimized-100-results.zip` with SHA-256
 `3a99640682c32529d5832a59f27d52492e0f95b13c46b545a8aa9f160c686591`.
 
-That archive predates the latest selection-topology micro-optimization and the
-expanded timing fields. It remains the actual completed GPU evidence. The
-independent ablation results and coordinate-based overlays must be obtained by
-executing the updated notebook; they are not inferred from the combined
-reference/all-optimized comparison.
+## Version 3 refreshed T4 run
+
+Version 3 completed on Kaggle with the same T4/FP16/eager/no-FlashAttention
+configuration, source revision, checkpoint revision, seed, batch size and
+20-warmup policy. It ran the five-frame smoke test, independent optimization
+ablations, and 100 frames for vanilla, dense-14, and every adaptive budget.
+
+| route | ViT tokens/tile | LLM image tokens | wall mean ms | wall P50/P95 ms | peak alloc MiB | path ADE/FDE vs vanilla | speed ADE/FDE vs vanilla |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| vanilla | 1024 | — | 2193.30 | 2080.51 / 3610.64 | 2073.80 | — | — |
+| dense14 | 1024 | 512 | 2191.11 | 2083.79 / 3593.94 | 2073.81 | 0 / 0 | 0 / 0 |
+| adaptive 1.00 | 1024 | 512 | 2346.29 | 2249.34 / 3791.12 | 2177.13 | .0020 / .0043 | .0188 / .0385 |
+| adaptive .85 | 871 | 512 | 2287.73 | 2189.68 / 3649.44 | 2177.12 | .0944 / .1868 | 1.1157 / 2.4459 |
+| adaptive .70 | 718 | 512 | 2277.88 | 2197.03 / 2992.27 | 2177.10 | .1557 / .3497 | 1.3330 / 2.7285 |
+| adaptive .50 | 511 | 512 | 2229.71 | 2211.65 / 2821.80 | 2173.78 | .3705 / .8219 | 2.4180 / 5.1331 |
+| adaptive .35 | 358 | 512 | 2314.37 | 2558.40 / 2784.11 | 2173.78 | .6408 / 1.2631 | 3.3371 / 7.1137 |
+
+The refreshed run confirms lower pre-ViT tokens and lower visual-encoder cost,
+but no LLM-token reduction and no overall latency win against the matched
+vanilla control. The new stage records measure token gathering, sparse
+projection adapter, pretrained MLP1, placeholder compaction and image-token
+insertion. At rho=.35, representative per-tile GPU stages were: selection
+39.64 ms, InternViT 27.04 ms, projection 55.69 ms, pretrained MLP1 .37 ms,
+and sparse projection adapter .29 ms.
+
+The independent five-frame ablation is in `optimization_ablation_5.json`; all
+four single-optimization modes completed. Actual coordinate-based SVG overlays
+for every adaptive budget are included in the results archive.
+
+The refreshed archive is
+`dist/DriveSPLIT-M2-optimized-v3-results.zip` with SHA-256
+`b2757ae10c301182e88d11e668147834378033b9f8f9713dce8ddebb6d8479b3`.
 
 ## Interpretation and remaining limitation
 
