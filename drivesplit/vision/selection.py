@@ -795,3 +795,9 @@ def select_multiscale_quadtree_faithful_budgeted(
         "n_fine": int(n14),
     }
     return SelectionResult(tokens=tokens, area_k=area, token_patch_size=ps, token_row=row, token_col=col, token_height=hh, token_width=ww, selected_mask_summary=summary)
+
+
+# Compatibility spelling used by the first M2 test/API draft.  Keep the
+# canonical implementation name above while allowing downstream callers that
+# adopted the earlier word order to resolve the same implementation.
+select_multiscale_quadtree_budgeted_faithful = select_multiscale_quadtree_faithful_budgeted
