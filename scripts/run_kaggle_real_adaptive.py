@@ -11,12 +11,15 @@ import argparse
 import csv
 import json
 import os
+import shutil
+import tarfile
 from pathlib import Path
 
 import torch
 
 from drivesplit.causal.adapters.simlingo_adapter import load_simlingo
-from drivesplit.causal.data import Phase0FrameSource, extract_frames
+from drivesplit.causal.data import Phase0FrameSource, member_paths_for
+from drivesplit.offline_data import archive_member
 
 DATASET_REPO = "RenzKa/simlingo"
 DATASET_REVISION = "796abab62acaddb6183d0d01c9b43a622c5c58c8"
@@ -54,30 +57,62 @@ def _checkpoint_file(root: Path) -> Path:
     return candidates[0]
 
 
-def _download_shards(manifest: Path, archive_dir: Path) -> list[Path]:
-    from huggingface_hub import hf_hub_download
+def _stream_extract_shards(manifest: Path, out_dir: Path) -> dict[str, object]:
+    """Stream only the pinned frame members; never materialize whole shards.
 
-    archive_dir.mkdir(parents=True, exist_ok=True)
-    wanted: set[str] = set()
+    The M6 extractor is still used for local archives.  Kaggle's disk is too
+    small for the multi-GB source tarballs, so the five-frame validation reads
+    each public HF tarball in gzip-stream mode and writes only the selected
+    RGB, measurement, and commentary members.
+    """
+    from huggingface_hub import hf_hub_url
+    import requests
+
+    out = Path(out_dir).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    wanted_by_shard: dict[str, set[str]] = {}
     for row in _rows(manifest):
-        shard = row["source_shard"]
-        wanted.add(shard)
-        if shard.startswith("data_"):
-            wanted.add("commentary_" + shard.removeprefix("data_"))
-    downloaded = []
-    for filename in sorted(wanted):
-        target = archive_dir / filename
-        if not target.exists():
-            cached = hf_hub_download(
-                repo_id=DATASET_REPO,
-                repo_type="dataset",
-                revision=DATASET_REVISION,
-                filename=filename,
-                local_dir=str(archive_dir),
-            )
-            target = Path(cached)
-        downloaded.append(target)
-    return downloaded
+        rgb = archive_member(row, "image_path")
+        data_shard = row["source_shard"]
+        wanted_by_shard.setdefault(data_shard, set()).update(
+            (rgb, archive_member(row, "metadata_path"))
+        )
+        commentary_shard = "commentary_" + data_shard.removeprefix("data_")
+        wanted_by_shard.setdefault(commentary_shard, set()).add(
+            member_paths_for(rgb)["commentary"]
+        )
+
+    extracted = 0
+    missing: set[str] = set()
+    token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_HUB_TOKEN")
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    for shard, wanted in sorted(wanted_by_shard.items()):
+        todo = {member for member in wanted if not (out / member).is_file()}
+        if not todo:
+            continue
+        url = hf_hub_url(DATASET_REPO, shard, repo_type="dataset", revision=DATASET_REVISION)
+        with requests.get(url, headers=headers, stream=True, timeout=180) as response:
+            response.raise_for_status()
+            response.raw.decode_content = True
+            with tarfile.open(fileobj=response.raw, mode="r|gz") as tar:
+                for info in tar:
+                    name = info.name[2:] if info.name.startswith("./") else info.name
+                    if name not in todo or not info.isfile():
+                        continue
+                    target = out / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    src = tar.extractfile(info)
+                    if src is None:
+                        continue
+                    with src, target.open("wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                    todo.discard(name)
+                    extracted += 1
+                    if not todo:
+                        break
+        missing.update(f"{shard}/{member}" for member in todo)
+    return {"wanted": sum(len(v) for v in wanted_by_shard.values()), "extracted": extracted,
+            "missing": sorted(missing)}
 
 
 def main() -> int:
@@ -103,11 +138,9 @@ def main() -> int:
     os.environ["DRIVESPLIT_RHO"] = str(args.rho)
 
     checkpoint = _checkpoint_file(args.checkpoint_root)
-    archive_dir = args.repo_root / "data" / "kaggle_archives"
     extracted_dir = args.repo_root / "data" / "kaggle_extracted"
     normalized_manifest = _normalise_manifest(args.manifest, args.repo_root / "data" / "index" / "m6")
-    _download_shards(normalized_manifest, archive_dir)
-    extraction = extract_frames(normalized_manifest, archive_dir, extracted_dir, include_commentary=True)
+    extraction = _stream_extract_shards(normalized_manifest, extracted_dir)
     if extraction["missing"]:
         raise RuntimeError(f"Selective M6 extraction missing members: {extraction['missing']}")
     source = Phase0FrameSource(normalized_manifest, extracted_dir, limit=args.frames, require_commentary=True)
