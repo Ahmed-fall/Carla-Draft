@@ -46,6 +46,16 @@ def install(model_class: Any) -> None:
             per_sample.append(features[offset:offset + n_tiles].reshape(-1, features.shape[-1]))
             offset += n_tiles
         counts = [int(x.shape[0]) for x in per_sample]
+        self._drivesplit_last_stats = {
+            "mode": mode,
+            "rho": float(os.environ.get("DRIVESPLIT_RHO", "0.70")),
+            "visual_tokens_per_sample": counts,
+            "visual_tokens_total": int(sum(counts)),
+            "placeholder_tokens_before": [
+                int((input_ids[b] == int(self.img_context_token_id)).sum().item())
+                for b in range(batch)
+            ],
+        }
         compact = compact_image_placeholders(
             input_ids,
             image_token_id=int(self.img_context_token_id),
@@ -66,6 +76,11 @@ def install(model_class: Any) -> None:
         adaptor["language_inputs_mask"] = compact.attention_mask
         adaptor["inputs_mask"] = compact.attention_mask
         adaptor["language_position_ids"] = compact.position_ids
+        self._drivesplit_last_stats.update({
+            "placeholder_tokens_after": [int(x) for x in compact.lengths],
+            "attention_mask_lengths": [int(x.sum().item()) for x in compact.attention_mask],
+            "position_id_lengths": [int(x.numel()) for x in compact.position_ids],
+        })
         kwargs["adaptor_dict"] = adaptor
         kwargs["pixel_values"] = None
         if len(args) >= 1:
