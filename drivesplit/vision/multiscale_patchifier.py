@@ -347,6 +347,7 @@ class MultiScaleSplitVision(BaseVisionModule):
         # assembly + frozen MLP1; 28px groups use learned Patch28ToMLP1Adapter + frozen MLP1.
         # 56px is explicitly rejected. Default False; does not affect fixed all-28 path.
         self.use_patch28_mixed_scale_adapter = bool(p_cfg.get("use_patch28_mixed_scale_adapter", False))
+        self.allow_patch56 = bool(p_cfg.get("allow_patch56", True))
         self.select_layer = int(p_cfg.get("select_layer", -1))
         self.sparse_projection_adapter = sparse_projection_adapter
         if self.sparse_projection_adapter is None and self.use_sparse_projection_adapter:
@@ -731,6 +732,7 @@ class MultiScaleSplitVision(BaseVisionModule):
                 split_probs_28=split_probs_28,
                 rho=float(rho),
                 base_num_tokens=int(self.base_num_tokens),
+                allow_patch56=self.allow_patch56,
             )
         else:
             # Legacy default path (preserved): rho-budgeted global top-k with legacy head.

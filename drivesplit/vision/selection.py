@@ -534,6 +534,7 @@ def _group_options_56(
     p28_children: List[float],
     *,
     eps: float = 1e-6,
+    allow_patch56: bool = True,
 ) -> List[Dict[str, Any]]:
     """Enumerate valid local options for one 56-group.
 
@@ -544,13 +545,14 @@ def _group_options_56(
     Children under merged 56 are inactive and contribute no term.
     """
     opts: List[Dict[str, Any]] = []
-    # Merge to 56.
-    opts.append({
-        "cost": 1,
-        "score": _log_prob_safe(1.0 - p56_g, eps),
-        "merged": True,
-        "child_split": [False, False, False, False],
-    })
+    # Merge to 56 is disabled for the restricted 14/28 validation path.
+    if allow_patch56:
+        opts.append({
+            "cost": 1,
+            "score": _log_prob_safe(1.0 - p56_g, eps),
+            "merged": True,
+            "child_split": [False, False, False, False],
+        })
     # Split 56, then choose each 28 child.
     base_score = _log_prob_safe(p56_g, eps)
     # 4 children => 16 combinations.
@@ -632,6 +634,7 @@ def select_multiscale_quadtree_faithful_budgeted(
     split_probs_28: Any,   # [B,N28] faithful split prob for 28->4x14
     rho: float,
     base_num_tokens: int,
+    allow_patch56: bool = True,
 ) -> SelectionResult:
     """Budget-aware faithful quadtree selection (mixed-regime exact DP).
 
@@ -715,7 +718,7 @@ def select_multiscale_quadtree_faithful_budgeted(
             children = super_to_coarse[s_idx]
             p56_g = float(p56[b, s_idx].item())
             p28_children = [float(p28[b, c_idx].item()) for c_idx in children]
-            group_options.append(_group_options_56(p56_g, p28_children, eps=1e-6))
+            group_options.append(_group_options_56(p56_g, p28_children, eps=1e-6, allow_patch56=allow_patch56))
         chosen = _solve_budgeted_group_dp(group_options, target_tokens=target_tokens, n56=n56, n14=n14)
 
         toks_b: List[Any] = []
@@ -796,6 +799,7 @@ def select_multiscale_quadtree_faithful_budgeted(
         "n_super": int(n56),
         "n_coarse": int(n28),
         "n_fine": int(n14),
+        "allow_patch56": bool(allow_patch56),
     }
     return SelectionResult(tokens=tokens, area_k=area, token_patch_size=ps, token_row=row, token_col=col, token_height=hh, token_width=ww, selected_mask_summary=summary)
 

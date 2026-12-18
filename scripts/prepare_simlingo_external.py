@@ -22,6 +22,7 @@ def main() -> int:
     ap.add_argument("--repo-url", default=SIMLINGO_URL)
     ap.add_argument("--source-revision", default=SOURCE_REVISION)
     ap.add_argument("--output", type=Path, default=Path("outputs/simlingo_external_provenance.json"))
+    ap.add_argument("--download-checkpoint-dir", type=Path, default=None)
     args = ap.parse_args()
     root = args.simlingo_root.resolve()
     if not (root / ".git").exists():
@@ -32,6 +33,19 @@ def main() -> int:
     actual = git(root, "rev-parse", "HEAD")
     if actual != args.source_revision:
         raise SystemExit(f"SimLingo revision mismatch: expected {args.source_revision}, got {actual}")
+    target = root / "simlingo_training/models/encoder/internvl2_model.py"
+    source = target.read_text(encoding="utf-8")
+    hook_line = "from drivesplit.integration.simlingo_external_patch import install as _drivesplit_install; _drivesplit_install(LingoInternVLModel)"
+    if hook_line not in source:
+        target.write_text(source + "\n\n" + hook_line + "\n", encoding="utf-8")
+    checkpoint_dir = None
+    if args.download_checkpoint_dir is not None:
+        from huggingface_hub import snapshot_download
+        checkpoint_dir = snapshot_download(
+            repo_id="RenzKa/simlingo",
+            revision=CHECKPOINT_REVISION,
+            local_dir=str(args.download_checkpoint_dir.resolve()),
+        )
     payload = {
         "simlingo_root": str(root),
         "source_revision": actual,
@@ -39,6 +53,8 @@ def main() -> int:
         "vendored": False,
         "dynamic_placeholder_hook": "drivesplit.integration.simlingo_hooks.compact_image_placeholders",
         "required_call_site": "after projected per-sample visual tokens and before language attention",
+        "patched_source": "simlingo_training/models/encoder/internvl2_model.py",
+        "checkpoint_dir": checkpoint_dir,
     }
     output = args.output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)

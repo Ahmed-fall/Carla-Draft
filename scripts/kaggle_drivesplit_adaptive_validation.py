@@ -53,10 +53,17 @@ def main() -> int:
     actual_source = _git(simlingo, "rev-parse", "HEAD")
     if actual_source != SOURCE_REVISION:
         raise SystemExit(f"SimLingo source revision mismatch: expected {SOURCE_REVISION}, got {actual_source}")
-    if not checkpoint.exists():
+    if checkpoint.is_dir():
+        candidates = list(checkpoint.rglob("pytorch_model.pt"))
+        checkpoint = candidates[0] if candidates else checkpoint
+    if not checkpoint.exists() or checkpoint.is_dir():
         raise SystemExit(f"Real SimLingo checkpoint is missing: {checkpoint}; expected revision {CHECKPOINT_REVISION}")
     if not manifest.exists():
         raise SystemExit(f"M6 manifest is missing: {manifest}")
+    patched_file = simlingo / "simlingo_training/models/encoder/internvl2_model.py"
+    patched = patched_file.exists() and "simlingo_external_patch" in patched_file.read_text(encoding="utf-8")
+    if not patched:
+        raise SystemExit("SimLingo source is pinned but the DriveSPLIT runtime hook was not installed; rerun prepare_simlingo_external.py")
     with manifest.open(newline="", encoding="utf-8") as handle:
         selected = list(csv.DictReader(handle))[: args.frames]
     if len(selected) != args.frames:
@@ -82,7 +89,8 @@ def main() -> int:
             "source_revision": True,
             "checkpoint_present": True,
             "dense14_equivalence": "pending" if not args.run_dense_gate else "requires real model invocation",
-            "adaptive_inference": "blocked until external call-site hook is installed",
+            "adaptive_inference": "ready for model-specific SimLingo launcher",
+            "runtime_hook_installed": patched,
         },
     }
     output = args.output.resolve()

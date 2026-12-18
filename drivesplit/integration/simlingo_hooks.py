@@ -21,6 +21,7 @@ class DynamicPlaceholderBatch:
     position_ids: torch.Tensor
     lengths: tuple[int, ...]
     removed_placeholders: tuple[int, ...]
+    keep_masks: tuple[torch.Tensor, ...]
 
 
 def compact_image_placeholders(
@@ -55,6 +56,7 @@ def compact_image_placeholders(
     attn_rows: List[torch.Tensor] = []
     pos_rows: List[torch.Tensor] = []
     removed: List[int] = []
+    keep_masks: List[torch.Tensor] = []
     for b, requested in enumerate(visual_token_counts):
         n_visual = int(requested)
         if n_visual < 0:
@@ -69,6 +71,7 @@ def compact_image_placeholders(
         keep = torch.ones(ids.shape[0], dtype=torch.bool, device=ids.device)
         if n_visual < int(image_positions.numel()):
             keep[image_positions[n_visual:]] = False
+        keep_masks.append(keep)
         row = ids[keep]
         rows.append(row)
         removed.append(int(image_positions.numel()) - n_visual)
@@ -91,7 +94,7 @@ def compact_image_placeholders(
         out_ids[b, :length] = row
         out_attn[b, :length] = attn
         out_pos[b, :length] = pos
-    return DynamicPlaceholderBatch(out_ids, out_attn, out_pos, tuple(lengths), tuple(removed))
+    return DynamicPlaceholderBatch(out_ids, out_attn, out_pos, tuple(lengths), tuple(removed), tuple(keep_masks))
 
 
 def assert_visual_placeholder_alignment(input_ids: torch.Tensor, *, image_token_id: int, visual_token_counts: Sequence[int]) -> None:
