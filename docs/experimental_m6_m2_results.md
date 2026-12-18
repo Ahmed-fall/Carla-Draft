@@ -30,7 +30,8 @@ Pre-ViT compression is therefore approximately 15.0%, 29.9%, 50.1%, and
 projected tokens.
 
 All seven 100-frame records contain unique frame IDs and generated
-reasoning. The five-frame smoke test also passed for vanilla, dense-14, and
-adaptive rho 0.70. The downloadable archive is
+reasoning. The comparison vanilla IDs exactly match the first 100 IDs in the
+completed 10,000-frame M6 prediction archive. The five-frame smoke test also
+passed for vanilla, dense-14, and adaptive rho 0.70. The downloadable archive is
 `dist/DriveSPLIT-M6-M2-comparison-results.zip` with SHA-256
 `5937d8174246fe0dce0ab5775dc95db35f5c948749fcb9032fa96dd4e00e2378`.
