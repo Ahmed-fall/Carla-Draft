@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 import shutil
 from pathlib import Path
 
@@ -18,6 +19,29 @@ REQUIRED = (
     "configs/experimental/m2_m3_adaptive.yaml",
     "requirements-kaggle.txt",
 )
+
+# Kaggle supplies these binary wheels. Installing a second copy into the
+# isolated overlay can shadow a working CUDA stack even with --no-deps.
+KAGGLE_BINARY_PACKAGES = frozenset({
+    "torch", "torchvision", "torchaudio", "numpy", "opencv-python",
+    "opencv-python-headless", "pillow", "triton",
+})
+
+
+def check_runtime_overlay(requirements: Path) -> None:
+    forbidden = []
+    for raw in requirements.read_text(encoding="utf-8").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        package = re.split(r"[<>=!~;\[\s]", line, maxsplit=1)[0].lower().replace("_", "-").replace(".", "-")
+        if package in KAGGLE_BINARY_PACKAGES or package.startswith("nvidia-"):
+            forbidden.append(line)
+    if forbidden:
+        raise SystemExit(
+            "Kaggle runtime overlay must preserve its binary Torch/CUDA stack; "
+            "remove these package pins before installation: " + ", ".join(forbidden)
+        )
 
 
 def sha256(path: Path) -> str:
@@ -82,6 +106,8 @@ def main() -> int:
         print(f"  {'OK' if name not in missing else 'MISSING'} {root / name}")
     if missing:
         raise SystemExit("Preflight failed; missing required files: " + ", ".join(missing))
+    check_runtime_overlay(root / "requirements-kaggle.txt")
+    print("runtime_overlay: binary Torch/CUDA packages preserved")
     return 0
 
 

@@ -16,6 +16,15 @@ The notebook installs `requirements-kaggle.txt`, clones SimLingo, checks out
 source revision `743b243afd6cf5ff51b9fa1f8cac86f22d569684`, downloads the public
 checkpoint asset at revision `26c7c89e797d4e25bbf640013317af8da26a5454`, applies
 the tracked external hook, and verifies the five-frame M6 manifest selection.
+The requirements overlay deliberately excludes Torch, Torchvision, NumPy,
+OpenCV, Pillow, and CUDA packages so Kaggle's working binary stack is retained.
+
+Build the upload directory and downloadable ZIP from committed source with
+`python scripts/build_kaggle_experimental_package.py`. The builder rejects
+stale binary pins, compiles notebook cells, and executes a clean-room package
+preflight. Upload its printed staging directory; do not reuse an older `dist`
+directory. Version 15 failed because its manually staged requirements file
+still pinned a second Torch wheel, which could not import on Kaggle.
 
 The intended runtime settings are batch size 1, FP16, eager attention,
 FlashAttention disabled, and no training or 10K benchmark launch.
