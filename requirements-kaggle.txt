@@ -1,4 +1,6 @@
-torch>=2.2,<2.4
+# Kaggle's current Python 3.13 image provides Torch 2.5+ wheels.  The
+# notebook disables FlashAttention and selects eager/SDPA attention explicitly.
+torch>=2.5,<3
 transformers>=4.37,<4.46
 accelerate>=0.27,<1.0
 timm>=0.9,<1.0
