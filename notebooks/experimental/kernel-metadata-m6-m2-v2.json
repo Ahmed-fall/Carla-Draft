@@ -1,0 +1,18 @@
+{
+  "id": "amr120230247/drivesplit-m6-m2-reuse-validation-v2",
+  "title": "DriveSPLIT M6 M2 Reuse Validation V2",
+  "code_file": "DriveSPLIT-M6-M2-Reuse-Kaggle.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "amr120230247/clara-10000",
+    "amr120230247/drivesplit-m6-simlingo-10k-shards",
+    "amr120230247/drivesplit-experimental-kaggle-final"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}
