@@ -35,6 +35,7 @@ def install(model_class: Any) -> None:
         if pixel_values.ndim != 6 or int(pixel_values.shape[1]) != 1:
             raise ValueError(f"DriveSPLIT restricted path expects [B,1,NP,C,H,W], got {tuple(pixel_values.shape)}")
         tiles = pixel_values.reshape(batch * int(pixel_values.shape[2]), *pixel_values.shape[3:])
+        bridge_start = time.perf_counter()
         if tiles.is_cuda:
             patchifier_start = torch.cuda.Event(enable_timing=True)
             patchifier_end = torch.cuda.Event(enable_timing=True)
@@ -66,7 +67,7 @@ def install(model_class: Any) -> None:
                     stage_cpu_ms[name] = sum(cpu_values)
                 if gpu_values:
                     stage_gpu_ms[name] = sum(gpu_values)
-        bridge_start = time.perf_counter()
+        feature_bridge_cpu_ms = (time.perf_counter() - bridge_start) * 1000.0
         per_sample = []
         offset = 0
         for _b in range(batch):
@@ -89,7 +90,7 @@ def install(model_class: Any) -> None:
             "stage_gpu_ms": stage_gpu_ms,
             "selection_records": list(getattr(self, "_drivesplit_selection_records", []) or []),
         }
-        self._drivesplit_last_stats["feature_bridge_cpu_ms"] = (time.perf_counter() - bridge_start) * 1000.0
+        self._drivesplit_last_stats["feature_bridge_cpu_ms"] = feature_bridge_cpu_ms
         compact_start = time.perf_counter()
         compact = compact_image_placeholders(
             input_ids,
