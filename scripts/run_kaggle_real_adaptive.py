@@ -10,9 +10,11 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import os
 import shutil
 import tarfile
+import traceback
 from pathlib import Path
 
 import torch
@@ -24,6 +26,77 @@ from drivesplit.offline_data import archive_member
 DATASET_REPO = "RenzKa/simlingo"
 DATASET_REVISION = "796abab62acaddb6183d0d01c9b43a622c5c58c8"
 MODES = ("vanilla", "dense14", "adaptive")
+
+
+def assess_records(records: list[dict[str, object]], frames: int, budgets: list[float]) -> dict[str, object]:
+    """Require real inference and both visual and language-token reduction."""
+    stages = ["prepared"]
+    failures: list[str] = []
+    by_key = {(r["sample_id"], r["mode"], float(r["rho"])): r for r in records}
+    sample_ids = sorted({r["sample_id"] for r in records})
+    if len(sample_ids) != frames or any((sid, "vanilla", 1.0) not in by_key for sid in sample_ids):
+        failures.append("vanilla inference did not finish for every selected frame")
+    else:
+        stages.append("vanilla_passed")
+
+    dense_errors: list[float] = []
+    dense_complete = "vanilla_passed" in stages
+    for sid in sample_ids:
+        vanilla = by_key.get((sid, "vanilla", 1.0))
+        dense = by_key.get((sid, "dense14", 1.0))
+        if vanilla is None or dense is None:
+            dense_complete = False
+            continue
+        for key in ("generation_action", "teacher_forced_action"):
+            for axis in ("q_p", "q_w"):
+                dense_errors.extend(
+                    abs(float(a) - float(b))
+                    for va, da in zip(vanilla[key][axis], dense[key][axis])
+                    for a, b in zip(va, da)
+                )
+        if (vanilla["generation_text"] != dense["generation_text"] or
+                vanilla["teacher_forced_text"] != dense["teacher_forced_text"]):
+            dense_complete = False
+    max_dense_error = max(dense_errors, default=math.inf)
+    if dense_complete and max_dense_error == 0.0:
+        stages.append("dense14_passed")
+    else:
+        failures.append(f"dense-14 did not exactly reproduce vanilla output; maximum action error={max_dense_error}")
+
+    adaptive = [by_key.get((sid, "adaptive", float(rho))) for sid in sample_ids for rho in budgets]
+    if len(adaptive) != frames * len(budgets) or any(r is None for r in adaptive):
+        failures.append("adaptive inference did not finish for all frames and budgets")
+    else:
+        stages.append("adaptive_passed")
+        for r in adaptive:
+            for key in ("generation_stats", "teacher_forced_stats"):
+                stats = r[key]
+                counts = stats.get("visual_tokens_per_sample", [])
+                after = stats.get("placeholder_tokens_after", [])
+                masks = stats.get("attention_mask_lengths", [])
+                positions = stats.get("position_id_lengths", [])
+                if counts != after or masks != positions or not counts:
+                    failures.append(f"image-token alignment failed for {r['sample_id']} rho={r['rho']} {key}")
+        compressed = [r for r in adaptive if float(r["rho"]) < 1.0]
+        if not all(all(int(n) < 1024 for n in r["generation_stats"].get("pre_vit_spatial_per_tile", []))
+                   and r["generation_stats"].get("pre_vit_spatial_per_tile") for r in compressed):
+            failures.append("actual pre-ViT token reduction was not observed at every compressed budget")
+        if not all(
+            int(r["generation_stats"].get("visual_tokens_total", 512)) < 512 and
+            all(int(n) < int(before) for n, before in zip(
+                r["generation_stats"].get("placeholder_tokens_after", []),
+                r["generation_stats"].get("placeholder_tokens_before", [])))
+            for r in compressed
+        ):
+            failures.append("LLM image tokens and placeholders remained at the 512-token vanilla allocation")
+
+    if not failures:
+        stages.append("validation_completed")
+    return {"status": "validation_completed" if not failures else "validation_failed",
+            "completed_stages": stages, "failed_gates": sorted(set(failures)),
+            "max_dense_action_abs_error": max_dense_error if math.isfinite(max_dense_error) else None,
+            "dense_action_tolerance": 0.0,
+            "expected_budgets": budgets}
 
 
 def _rows(path: Path) -> list[dict[str, str]]:
@@ -210,10 +283,11 @@ def main() -> int:
             })
             print(sample.frame_id, mode, rho, gen_stats, flush=True)
             args.output.with_suffix(".partial.json").write_text(json.dumps(records, allow_nan=False))
+    assessment = assess_records(records, args.frames, budgets)
     payload = {
         "extraction": extraction,
         "splitter_trained": False,
-        "status": "completed",
+        **assessment,
         "device": props.name,
         "dtype": "float16",
         "attention": "eager",
@@ -226,9 +300,24 @@ def main() -> int:
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"status": payload["status"], "records": len(records), "output": str(args.output)}, indent=2))
+    print(json.dumps({"status": payload["status"], "stages": payload["completed_stages"],
+                      "failed_gates": payload["failed_gates"], "records": len(records),
+                      "output": str(args.output)}, indent=2))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except Exception:
+        argv = __import__("sys").argv
+        if "--output" in argv:
+            target = Path(argv[argv.index("--output") + 1])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            partial = target.with_suffix(".partial.json")
+            target.write_text(json.dumps({
+                "status": "validation_failed", "completed_stages": ["prepared"],
+                "traceback": traceback.format_exc(),
+                "records": json.loads(partial.read_text()) if partial.is_file() else [],
+            }, indent=2) + "\n", encoding="utf-8")
+        raise
