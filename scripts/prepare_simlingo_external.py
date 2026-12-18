@@ -23,6 +23,7 @@ def main() -> int:
     ap.add_argument("--source-revision", default=SOURCE_REVISION)
     ap.add_argument("--output", type=Path, default=Path("outputs/simlingo_external_provenance.json"))
     ap.add_argument("--download-checkpoint-dir", type=Path, default=None)
+    ap.add_argument("--skip-checkpoint", action="store_true")
     args = ap.parse_args()
     root = args.simlingo_root.resolve()
     if not (root / ".git").exists():
@@ -39,7 +40,7 @@ def main() -> int:
     if hook_line not in source:
         target.write_text(source + "\n\n" + hook_line + "\n", encoding="utf-8")
     checkpoint_dir = None
-    if args.download_checkpoint_dir is not None:
+    if args.download_checkpoint_dir is not None and not args.skip_checkpoint:
         from huggingface_hub import snapshot_download
         checkpoint_dir = snapshot_download(
             repo_id="RenzKa/simlingo",
