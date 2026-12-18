@@ -111,8 +111,14 @@ def _stream_extract_shards(manifest: Path, out_dir: Path) -> dict[str, object]:
                     if not todo:
                         break
         missing.update(f"{shard}/{member}" for member in todo)
-    return {"wanted": sum(len(v) for v in wanted_by_shard.values()), "extracted": extracted,
-            "missing": sorted(missing)}
+    missing_list = sorted(missing)
+    return {
+        "wanted": sum(len(v) for v in wanted_by_shard.values()),
+        "extracted": extracted,
+        "missing": missing_list,
+        "missing_required": [m for m in missing_list if "/commentary/" not in m],
+        "missing_optional_commentary": [m for m in missing_list if "/commentary/" in m],
+    }
 
 
 def main() -> int:
@@ -141,9 +147,12 @@ def main() -> int:
     extracted_dir = args.repo_root / "data" / "kaggle_extracted"
     normalized_manifest = _normalise_manifest(args.manifest, args.repo_root / "data" / "index" / "m6")
     extraction = _stream_extract_shards(normalized_manifest, extracted_dir)
-    if extraction["missing"]:
-        raise RuntimeError(f"Selective M6 extraction missing members: {extraction['missing']}")
-    source = Phase0FrameSource(normalized_manifest, extracted_dir, limit=args.frames, require_commentary=True)
+    if extraction["missing_required"]:
+        raise RuntimeError(f"Selective M6 extraction missing required members: {extraction['missing_required']}")
+    if extraction["missing_optional_commentary"]:
+        print("WARNING: pinned M6 rows without commentary; using the loader's explicit empty optional field:")
+        print(json.dumps(extraction["missing_optional_commentary"], indent=2))
+    source = Phase0FrameSource(normalized_manifest, extracted_dir, limit=args.frames, require_commentary=False)
 
     adapter = load_simlingo(
         checkpoint,
