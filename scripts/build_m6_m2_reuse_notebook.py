@@ -111,13 +111,15 @@ def encoder_stats(adapter):
     encoder = adapter.model.vision_model.image_encoder
     return dict(getattr(encoder, "_drivesplit_last_stats", {}))
 
-def run_mode(mode, rho, limit, warmup):
+def run_mode(mode, rho, limit, warmup, optimized=True):
     dataset = SimLingoDataset(DATA, MANIFEST, split="train")
     loader = make_loader(dataset, limit=limit, workers=0, seed=42, batch_size=1)
     expected = selected_ids(limit)
-    adapter = SimLingo("cuda:0", "float16")
     os.environ["DRIVESPLIT_VISION_MODE"] = mode
     os.environ["DRIVESPLIT_RHO"] = str(rho)
+    os.environ["DRIVESPLIT_M2_OPTIMIZED"] = "1" if optimized else "0"
+    os.environ["DRIVESPLIT_STAGE_TIMING"] = "1"
+    adapter = SimLingo("cuda:0", "float16")
     first = next(iter(loader))[0]
     with torch.inference_mode(), torch.cuda.device(adapter.device):
         prepared, _ = adapter.prepare(first)
@@ -167,6 +169,13 @@ def summary(records, baseline_by_id=None):
     values["fps"] = 1000.0 / values["wall_ms"] if values["wall_ms"] else None
     values["peak_allocated_vram_mb"] = max(float(r["metrics"]["peak_allocated_vram_mb"]) for r in records)
     values["peak_reserved_vram_mb"] = max(float(r["metrics"]["peak_reserved_vram_mb"]) for r in records)
+    for timing_kind in ("stage_cpu_ms", "stage_gpu_ms"):
+        names = sorted({name for r in records for name in r["vision_stats"].get(timing_kind, {})})
+        values[timing_kind] = {
+            name: float(np.mean([float(r["vision_stats"][timing_kind][name]) for r in records
+                                 if name in r["vision_stats"].get(timing_kind, {})]))
+            for name in names
+        }
     token_stats = [r["vision_stats"] for r in records if r["vision_stats"]]
     values["vit_tokens_per_tile"] = sorted({int(n) for s in token_stats for n in s.get("pre_vit_spatial_per_tile", [])})
     values["llm_image_tokens"] = sorted({int(n) for s in token_stats for n in s.get("visual_tokens_per_sample", [])})
@@ -184,15 +193,26 @@ def save(name, payload):
 
 smoke = {}
 for mode, rho in (("vanilla", 1.0), ("dense14", 1.0), ("adaptive", 0.70)):
-    smoke[f"{mode}:{rho}"] = run_mode(mode, rho, limit=5, warmup=2)
+    smoke[f"{mode}:{rho}"] = run_mode(mode, rho, limit=5, warmup=2, optimized=True)
 save("smoke_5.json", smoke)
-print("Five-frame smoke test passed.")
 
-vanilla = run_mode("vanilla", 1.0, limit=100, warmup=20)
+# A small reference-vs-optimized ablation uses the same five frames and seed.
+# The reference path is retained only as an implementation timing control; all
+# 100-frame results below use the optimized path.
+reference_smoke = run_mode("adaptive", 0.70, limit=5, warmup=2, optimized=False)
+optimized_smoke = run_mode("adaptive", 0.70, limit=5, warmup=2, optimized=True)
+save("optimization_ablation_5.json", {
+    "settings": {"seed": 42, "frames": 5, "warmup": 2, "rho": 0.70},
+    "reference": {"records": reference_smoke, "summary": summary(reference_smoke)},
+    "optimized": {"records": optimized_smoke, "summary": summary(optimized_smoke)},
+})
+print("Five-frame smoke and optimization ablation passed.")
+
+vanilla = run_mode("vanilla", 1.0, limit=100, warmup=20, optimized=True)
 baseline = {r["sample_id"]: r for r in vanilla}
 all_records = {"vanilla:1.0": vanilla}
 for mode, rho in (("dense14", 1.0), *(("adaptive", value) for value in BUDGETS)):
-    all_records[f"{mode}:{rho}"] = run_mode(mode, rho, limit=100, warmup=20)
+    all_records[f"{mode}:{rho}"] = run_mode(mode, rho, limit=100, warmup=20, optimized=True)
     save("partial_100.json", all_records)
 
 summaries = {key: summary(records, None if key == "vanilla:1.0" else baseline)
@@ -200,6 +220,7 @@ summaries = {key: summary(records, None if key == "vanilla:1.0" else baseline)
 payload = {"settings": {"seed": 42, "frames": 100, "warmup": 20, "batch_size": 1,
                          "device": torch.cuda.get_device_name(0), "precision": "float16",
                          "attention": "eager", "flash_attention": False,
+                         "m2_optimized_inference": True, "stage_timing": True,
                          "checkpoint_revision": "26c7c89e797d4e25bbf640013317af8da26a5454",
                          "simlingo_source_revision": "743b243afd6cf5ff51b9fa1f8cac86f22d569684"},
           "summaries": summaries, "records": all_records}
