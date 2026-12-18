@@ -49,6 +49,46 @@ def _count_parameters(module: Any) -> int:
     return int(sum(p.numel() for p in module.parameters()))
 
 
+class _StageRecorder:
+    """Low-overhead stage recorder; CUDA events are resolved after one caller sync."""
+
+    def __init__(self, device: Any) -> None:
+        self.cpu: Dict[str, float] = {}
+        self._cpu_start: Dict[str, float] = {}
+        self._events: Dict[str, Tuple[Any, Any]] = {}
+        self.device = device
+
+    def begin(self, name: str) -> None:
+        now = time.perf_counter()
+        self._cpu_start[name] = now
+        if torch is not None and torch.cuda.is_available() and getattr(self.device, "type", str(self.device)) == "cuda":
+            start = torch.cuda.Event(enable_timing=True)
+            start.record()
+            self._events[name] = (start, None)
+
+    def end(self, name: str) -> None:
+        start_cpu = self._cpu_start.pop(name, None)
+        if start_cpu is not None:
+            self.cpu[name] = (time.perf_counter() - start_cpu) * 1000.0
+        if name in self._events:
+            start, _ = self._events[name]
+            end = torch.cuda.Event(enable_timing=True)
+            end.record()
+            self._events[name] = (start, end)
+
+    def gpu_results(self) -> Dict[str, float]:
+        out: Dict[str, float] = {}
+        for name, (start, end) in self._events.items():
+            if end is not None:
+                try:
+                    out[name] = float(start.elapsed_time(end))
+                except RuntimeError:
+                    # The external caller resolves these after its existing
+                    # synchronization point; never add a sync just for stats.
+                    pass
+        return out
+
+
 class PackedVariableLengthTokens(NamedTuple):
     """Packed variable-length token batch (FlashAttention-varlen ready metadata).
 
@@ -333,6 +373,11 @@ class MultiScaleSplitVision(BaseVisionModule):
             preset=split_preset,
         )
         self.pack_varlen = bool(p_cfg.get("pack_variable_length", False))
+        # Inference-only implementation optimizations.  The reference paths
+        # remain available for ablation and compatibility tests.
+        self.optimized_inference = bool(p_cfg.get("optimized_inference", False))
+        self.stage_timing = bool(p_cfg.get("stage_timing", False))
+        self._drivesplit_pos_cache: Dict[Any, Any] = {}
         # Explicit opt-in only. Default preserves existing behavior.
         self.use_pretrained_sparse_encoder = bool(p_cfg.get("use_pretrained_sparse_encoder", False))
         # Phase 4: when True, expose projected 896-d LLM-ready tokens as VisionOutput.tokens (if available).
@@ -412,23 +457,37 @@ class MultiScaleSplitVision(BaseVisionModule):
             return self._fallback_multiscale_tokens(x)
         # Explicit embedding mode plumbing (Phase A). Default legacy.
         mode = getattr(self, "embedding_mode", "legacy_derived_conv")
-        kwargs = {"patch_size": 14}
-        # Pass mode only when supported to preserve compatibility with older embedders.
-        try:
-            fine_out = self.embedder.forward_embeddings(x, patch_size=14, mode=mode)
-            coarse_out = self.embedder.forward_embeddings(x, patch_size=28, mode=mode)
-            super_out = self.embedder.forward_embeddings(x, patch_size=56, mode=mode)
-        except TypeError:
-            fine_out = self.embedder.forward_embeddings(x, patch_size=14)
-            coarse_out = self.embedder.forward_embeddings(x, patch_size=28)
-            super_out = self.embedder.forward_embeddings(x, patch_size=56)
+        # Only patch embeddings are needed here: CLS and positional embeddings
+        # are added once after selection by the sparse encoder.  Calling the
+        # full forward_embeddings method used to construct and discard three
+        # complete CLS+position sequences on every tile.
+        if hasattr(self.embedder, "forward_patch_embeds"):
+            try:
+                fine_out = self.embedder.forward_patch_embeds(x, patch_size=14, mode=mode)
+                coarse_out = self.embedder.forward_patch_embeds(x, patch_size=28, mode=mode)
+                super_out = self.embedder.forward_patch_embeds(x, patch_size=56, mode=mode)
+            except TypeError:
+                fine_out = self.embedder.forward_patch_embeds(x, patch_size=14)
+                coarse_out = self.embedder.forward_patch_embeds(x, patch_size=28)
+                super_out = self.embedder.forward_patch_embeds(x, patch_size=56)
+            extract = lambda out: (out[0], out[1])
+        else:
+            # Older test doubles/embedders only expose the richer API.
+            try:
+                fine_out = self.embedder.forward_embeddings(x, patch_size=14, mode=mode)
+                coarse_out = self.embedder.forward_embeddings(x, patch_size=28, mode=mode)
+                super_out = self.embedder.forward_embeddings(x, patch_size=56, mode=mode)
+            except TypeError:
+                fine_out = self.embedder.forward_embeddings(x, patch_size=14)
+                coarse_out = self.embedder.forward_embeddings(x, patch_size=28)
+                super_out = self.embedder.forward_embeddings(x, patch_size=56)
+            extract = lambda out: (out.patch_embeds, out.grid_hw)
+        fine_out = extract(fine_out)
+        coarse_out = extract(coarse_out)
+        super_out = extract(super_out)
         return (
-            fine_out.patch_embeds,
-            coarse_out.patch_embeds,
-            super_out.patch_embeds,
-            fine_out.grid_hw,
-            coarse_out.grid_hw,
-            super_out.grid_hw,
+            fine_out[0], coarse_out[0], super_out[0],
+            fine_out[1], coarse_out[1], super_out[1],
         )
 
     def _build_scale_pos_embeds(self, *, x: Any, fine_hw: Tuple[int, int], coarse_hw: Tuple[int, int], super_hw: Tuple[int, int]) -> Tuple[Any, Any, Dict[int, Any], Dict[int, Tuple[int, int]]]:
@@ -441,6 +500,9 @@ class MultiScaleSplitVision(BaseVisionModule):
             raise RuntimeError("use_pretrained_sparse_encoder requires an InternViTMultiScalePatchEmbedder with source_embeddings")
         src = self.embedder.source_embeddings
         target_dtype = src.patch_embedding.weight.dtype
+        cache_key = (str(x.device), str(target_dtype), tuple(fine_hw), tuple(coarse_hw), tuple(super_hw))
+        if self.optimized_inference and not torch.is_grad_enabled() and cache_key in self._drivesplit_pos_cache:
+            return self._drivesplit_pos_cache[cache_key]
         cls_tok = src.class_embedding[:, :1, :].to(device=x.device, dtype=target_dtype)
         cls_pos = src.position_embedding[:, :1, :].to(device=x.device, dtype=target_dtype)
         pos_by_ps: Dict[int, Any] = {}
@@ -449,7 +511,10 @@ class MultiScaleSplitVision(BaseVisionModule):
             patch_pos = self.embedder._get_pos_embed(src.position_embedding[:, 1:, :], gh, gw)
             pos_full = torch.cat([src.position_embedding[:, :1, :], patch_pos], dim=1)
             pos_by_ps[ps] = pos_full.to(device=x.device, dtype=target_dtype)
-        return cls_tok, cls_pos, pos_by_ps, grid_by_ps
+        result = (cls_tok, cls_pos, pos_by_ps, grid_by_ps)
+        if self.optimized_inference and not torch.is_grad_enabled():
+            self._drivesplit_pos_cache[cache_key] = result
+        return result
 
     def _run_pretrained_sparse_encoder(
         self,
@@ -479,9 +544,16 @@ class MultiScaleSplitVision(BaseVisionModule):
             # only stacked path supported for encoder execution
             raise ValueError("Pretrained sparse encoder currently requires stacked [B,N,D] token tensors (disable packing or pack after encoding)")
 
+        stage = getattr(self, "_drivesplit_last_stage_recorder", None)
+        if stage is not None:
+            stage.begin("positional_embeddings")
         cls_tok, cls_pos, pos_by_ps, grid_by_ps = self._build_scale_pos_embeds(x=x, fine_hw=fine_hw, coarse_hw=coarse_hw, super_hw=super_hw)
+        if stage is not None:
+            stage.end("positional_embeddings")
         # Build per-sample embeddings with CLS+pos.
         emb_list = []
+        if stage is not None:
+            stage.begin("sparse_positional_assembly")
         for b in range(tokens.shape[0]):
             emb = build_sparse_positional_embeddings(
                 selected_patch_embeds=tokens[b],
@@ -492,11 +564,17 @@ class MultiScaleSplitVision(BaseVisionModule):
                 cls_pos_embed=cls_pos,
                 grid_hw_by_patch_size=grid_by_ps,
                 cls_token_embed=cls_tok,
+                vectorized=self.optimized_inference,
             )
             if emb.ndim == 2:
                 emb = emb.unsqueeze(0)
             emb_list.append(emb)
+        if stage is not None:
+            stage.end("sparse_positional_assembly")
+            stage.begin("internvit_encoder")
         cls_list, spatial_list = run_internvit_encoder_persample(self.vision_model, emb_list, select_layer=self.select_layer)
+        if stage is not None:
+            stage.end("internvit_encoder")
         cls_tokens = torch.cat(cls_list, dim=0)  # [B,D]
         # spatial_list items are [1,N,D]; cat gives [B,N,D] for same-N batches.
         if len(spatial_list) == 0:
@@ -508,6 +586,8 @@ class MultiScaleSplitVision(BaseVisionModule):
 
         projected = None
         projection_mode = "none"
+        if stage is not None:
+            stage.begin("projection")
         if self.mlp1 is not None:
             # Dense-only projection; sparse mixed-scale is guarded.
             def _pixel_shuffle(x: Any) -> Any:
@@ -553,8 +633,11 @@ class MultiScaleSplitVision(BaseVisionModule):
                         mlp1=self.mlp1,
                         patch28_adapter=self.patch28_mlp1_adapter if getattr(self, "use_patch28_mixed_scale_adapter", False) else None,
                         patch56_adapter=getattr(self, "patch56_mlp1_adapter", None) if getattr(self, "use_patch56_mixed_scale_adapter", False) else None,
+                        vectorized=self.optimized_inference,
                     )
 
+        if stage is not None:
+            stage.end("projection")
         pre_mlp1_tokens = None
 
         # New opt-in: Patch-28 [B,N,1024] -> learned adapter [B,N,4096] -> frozen mlp1 [B,N,896].
@@ -678,9 +761,15 @@ class MultiScaleSplitVision(BaseVisionModule):
         t0 = time.perf_counter()
         x = self._prepare_image(images)
         bsz = int(x.shape[0])
+        stage = _StageRecorder(x.device) if self.stage_timing else None
+        self._drivesplit_last_stage_recorder = stage
 
         t_patch_start = time.perf_counter()
+        if stage is not None:
+            stage.begin("embedding")
         fine_tokens, coarse_tokens, super_tokens, fine_hw, coarse_hw, super_hw = self._embed_multiscale_tokens(x)
+        if stage is not None:
+            stage.end("embedding")
 
         v_ego = ego_state[:, 0] / 30.0 if (ego_state is not None and getattr(ego_state, "ndim", 0) >= 2) else None
 
@@ -694,33 +783,55 @@ class MultiScaleSplitVision(BaseVisionModule):
                 f"sequential_split_p_gt_0_5/faithful_budgeted_quadtree+split_faithful."
             )
 
+        if stage is not None:
+            stage.begin("decision")
         if selection_mode in faithful_modes and decision_head_arch == "split_faithful":
             # Faithful path: use SPLIT head probabilities as source of split/merge decisions.
             # Budget-aware hierarchical selection consumes rho (no fixed p>0.5 budget claim).
             # Pre-positional embeddings; no rho/v_ego/corridor in baseline head.
             sh, sw = super_hw; ch, cw = coarse_hw; fh, fw = fine_hw
             # Stage 1: 56 parents vs their four 28 children.
-            super_children_28 = []
-            for sr in range(sh):
-                for sc_ in range(sw):
-                    idxs = [(2 * sr + dr) * cw + (2 * sc_ + dc) for dr in range(2) for dc in range(2)]
-                    super_children_28.append(coarse_tokens[:, idxs, :])  # [B,4,D]
-            super_children_28 = torch.stack(super_children_28, dim=1)  # [B,N56,4,D]
+            if self.optimized_inference:
+                sr = torch.arange(sh, device=coarse_tokens.device).view(sh, 1, 1, 1)
+                sc_ = torch.arange(sw, device=coarse_tokens.device).view(1, sw, 1, 1)
+                dr = torch.arange(2, device=coarse_tokens.device).view(1, 1, 2, 1)
+                dc = torch.arange(2, device=coarse_tokens.device).view(1, 1, 1, 2)
+                super_idx = ((2 * sr + dr) * cw + (2 * sc_ + dc)).reshape(-1)
+                super_children_28 = coarse_tokens.index_select(1, super_idx).reshape(bsz, sh * sw, 4, -1)
+            else:
+                super_children_28 = []
+                for sr in range(sh):
+                    for sc_ in range(sw):
+                        idxs = [(2 * sr + dr) * cw + (2 * sc_ + dc) for dr in range(2) for dc in range(2)]
+                        super_children_28.append(coarse_tokens[:, idxs, :])  # [B,4,D]
+                super_children_28 = torch.stack(super_children_28, dim=1)  # [B,N56,4,D]
             split_probs_56 = self.decision_head_split(super_tokens, super_children_28)
 
             # Stage 2: score all 28 parents against their four 14 children.
             # Budgeted selection may choose any feasible 28 split, so probabilities are
             # computed for all 28 regions (not only active-by-threshold children).
-            coarse_children_14 = []
-            for cr in range(ch):
-                for cc_ in range(cw):
-                    fine_idxs = [(2 * cr + dr) * fw + (2 * cc_ + dc) for dr in range(2) for dc in range(2)]
-                    coarse_children_14.append(fine_tokens[:, fine_idxs, :])  # [B,4,D]
-            coarse_children_14 = torch.stack(coarse_children_14, dim=1)  # [B,N28,4,D]
+            if self.optimized_inference:
+                cr = torch.arange(ch, device=fine_tokens.device).view(ch, 1, 1, 1)
+                cc_ = torch.arange(cw, device=fine_tokens.device).view(1, cw, 1, 1)
+                dr = torch.arange(2, device=fine_tokens.device).view(1, 1, 2, 1)
+                dc = torch.arange(2, device=fine_tokens.device).view(1, 1, 1, 2)
+                fine_idx = ((2 * cr + dr) * fw + (2 * cc_ + dc)).reshape(-1)
+                coarse_children_14 = fine_tokens.index_select(1, fine_idx).reshape(bsz, ch * cw, 4, -1)
+            else:
+                coarse_children_14 = []
+                for cr in range(ch):
+                    for cc_ in range(cw):
+                        fine_idxs = [(2 * cr + dr) * fw + (2 * cc_ + dc) for dr in range(2) for dc in range(2)]
+                        coarse_children_14.append(fine_tokens[:, fine_idxs, :])  # [B,4,D]
+                coarse_children_14 = torch.stack(coarse_children_14, dim=1)  # [B,N28,4,D]
             split_probs_28 = self.decision_head_split(coarse_tokens, coarse_children_14)
+            if stage is not None:
+                stage.end("decision")
 
             merge_scores_56 = split_probs_56
             split_scores_28 = split_probs_28
+            if stage is not None:
+                stage.begin("selection")
             sel = select_multiscale_quadtree_faithful_budgeted(
                 fine_tokens=fine_tokens,
                 coarse_tokens=coarse_tokens,
@@ -734,10 +845,17 @@ class MultiScaleSplitVision(BaseVisionModule):
                 base_num_tokens=int(self.base_num_tokens),
                 allow_patch56=self.allow_patch56,
             )
+            if stage is not None:
+                stage.end("selection")
         else:
             # Legacy default path (preserved): rho-budgeted global top-k with legacy head.
+            if stage is not None:
+                stage.begin("decision")
             merge_scores_56 = self.decision_head(super_tokens, rho=float(rho), v_ego=v_ego, corridor_mask=None)
             split_scores_28 = self.decision_head(coarse_tokens, rho=float(rho), v_ego=v_ego, corridor_mask=corridor_mask)
+            if stage is not None:
+                stage.end("decision")
+                stage.begin("selection")
 
             sel = select_multiscale_quadtree(
                 fine_tokens=fine_tokens,
@@ -751,6 +869,8 @@ class MultiScaleSplitVision(BaseVisionModule):
                 merge_scores_56=merge_scores_56,
                 split_scores_28=split_scores_28,
             )
+            if stage is not None:
+                stage.end("selection")
         tokens = sel.tokens
         area_k = sel.area_k
         token_patch_size = sel.token_patch_size
@@ -764,6 +884,8 @@ class MultiScaleSplitVision(BaseVisionModule):
         # Default path remains unchanged.
         encoder_info: Dict[str, Any] = {"enabled": False}
         t_vit_start = time.perf_counter()
+        if stage is not None:
+            stage.begin("sparse_encoder")
         if self.use_pretrained_sparse_encoder:
             encoder_info = self._run_pretrained_sparse_encoder(
                 x=x,
@@ -801,6 +923,8 @@ class MultiScaleSplitVision(BaseVisionModule):
         else:
             # Placeholder for future ViT forward (Batch 3+ integration). No FlashAttention here.
             tokens = tokens * 1.0
+        if stage is not None:
+            stage.end("sparse_encoder")
         t_vit_ms = (time.perf_counter() - t_vit_start) * 1000.0
 
         cu_seqlens = None
@@ -891,6 +1015,8 @@ class MultiScaleSplitVision(BaseVisionModule):
             "token_height": token_height,
             "token_width": token_width,
         }
+        if stage is not None:
+            aux_timing["stage_cpu_ms"] = dict(stage.cpu)
         if encoder_info.get("enabled"):
             aux_timing["hidden_states"] = encoder_info.get("hidden_states")
             aux_timing["encoder_fallback"] = encoder_info.get("encoder_fallback")

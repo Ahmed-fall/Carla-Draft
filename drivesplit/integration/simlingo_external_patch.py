@@ -49,6 +49,9 @@ def install(model_class: Any) -> None:
         if patchifier_start is not None:
             patchifier_end.record()
             patchifier_end.synchronize()
+        stage_recorder = getattr(getattr(self, "_drivesplit_patchifier", None), "_drivesplit_last_stage_recorder", None)
+        stage_cpu_ms = dict(getattr(stage_recorder, "cpu", {}) or {})
+        stage_gpu_ms = dict(stage_recorder.gpu_results()) if stage_recorder is not None else {}
         per_sample = []
         offset = 0
         for _b in range(batch):
@@ -67,6 +70,8 @@ def install(model_class: Any) -> None:
             ],
             "patchifier_ms": (patchifier_start.elapsed_time(patchifier_end)
                               if patchifier_start is not None else None),
+            "stage_cpu_ms": stage_cpu_ms,
+            "stage_gpu_ms": stage_gpu_ms,
         }
         compact = compact_image_placeholders(
             input_ids,

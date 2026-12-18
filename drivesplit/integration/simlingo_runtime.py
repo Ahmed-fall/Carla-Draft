@@ -1,6 +1,7 @@
 """Runtime visual-feature bridge used by the external SimLingo patch."""
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import torch
@@ -47,6 +48,8 @@ def extract_simlingo_visual_features(image_encoder: Any, pixel_values: torch.Ten
                 "decision_head_arch": "split_faithful",
                 "allow_patch56": False,
                 "use_patch28_mixed_scale_adapter": True,
+                "optimized_inference": os.environ.get("DRIVESPLIT_M2_OPTIMIZED", "1").strip().lower() not in {"0", "false", "no"},
+                "stage_timing": os.environ.get("DRIVESPLIT_STAGE_TIMING", "0").strip().lower() not in {"0", "false", "no"},
                 "pack_variable_length": False,
             },
         }
