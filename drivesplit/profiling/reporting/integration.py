@@ -15,7 +15,11 @@ FRAME_KEYS = ["sample_id", "route_id", "frame_id"]
 ROUTE_KEYS = ["route_id", "seed", "evaluation_mode"]
 TIMING_FIELDS = ("gpu_name", "hardware_id", "precision", "attention_backend", "batch_size",
                  "torch_version", "cuda_build", "decode_policy", "timing_protocol", "warmup")
-BASELINE_ID = "98ceb830e4ae41b7945b8237c17be0dd"
+# The complete 10K run is the canonical Phase 0 reference. The 100-frame run
+# remains available as a smoke-test cohort.
+PRIMARY_BASELINE_ID = "aefd3794eff84fd691876be91e36a90e"
+PILOT_BASELINE_ID = "98ceb830e4ae41b7945b8237c17be0dd"
+BASELINE_ID = PRIMARY_BASELINE_ID
 BUDGETS = (0.35, 0.50, 0.70, 0.85)
 WAYPOINT_FIELDS = {"route": ("path", 20), "speed_waypoints": ("speed", 10)}
 

@@ -1,5 +1,10 @@
 # DriveSPLIT Phase 0 GPU profile
 
+The definitive Phase 0 vanilla baseline is the completed 10,000-frame run
+`aefd3794eff84fd691876be91e36a90e`. The 100-frame run
+`98ceb830e4ae41b7945b8237c17be0dd` remains a historical smoke-test pilot and
+must not be used for primary baseline selection.
+
 | Run | GPU | Frames | Vision (ms) | GPU total (ms) | Vision share | p50 (ms) | p95 (ms) | Wall FPS |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | vanilla-simlingo (aefd3794) | Tesla T4 | 10000 | 179.901 | 2281.291 | 7.886 | 2187.319 | 3685.453 | 0.434 |
@@ -18,6 +23,8 @@ The published result covers the 10,000-frame training-split manifest, with
 target-waypoint prompts on one Tesla T4 in FP16/eager mode. The end-to-end
 frame mean was 2,302.072 ms. The original Kaggle output ZIP contains the exact
 manifest, per-frame profile, predictions and figures. Store it outside Git.
+The supplied archive is `DriveSPLIT-M6-10000-results.zip` with SHA-256
+`b3109521549872bb4fb28b71f2f671bce98609c307c76aaf45f8d5837c19405a`.
 
 Shared source shards and the frame list are available to collaborators through
 the private Kaggle dataset `amr120230247/drivesplit-m6-simlingo-10k-shards`.
@@ -27,6 +34,8 @@ for exact manifest and waypoint reference hashes.
 
 The canonical log is `results/experiment_log.csv`. The existing team columns
 remain first. GPU percentiles in the added fields are CUDA-event measurements.
+Validate the ledger with `python scripts/validate_m6_baseline.py` before sharing
+new runs.
 The existing `ms_per_frame` column is end-to-end wall time. Reference waypoint
 ADE/FDE against labels on 8,194 frames have distinct columns from the team's
 action drift metrics. The upstream SimLingo revision is in `simlingo_commit`.
