@@ -57,7 +57,7 @@ def _checkpoint_file(root: Path) -> Path:
     return candidates[0]
 
 
-def _stream_extract_shards(manifest: Path, out_dir: Path) -> dict[str, object]:
+def _stream_extract_shards(manifest: Path, out_dir: Path, dataset_root: Path) -> dict[str, object]:
     """Stream only the pinned frame members; never materialize whole shards.
 
     The M6 extractor is still used for local archives.  Kaggle's disk is too
@@ -65,10 +65,10 @@ def _stream_extract_shards(manifest: Path, out_dir: Path) -> dict[str, object]:
     each public HF tarball in gzip-stream mode and writes only the selected
     RGB, measurement, and commentary members.
     """
-    from huggingface_hub import hf_hub_url
-    import requests
-
     out = Path(out_dir).resolve()
+    dataset_root = Path(dataset_root).resolve()
+    if not dataset_root.is_dir():
+        raise FileNotFoundError(f"Attached M6 SimLingo dataset is missing: {dataset_root}")
     out.mkdir(parents=True, exist_ok=True)
     wanted_by_shard: dict[str, set[str]] = {}
     for row in _rows(manifest):
@@ -84,17 +84,18 @@ def _stream_extract_shards(manifest: Path, out_dir: Path) -> dict[str, object]:
 
     extracted = 0
     missing: set[str] = set()
-    token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_HUB_TOKEN")
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
     for shard, wanted in sorted(wanted_by_shard.items()):
         todo = {member for member in wanted if not (out / member).is_file()}
         if not todo:
             continue
-        url = hf_hub_url(DATASET_REPO, shard, repo_type="dataset", revision=DATASET_REVISION)
-        with requests.get(url, headers=headers, stream=True, timeout=180) as response:
-            response.raise_for_status()
-            response.raw.decode_content = True
-            with tarfile.open(fileobj=response.raw, mode="r|gz") as tar:
+        candidates = list(dataset_root.rglob(shard)) + list(dataset_root.rglob(shard + ".bin"))
+        if not candidates:
+            raise FileNotFoundError(
+                f"Required attached M6 archive is missing: {shard}; searched {dataset_root}. "
+                "The runner will not download a replacement."
+            )
+        with candidates[0].open("rb") as archive:
+            with tarfile.open(fileobj=archive, mode="r|gz") as tar:
                 for info in tar:
                     name = info.name[2:] if info.name.startswith("./") else info.name
                     if name not in todo or not info.isfile():
@@ -126,6 +127,8 @@ def main() -> int:
     ap.add_argument("--repo-root", type=Path, required=True)
     ap.add_argument("--simlingo-root", type=Path, required=True)
     ap.add_argument("--checkpoint-root", type=Path, required=True)
+    ap.add_argument("--dataset-root", type=Path, required=True,
+                    help="Read-only mounted M6 SimLingo dataset; no network fallback")
     ap.add_argument("--manifest", type=Path, required=True)
     ap.add_argument("--output", type=Path, required=True)
     ap.add_argument("--frames", type=int, default=5)
@@ -146,7 +149,7 @@ def main() -> int:
     checkpoint = _checkpoint_file(args.checkpoint_root)
     extracted_dir = args.repo_root / "data" / "kaggle_extracted"
     normalized_manifest = _normalise_manifest(args.manifest, args.repo_root / "data" / "index" / "m6")
-    extraction = _stream_extract_shards(normalized_manifest, extracted_dir)
+    extraction = _stream_extract_shards(normalized_manifest, extracted_dir, args.dataset_root)
     if extraction["missing_required"]:
         raise RuntimeError(f"Selective M6 extraction missing required members: {extraction['missing_required']}")
     if extraction["missing_optional_commentary"]:
