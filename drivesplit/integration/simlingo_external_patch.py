@@ -19,6 +19,7 @@ def install(model_class: Any) -> None:
     def wrapped(self: Any, *args: Any, **kwargs: Any) -> Any:
         mode = os.environ.get("DRIVESPLIT_VISION_MODE", "vanilla").strip().lower()
         if mode in {"", "vanilla"}:
+            self._drivesplit_last_stats = {}
             return original(self, *args, **kwargs)
         adaptor = kwargs.get("adaptor_dict", args[0] if args else None)
         pixel_values = kwargs.get("pixel_values", args[1] if len(args) > 1 else None)
@@ -77,7 +78,8 @@ def install(model_class: Any) -> None:
         adaptor["inputs_mask"] = compact.attention_mask
         adaptor["language_position_ids"] = compact.position_ids
         self._drivesplit_last_stats.update({
-            "placeholder_tokens_after": [int(x) for x in compact.lengths],
+            "placeholder_tokens_after": (compact.input_ids == self.img_context_token_id).sum(1).tolist(),
+            "pre_vit_spatial_per_tile": self._drivesplit_vit_counts if mode.startswith("adaptive") else [1024] * len(tiles),
             "attention_mask_lengths": [int(x.sum().item()) for x in compact.attention_mask],
             "position_id_lengths": [int(x.numel()) for x in compact.position_ids],
         })

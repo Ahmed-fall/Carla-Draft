@@ -45,6 +45,7 @@ def main() -> int:
         checkpoint_dir = snapshot_download(
             repo_id="RenzKa/simlingo",
             revision=CHECKPOINT_REVISION,
+            allow_patterns=["simlingo/.hydra/config.yaml", "simlingo/checkpoints/epoch=013.ckpt/pytorch_model.pt"],
             local_dir=str(args.download_checkpoint_dir.resolve()),
         )
     payload = {

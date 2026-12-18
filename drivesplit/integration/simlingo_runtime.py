@@ -36,9 +36,11 @@ def extract_simlingo_visual_features(image_encoder: Any, pixel_values: torch.Ten
     if getattr(image_encoder, "_drivesplit_patchifier", None) is None:
         model = image_encoder.model
         cfg = {
-            "vision": {"base_num_tokens": 256, "embed_dim": int(model.vision_model.config.hidden_size)},
+            # rho is relative to the dense 32x32 pre-ViT grid. The 16x16
+            # projected grid is the minimum with 56px patches disabled.
+            "vision": {"base_num_tokens": 1024, "embed_dim": int(model.vision_model.config.hidden_size)},
             "patchifier": {
-                "embedding_mode": "pretrained_internvit_multiscale",
+                "embedding_mode": "legacy_derived_conv",
                 "use_pretrained_sparse_encoder": True,
                 "return_projected_tokens": True,
                 "selection_mode": "faithful_budgeted_quadtree",
@@ -51,16 +53,21 @@ def extract_simlingo_visual_features(image_encoder: Any, pixel_values: torch.Ten
         image_encoder._drivesplit_patchifier = MultiScaleSplitVision(
             cfg=cfg,
             embedder=build_multiscale_embedder_from_vision_model(model.vision_model),
-            pretrained_vision_model=model.vision_model,
-            pretrained_mlp1=model.mlp1,
-        ).to(device=pixel_values.device, dtype=pixel_values.dtype)
+            vision_model=model.vision_model,
+            mlp1=model.mlp1,
+        ).to(device=pixel_values.device, dtype=pixel_values.dtype).eval()
     patchifier = image_encoder._drivesplit_patchifier
     nav = __import__("drivesplit.interfaces", fromlist=["NavInput"]).NavInput.build(
         torch.tensor([[[15.0, 0.0], [30.0, 0.0]]], device=pixel_values.device)
     )
     outputs = []
+    image_encoder._drivesplit_vit_counts = []
     for tile in pixel_values:
         result = patchifier(tile.unsqueeze(0), None, nav, rho=float(rho))
+        n = int(result.aux_timing["hidden_states"].shape[1])
+        if n != result.aux_timing["token_patch_size"].numel() or (rho < 1 and n >= 1024):
+            raise RuntimeError(f"Unexpected spatial ViT count {n} for rho={rho}")
+        image_encoder._drivesplit_vit_counts.append(n)
         tokens = result.tokens if hasattr(result, "tokens") else result[0]
         if tokens.ndim != 3 or int(tokens.shape[-1]) != 896:
             raise RuntimeError(f"Adaptive projection must produce [1,N,896], got {tuple(tokens.shape)}")

@@ -60,10 +60,7 @@ def _checkpoint_file(root: Path) -> Path:
 def _stream_extract_shards(manifest: Path, out_dir: Path, dataset_root: Path) -> dict[str, object]:
     """Stream only the pinned frame members; never materialize whole shards.
 
-    The M6 extractor is still used for local archives.  Kaggle's disk is too
-    small for the multi-GB source tarballs, so the five-frame validation reads
-    each public HF tarball in gzip-stream mode and writes only the selected
-    RGB, measurement, and commentary members.
+    The read-only Kaggle mount holds gzip tar archives with .bin suffixes.
     """
     out = Path(out_dir).resolve()
     dataset_root = Path(dataset_root).resolve()
@@ -122,6 +119,20 @@ def _stream_extract_shards(manifest: Path, out_dir: Path, dataset_root: Path) ->
     }
 
 
+def _profile(fn, encoder):
+    encoder._drivesplit_last_stats = {}
+    torch.cuda.synchronize()
+    torch.cuda.reset_peak_memory_stats()
+    start, end = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+    start.record()
+    result = fn()
+    end.record()
+    end.synchronize()
+    stats = dict(encoder._drivesplit_last_stats)
+    stats.update(cuda_ms=start.elapsed_time(end), peak_allocated_bytes=torch.cuda.max_memory_allocated())
+    return result, stats
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo-root", type=Path, required=True)
@@ -157,6 +168,8 @@ def main() -> int:
         print(json.dumps(extraction["missing_optional_commentary"], indent=2))
     source = Phase0FrameSource(normalized_manifest, extracted_dir, limit=args.frames, require_commentary=False)
 
+    torch.manual_seed(42)
+    torch.backends.cuda.enable_flash_sdp(False)
     adapter = load_simlingo(
         checkpoint,
         device="cuda",
@@ -167,26 +180,39 @@ def main() -> int:
         route_as="target_point",
     )
     records: list[dict[str, object]] = []
+    encoder = adapter.model.vision_model.image_encoder
+    print("Loaded SimLingo", checkpoint, "extraction", extraction, flush=True)
+    import yaml
+    config = yaml.safe_load((args.repo_root / "configs/experimental/m2_m3_adaptive.yaml").read_text())
+    budgets = list(dict.fromkeys([args.rho, *config["vision"]["rho_eval_grid"]]))
+    runs = [("vanilla", 1.0), ("dense14", 1.0)] + [("adaptive", r) for r in budgets]
     for sample in source:
         prep = adapter.prepare(sample)
-        for mode in MODES:
+        for mode, rho in runs:
             os.environ["DRIVESPLIT_VISION_MODE"] = mode
-            generated = adapter.generate(prep)
-            gen_stats = dict(getattr(adapter.model.vision_model.image_encoder, "_drivesplit_last_stats", {}))
-            teacher = adapter.teacher_force(prep, commentary=sample.commentary)
-            tf_stats = dict(getattr(adapter.model.vision_model.image_encoder, "_drivesplit_last_stats", {}))
+            os.environ["DRIVESPLIT_RHO"] = str(rho)
+            generated, gen_stats = _profile(lambda: adapter.generate(prep), encoder)
+            has_ref = bool(sample.commentary.strip())
+            kwargs = {"commentary": sample.commentary} if has_ref else {"token_ids": generated.token_ids}
+            teacher, tf_stats = _profile(lambda: adapter.teacher_force(prep, **kwargs), encoder)
             records.append({
                 "sample_id": sample.frame_id,
                 "mode": mode,
-                "rho": args.rho if mode == "adaptive" else 1.0,
+                "rho": rho,
+                "reference_available": has_ref,
+                "teacher_source": "reference" if has_ref else "self_reinjection",
                 "generation_text": generated.text,
                 "teacher_forced_text": teacher.text,
-                "generation_action": {"q_p": generated.action.q_p.detach().cpu().tolist(), "q_w": generated.action.q_w.detach().cpu().tolist()},
-                "teacher_forced_action": {"q_p": teacher.action.q_p.detach().cpu().tolist(), "q_w": teacher.action.q_w.detach().cpu().tolist()},
+                "generation_action": {"q_p": generated.action.q_p.tolist(), "q_w": generated.action.q_w.tolist()},
+                "teacher_forced_action": {"q_p": teacher.action.q_p.tolist(), "q_w": teacher.action.q_w.tolist()},
                 "generation_stats": gen_stats,
                 "teacher_forced_stats": tf_stats,
             })
+            print(sample.frame_id, mode, rho, gen_stats, flush=True)
+            args.output.with_suffix(".partial.json").write_text(json.dumps(records, allow_nan=False))
     payload = {
+        "extraction": extraction,
+        "splitter_trained": False,
         "status": "completed",
         "device": props.name,
         "dtype": "float16",
