@@ -1,6 +1,8 @@
 # M6-reused M2 comparison results
 
-Kaggle kernel: `amr120230247/drivesplit-m6-m2-reuse-validation-v2`, Version 3
+Original M6 notebook: `amr120230247/clara-10000-frame`, Version 1
+
+Kaggle comparison kernel: `amr120230247/drivesplit-m6-m2-reuse-validation-v2`, Version 3
 
 The completed run used the original M6 cohort and settings: seed 42, 100
 frames, batch size 1, 20 warm-ups, FP16, eager attention, Tesla T4, and
