@@ -36,7 +36,7 @@ def main() -> int:
     args = ap.parse_args()
     repo = args.repo_root.resolve()
     simlingo = args.simlingo_root.resolve()
-    manifest = (args.manifest or repo / "data/index/m6/manifest_10000.csv").resolve()
+    manifest = (args.manifest or repo / "data/index/m6/manifest_5_validation.csv").resolve()
     checkpoint = args.checkpoint.resolve()
     if args.frames <= 0:
         raise SystemExit("--frames must be positive")
