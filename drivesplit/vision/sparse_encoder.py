@@ -415,7 +415,7 @@ def _project_mixed_14_28_vectorized(
     cell_r = (oh * 2 + dr).expand(1, out_h, out_w, 4).reshape(1, -1)
     cell_c = (ow * 2 + dc).expand(1, out_h, out_w, 4).reshape(1, -1)
     cell_flat = cell_r * gw + cell_c
-    coarse_flat = ((cell_r // 2) * gw + (cell_c // 2) * 2)
+    coarse_flat = ((cell_r // 2) * 2 * gw + (cell_c // 2) * 2)
     idx14 = start.gather(1, cell_flat.expand(bsz, -1)).reshape(bsz, out_h * out_w, 4)
     ps14 = start_ps.gather(1, cell_flat.expand(bsz, -1)).reshape(bsz, out_h * out_w, 4)
     idx28 = start.gather(1, coarse_flat.expand(bsz, -1)).reshape(bsz, out_h * out_w, 4)
