@@ -246,9 +246,11 @@ def main() -> int:
     load_marker = "            candidates = list(input_root.rglob(name))"
     load_replacement = "            candidates = [path for path in input_root.rglob(name) if 'clara-10000' in path.parts] or list(input_root.rglob(name))"
     cell1 = text(by_id["m6-10000-02"])
-    if load_marker not in cell1:
+    if load_marker in cell1:
+        cell1 = cell1.replace(load_marker, load_replacement)
+    elif load_replacement not in cell1:
         raise SystemExit("manifest discovery marker not found")
-    set_text(by_id["m6-10000-02"], cell1.replace(load_marker, load_replacement))
+    set_text(by_id["m6-10000-02"], cell1)
     cell3 = text(by_id["m6-10000-04"])
     needle = "py('-m', 'm6.setup_upstream', ROOT / 'upstream')"
     replacement = needle + "\npy(str(PREPARE_SCRIPT), '--simlingo-root', ROOT / 'upstream', '--skip-checkpoint')"
