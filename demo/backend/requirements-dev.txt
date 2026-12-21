@@ -1,0 +1,6 @@
+# Tests, lint and the placeholder images of seed_fake.py --images.
+-r requirements.txt
+httpx>=0.27
+pytest>=7.4
+ruff>=0.4
+Pillow>=10

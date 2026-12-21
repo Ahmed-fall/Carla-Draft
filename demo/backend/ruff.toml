@@ -1,0 +1,13 @@
+# Lint settings for the demo backend (CI: ruff check demo/backend)
+line-length = 120
+target-version = "py310"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["UP006", "UP035", "UP045", "UP007"]  # keep typing.List / Optional (matches the main codebase)
+
+[lint.isort]
+known-first-party = ["app", "drivesplit", "seed_fake", "precompute", "conftest"]
+
+[lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
