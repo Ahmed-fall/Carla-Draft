@@ -130,3 +130,14 @@ def test_rebuilt_summary_keeps_the_commit_of_the_frames(tmp_path: Path, fake_fcn
     assert s["git_commit"] == "aaaa"
     with (tmp_path / "log.csv").open(newline="", encoding="utf-8") as fh:
         assert {r["git_commit"] for r in _csv.DictReader(fh)} == {"aaaa"}
+
+
+def test_follow_road_records_that_overlap_the_sample_are_dropped() -> None:
+    """--m4 chains the sample and the follow-road CSV: a frame in both must be audited (and pooled) once."""
+    from types import SimpleNamespace as NS
+
+    sample = [NS(frame_id="a"), NS(frame_id="b")]
+    road = [NS(frame_id="b"), NS(frame_id="c"), NS(frame_id="c")]
+    got = list(run_grid.unique_records(sample + road))
+    assert [r.frame_id for r in got] == ["a", "b", "c"]
+    assert got[1] is sample[1]  # the sample copy wins

@@ -22,7 +22,7 @@ import statistics
 import time
 from itertools import chain
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequence
 
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 
@@ -69,6 +69,19 @@ def _check_grid_meta(path: Path, meta: Dict[str, Any]) -> None:
     else:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(meta, indent=2, sort_keys=True), encoding="utf-8")
+
+
+def unique_records(records: Iterable[Any]) -> Iterator[Any]:
+    """Yield records in order, dropping any whose frame_id was already seen (first copy wins).
+
+    ``--m4`` chains the sample with ``causal.grid_m4.follow_road_csv``; a frame in both would
+    otherwise be saved twice (RunParts refuses that) and drawn twice as a donor.
+    """
+    seen = set()
+    for rec in records:
+        if rec.frame_id not in seen:
+            seen.add(rec.frame_id)
+            yield rec
 
 
 def _median_or_none(vals: List[Any]) -> Optional[float]:
@@ -193,7 +206,7 @@ def main(
     if any(r.command != 4 for r in extra_records):
         raise ValueError("causal.grid_m4.follow_road_csv must contain only command-4 records")
     if any(op in DONOR_OPS for op in ops):
-        pool = DonorPool([*pool_factory(p), *extra_records], lexicon)
+        pool = DonorPool(list(unique_records(chain(pool_factory(p), extra_records))), lexicon)
     else:
         pool = None
     base = backend = None
@@ -233,7 +246,7 @@ def main(
             print(f"[cell {ci + 1}/{len(cells)}] {cell.cell_id}: mask_modes={modes} ({len(done)} frames saved)",
                   flush=True)
             with deterministic_mode(cell.seed):
-                for i, rec in enumerate(chain(source_factory(p), extra_records)):
+                for i, rec in enumerate(unique_records(chain(source_factory(p), extra_records))):
                     if rec.frame_id in done:
                         continue
                     rows: List[Dict[str, Any]] = []
