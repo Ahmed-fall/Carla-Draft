@@ -129,6 +129,32 @@ def test_extract_is_idempotent(archives: Path, sample_csv: Path, tmp_path: Path)
     assert stats["extracted"] == 0 and stats["skipped_existing"] == 3
 
 
+def test_interrupted_extract_leaves_no_truncated_file(archives: Path, sample_csv: Path, tmp_path: Path,
+                                                      monkeypatch) -> None:
+    """Ctrl-C mid-copy must not leave a half-written member that the next run skips as existing."""
+    import shutil
+
+    from drivesplit.causal import data as D
+
+    out = tmp_path / "out"
+    real_copy = shutil.copyfileobj
+
+    def half_then_interrupt(src, dst, *a, **k):
+        dst.write(src.read(5))
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(D.shutil, "copyfileobj", half_then_interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        extract_frames(sample_csv, archives, out)
+    assert not [f for f in out.rglob("*") if f.is_file()]  # neither a truncated member nor a leftover temp file
+
+    monkeypatch.setattr(D.shutil, "copyfileobj", real_copy)
+    stats = extract_frames(sample_csv, archives, out)
+    assert stats["extracted"] == 3 and stats["skipped_existing"] == 0
+    with gzip.open(out / member_paths_for(RGB)["measurements"], "rt", encoding="utf-8") as fh:
+        json.load(fh)  # complete file
+
+
 def test_extract_refuses_output_inside_archive_dir(archives: Path, sample_csv: Path) -> None:
     with pytest.raises(ValueError):
         extract_frames(sample_csv, archives, archives / "extracted")

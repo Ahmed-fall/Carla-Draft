@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import gzip
 import json
+import os
 import shutil
 import tarfile
 from dataclasses import dataclass
@@ -85,8 +86,13 @@ def extract_frames(csv_path: PathLike, archives_dir: PathLike, out_dir: PathLike
                 src = tar.extractfile(info)
                 if src is None:
                     continue
-                with src, target.open("wb") as dst:
-                    shutil.copyfileobj(src, dst)
+                partial = target.with_name(target.name + ".part")  # renamed only once complete, so an
+                try:                                                 # interrupted copy is never taken as done
+                    with src, partial.open("wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                    os.replace(partial, target)
+                finally:
+                    partial.unlink(missing_ok=True)
                 todo.discard(name)
                 extracted += 1
                 if not todo:
