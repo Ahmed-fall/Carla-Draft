@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Protocol, Sequence, Tuple
 import numpy as np
 import torch
 
-from drivesplit.policy.baselines import grey_from_rgb_uint8, region_entropy
+from drivesplit.policy.baselines import canvas_to_tiles, tile_major_entropy
 from drivesplit.policy.budget_policy import PixelStatsRegionEncoder, tiles_to_canvas
 from drivesplit.policy.command_prior import (
     DEFAULT_PRIOR_CFG,
@@ -69,6 +69,7 @@ class SyntheticHazardTask:
         self.grid = grid
         self.base_num_tokens = int(base_num_tokens)
         self.irrelevant_weight = float(irrelevant_weight)
+        self.prior_cfg = prior_cfg
         self.encoder = PixelStatsRegionEncoder()
         self.feature_dim = self.encoder.out_dim
         frames: List[SyntheticFrame] = [generate_frame(i, seed, grid=grid, cfg=prior_cfg) for i in range(int(n_frames))]
@@ -81,9 +82,10 @@ class SyntheticHazardTask:
                 if hw != (grid.rows, grid.cols):
                     raise ValueError(f"encoder grid {hw} != task grid {(grid.rows, grid.cols)}")
                 feats.append(tok)
-                ents += [region_entropy(grey_from_rgb_uint8(f.image), grid, entropy_bins) for f in chunk]
+                ents += [tile_major_entropy(canvas_to_tiles(c, grid.n_tiles), entropy_bins, 2 * grid.rows)
+                         for c in canvas]
         self.tokens = torch.cat(feats, dim=0)
-        self.entropy = np.stack(ents)
+        self.entropy = np.stack(ents)  # [n_frames, n_regions] tile-major, M4's block_entropy (D5b)
         self.speed = torch.tensor([f.speed for f in frames], dtype=torch.float32)
         self.command = torch.tensor([f.command for f in frames], dtype=torch.long)
         self.dist = [f.dist_to_command for f in frames]
@@ -116,6 +118,18 @@ class SyntheticHazardTask:
         return out
 
 
+class _FrameRows:
+    """Array-like ``rows[idx] -> np.stack([fn(i) for i in idx])`` so per-frame data is computed lazily."""
+
+    def __init__(self, fn: Any) -> None:
+        self.fn = fn
+
+    def __getitem__(self, idx: Any) -> np.ndarray:
+        if np.isscalar(idx):
+            return self.fn(int(idx))
+        return np.stack([self.fn(int(i)) for i in np.asarray(idx).reshape(-1)])
+
+
 # ----------------------------------------------------------------------------- SimLingo (GPU)
 class SimLingoDriftTask:
     """Reward from SimLingo's waypoints under the policy's merges (post-ViT emulation, m5_bridge)."""
@@ -124,7 +138,8 @@ class SimLingoDriftTask:
 
     def __init__(self, adapter: Any, records: Sequence[Any], encoder: torch.nn.Module, *, device: Any = "cuda",
                  w_path: float = 1.0, w_speed: float = 1.0, reward_mode: str = "teacher_forced",
-                 prior_cfg: CommandPriorConfig = DEFAULT_PRIOR_CFG, cache_tokens: bool = True) -> None:
+                 prior_cfg: CommandPriorConfig = DEFAULT_PRIOR_CFG, cache_tokens: bool = True,
+                 entropy_bins: int = 16) -> None:
         from drivesplit.policy.m5_bridge import PolicyMaskAdapter, block_grid
 
         if reward_mode not in ("teacher_forced", "generate"):
@@ -146,6 +161,9 @@ class SimLingoDriftTask:
         self._prep: Dict[int, Any] = {}
         self._dense: Dict[int, Any] = {}
         self._tokens: Dict[int, torch.Tensor] = {}
+        self.entropy_bins = int(entropy_bins)
+        self._entropy: Dict[int, np.ndarray] = {}
+        self.entropy = _FrameRows(self.frame_entropy)
         self.feature_dim = int(getattr(encoder, "out_dim", 0)) or self._probe_dim()
 
     def _probe_dim(self) -> int:
@@ -179,6 +197,13 @@ class SimLingoDriftTask:
         if self.cache_tokens:
             self._tokens[i] = tok
         return tok
+
+    def frame_entropy(self, i: int) -> np.ndarray:
+        """M4's tile-major ``block_entropy`` of frame i's ViT tiles (APT baseline input, D5b), cached."""
+        if i not in self._entropy:
+            tiles = self.prepared(i).pixel_values[0, 0]
+            self._entropy[i] = tile_major_entropy(tiles, self.entropy_bins, 2 * self.grid.rows)
+        return self._entropy[i]
 
     def batch(self, indices: Sequence[int]) -> FrameBatch:
         idx = np.asarray(indices, dtype=np.int64)

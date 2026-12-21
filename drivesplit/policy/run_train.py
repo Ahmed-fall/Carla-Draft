@@ -95,7 +95,8 @@ def build_task(cfg: Dict[str, Any], task_name: str, *, device: str, synthetic_fr
         rw = pol.get("reward", {})
         task = SimLingoDriftTask(adapter, records_factory(cfg), encoder, device=device,
                                  w_path=float(rw.get("w_path", 1.0)), w_speed=float(rw.get("w_speed", 1.0)),
-                                 reward_mode=str(rw.get("mode", "teacher_forced")), prior_cfg=prior_cfg)
+                                 reward_mode=str(rw.get("mode", "teacher_forced")), prior_cfg=prior_cfg,
+                                 entropy_bins=arch["entropy_bins"])
         return task, arch
     raise ValueError(f"unknown task {task_name!r} (synthetic | simlingo)")
 

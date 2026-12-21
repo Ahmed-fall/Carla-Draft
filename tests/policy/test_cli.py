@@ -45,6 +45,10 @@ def test_train_resume_and_eval_on_synthetic(tmp_path: Path, capsys):
     res = json.loads((run / "eval.json").read_text())
     assert set(res["per_rho"]) == {"0.70", "0.50", "0.35"}
     assert "budget_target" in res and "recall_target" in res
+    half = res["per_rho"]["0.50"]  # D3b ablation rows, at rho 0.5 only
+    assert {"policy_exact_no_distance", "prior_no_distance"} <= set(half["methods"])
+    assert "policy_exact_no_distance" in half["paired_vs_policy_exact"]
+    assert "policy_exact_no_distance" not in res["per_rho"]["0.70"]["methods"]
     assert "Synthetic scenes" in (run / "eval_summary.md").read_text()
     rows = log.read_text().splitlines()
     assert len(rows) == 4 and "M3" in rows[1]  # header + one row per rho

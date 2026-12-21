@@ -8,8 +8,11 @@ from *where* tokens go, not how many:
 * ``uniform``: spatially even allocation (the token-space analogue of resizing the whole image to a
   lower resolution). Regions are ranked by a bit-reversed Morton code, so every prefix of the order
   is spread evenly over the grid.
-* ``entropy``: APT's criterion, Shannon entropy of the grey-level histogram (``bins`` from
-  ``calibration.baselines.apt_entropy_bins``) per region; highest entropy kept.
+* ``entropy``: APT, exactly M4's canonical rule (docs/DECISIONS.md D5b): M4's ``block_entropy`` on
+  the pixels the ViT sees (tile-major, ``calibration.baselines.apt_entropy_bins`` bins), and the
+  ``merge_count`` lowest-entropy blocks are merged, ties to the lower tile-major index
+  (``calibration.reduction.apt_reduce``). M3's own entropy copy was deleted (different binning,
+  opposite tie order, canvas order).
 * ``random``: seeded uniform random choice (the M5 random-split control at matched rho).
 * ``prior``: the command/speed prior alone (no image, no learning).
 
@@ -50,25 +53,37 @@ def uniform_order(grid: RegionGrid) -> np.ndarray:
     return np.array([idx for _, idx in sorted(keys)], dtype=np.int64)
 
 
-def region_entropy(grey: np.ndarray, grid: RegionGrid, bins: int = 16) -> np.ndarray:
-    """Grey-level entropy (bits) per region; ``grey`` is ``[H, W]`` in [0, 1] covering the canvas."""
-    h, w = grey.shape
-    q = np.clip((grey * bins).astype(np.int64), 0, bins - 1)
-    out = np.zeros(grid.n_regions, dtype=np.float64)
-    for r in range(grid.rows):
-        for c in range(grid.cols):
-            patch = q[r * h // grid.rows:(r + 1) * h // grid.rows, c * w // grid.cols:(c + 1) * w // grid.cols]
-            if patch.size == 0:
-                continue
-            p = np.bincount(patch.reshape(-1), minlength=bins).astype(np.float64) / patch.size
-            nz = p[p > 0]
-            out[r * grid.cols + c] = float(-(nz * np.log2(nz)).sum())
-    return out
+def tile_major_entropy(tiles, bins: int, tokens_per_side: int = 16) -> np.ndarray:
+    """M4's ``block_entropy`` of ImageNet-normalised tiles ``[n_tiles, 3, H, W]``.
+
+    Returns ``[n_tiles * (tokens_per_side / 2) ** 2]`` bits in tile-major block order (the
+    ``merged_mask`` order). ``tokens_per_side`` is SimLingo's 16 LLM tokens per tile side.
+    """
+    from drivesplit.calibration.reduction import block_entropy
+
+    return block_entropy(tiles, int(tokens_per_side), int(bins))
 
 
-def grey_from_rgb_uint8(img: np.ndarray) -> np.ndarray:
-    x = np.asarray(img, dtype=np.float64) / 255.0
-    return 0.299 * x[..., 0] + 0.587 * x[..., 1] + 0.114 * x[..., 2]
+def canvas_to_tiles(canvas, n_tiles: int):
+    """``[3, H, T * W]`` canvas -> ``[T, 3, H, W]`` tiles (inverse of ``budget_policy.tiles_to_canvas``)."""
+    c, h, w = canvas.shape
+    if w % int(n_tiles):
+        raise ValueError(f"canvas width {w} is not divisible by {n_tiles} tiles")
+    return canvas.reshape(c, h, int(n_tiles), w // int(n_tiles)).permute(2, 0, 1, 3)
+
+
+def apt_keep(entropy_tile_major: np.ndarray, rho: float, grid: RegionGrid, base_num_tokens: int) -> np.ndarray:
+    """APT's decision as a canvas keep mask: merge the lowest-entropy blocks (stable, tile-major ties)."""
+    from drivesplit.budget import merge_count
+    from drivesplit.policy.geometry import tile_major_to_canvas
+
+    ent = np.asarray(entropy_tile_major, dtype=np.float64)
+    if ent.shape != (grid.n_regions,):
+        raise ValueError(f"entropy must have {grid.n_regions} tile-major entries, got {ent.shape}")
+    merged = np.zeros(grid.n_regions, dtype=bool)
+    m = merge_count(int(base_num_tokens), grid.n_regions, float(rho))
+    merged[np.argsort(ent, kind="stable")[:m]] = True
+    return ~tile_major_to_canvas(merged, grid)
 
 
 def top_k_mask(scores: np.ndarray, k: int) -> np.ndarray:
@@ -89,7 +104,10 @@ def select(
     entropy: Optional[np.ndarray] = None,
     prior: Optional[np.ndarray] = None,
 ) -> np.ndarray:
-    """Keep mask ``[n_regions]`` for one frame at the matched budget for ``rho``."""
+    """Keep mask ``[n_regions]`` (canvas order) for one frame at the matched budget for ``rho``.
+
+    ``entropy`` is M4's tile-major block entropy of the frame (``tile_major_entropy``).
+    """
     k = kept_for_budget(rho, grid.n_regions, base_num_tokens)
     if name == "uniform":
         keep = np.zeros(grid.n_regions, dtype=bool)
@@ -102,8 +120,8 @@ def select(
         return keep
     if name == "entropy":
         if entropy is None:
-            raise ValueError("entropy selector needs per-region entropy")
-        return top_k_mask(np.asarray(entropy, dtype=np.float64), k)
+            raise ValueError("entropy selector needs M4's tile-major block entropy (task.entropy)")
+        return apt_keep(entropy, rho, grid, base_num_tokens)
     if name == "prior":
         if prior is None:
             raise ValueError("prior selector needs the command prior")

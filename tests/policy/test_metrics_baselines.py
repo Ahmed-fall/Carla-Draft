@@ -7,7 +7,7 @@ import pytest
 
 from drivesplit.policy import baselines as B
 from drivesplit.policy import metrics as M
-from drivesplit.policy.geometry import SIMLINGO_GRID, RegionGrid, kept_for_budget
+from drivesplit.policy.geometry import SIMLINGO_GRID, RegionGrid, canvas_to_tile_major, kept_for_budget
 
 
 def test_budget_stats_and_target():
@@ -65,8 +65,8 @@ def test_selectors_match_budget_and_criteria():
     ent = np.arange(128, dtype=float)
     for name in ("uniform", "random"):
         assert B.select(name, 0.5, grid, 512, frame_id="f").sum() == k
-    e = B.select("entropy", 0.5, grid, 512, entropy=ent)
-    assert e.sum() == k and e[-k:].all()
+    e = B.select("entropy", 0.5, grid, 512, entropy=ent)  # tile-major entropy, highest kept
+    assert e.sum() == k and canvas_to_tile_major(e, grid)[-k:].all()
     p = B.select("prior", 0.5, grid, 512, prior=-ent)
     assert p[:k].all()
     a = B.select("random", 0.5, grid, 512, frame_id="f", seed=1)
@@ -78,13 +78,3 @@ def test_selectors_match_budget_and_criteria():
         B.select("lofi", 0.5, grid, 512)
     batch = B.select_batch("uniform", 0.7, grid, 512, frame_ids=["a", "b"])
     assert batch.shape == (2, 128)
-
-
-def test_region_entropy():
-    grid = RegionGrid(rows=1, cols=2)
-    grey = np.zeros((8, 16))
-    grey[:, 8:] = np.tile(np.linspace(0, 0.999, 16), (8, 1))[:, :8]
-    e = B.region_entropy(grey, grid, bins=16)
-    assert e[0] == 0.0 and e[1] > 2.0
-    img = np.zeros((2, 2, 3), dtype=np.uint8)
-    assert B.grey_from_rgb_uint8(img).shape == (2, 2)

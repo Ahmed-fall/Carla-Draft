@@ -139,17 +139,14 @@ def budget_from_kept(n_kept: np.ndarray, n_regions: int, base_num_tokens: int) -
 
 
 def kept_for_budget(rho: float, n_regions: int, base_num_tokens: int) -> int:
-    """Number of kept regions whose realised rho is nearest to ``rho`` (M2's lattice rule).
+    """Number of kept regions for ``rho``: ``n_regions - merge_count(base, n_regions, rho)``.
 
-    M2's ``select_multiscale_quadtree`` rounds ``(rho * base - n28) / 3`` to the nearest integer
-    number of merges; with ``n28 = 4 * n_regions`` this is the same lattice point.
+    Single source of budget rounding (docs/DECISIONS.md D5c): ``drivesplit.budget.merge_count``, the
+    rule M2's quadtree, M4's baselines and M5's random split all use.
     """
-    n28 = 4 * n_regions
-    req = int(round(float(rho) * float(base_num_tokens)))
-    req = max(n_regions, min(n28, req))  # merges only: rho <= 1 in this action space
-    merges = int(round((n28 - req) / 3.0))
-    merges = max(0, min(n_regions, merges))
-    return n_regions - merges
+    from drivesplit.budget import merge_count
+
+    return n_regions - merge_count(int(base_num_tokens), int(n_regions), float(rho))
 
 
 def canvas_to_tile_major(mask: np.ndarray, grid: RegionGrid = SIMLINGO_GRID) -> np.ndarray:

@@ -79,7 +79,7 @@ patchifier:
 # Definitions and decisions: docs/m3/design.md. Commands: docs/m3/runbook.md.
 policy:
   enabled: false
-  encoder: "pixel_stats"               # pixel_stats | m2_internvit (needs M2's multiscale_embeddings.py) | conv (tests)
+  encoder: "pixel_stats"               # pixel_stats (CPU) | coarse28_mean (SimLingo E_c, D1/FU-4; final policy) | conv (tests)
   budget_offset: true                  # logits += logit(q(rho)): an untrained policy already meets rho (D.5)
   decision_mode: "expected"            # expected (dynamic: top round(sum p)) | exact (matched budget) | threshold (p > 0.5)
   region_px: 56                        # one region = one 56 px merge group = 2x2 LLM tokens
@@ -132,6 +132,8 @@ policy:
     rhos: [0.70, 0.50, 0.35]
     recall_threshold: 0.5
     bootstrap_resamples: 10000
+    ablations: [no_distance]           # D3b: prior without SimLingo's "in N meter" (policy + prior rows)
+    ablation_rhos: [0.50]
   prior:                               # vision-only command/speed prior (D.2); unset keys use code defaults
     reaction_time_s: 1.5
     max_decel_mps2: 6.0
