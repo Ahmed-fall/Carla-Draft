@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+tests/
+*.db
+*.db-wal
+*.db-shm
+precompute.py
+requirements-dev.txt
+README.md
