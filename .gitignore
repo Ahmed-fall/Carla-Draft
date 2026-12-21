@@ -69,3 +69,6 @@ lightning_logs/
 wandb/
 .hydra/
 download.txt
+
+# Demo (issue #19): demo.db, images, tiles, overlays; shared as a release asset
+demo/data/
