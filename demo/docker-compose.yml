@@ -1,0 +1,36 @@
+# DriveSPLIT demo: `docker compose up` from demo/, then open http://localhost:3000 (app) or
+# http://localhost:8000/docs (API). Works offline once the images are built.
+#
+# demo/data/ (gitignored, shared as a release asset) holds demo.db and static/. Without it, set
+# DEMO_SEED_FAKE=1 to start on the deterministic fake database.
+#
+# The frontend service (issue #20, demo/frontend/) is behind the "app" profile until its Dockerfile
+# is merged: `docker compose --profile app up`. Remove the `profiles` line then.
+name: drivesplit-demo
+
+services:
+  backend:
+    build: ./backend
+    image: drivesplit-demo-api
+    ports:
+      - "8000:8000"
+    environment:
+      DEMO_MODE: ${DEMO_MODE:-replay}
+      DEMO_SEED_FAKE: ${DEMO_SEED_FAKE:-0}
+      DEMO_CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+
+  frontend:
+    profiles: ["app"]
+    build: ./frontend
+    image: drivesplit-demo-app
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
