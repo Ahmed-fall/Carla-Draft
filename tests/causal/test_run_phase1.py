@@ -191,6 +191,46 @@ def test_cli_resume_after_crash_matches_straight_run(tmp_path: Path, fake_fcntl)
 
 
 
+def test_cli_failure_after_finalize_is_recoverable(tmp_path: Path, fake_fcntl, monkeypatch) -> None:
+    """frames.parquet written, then the summary/log step fails: a rerun with the same run_id finishes the run."""
+    from drivesplit.utils.experiment_logger import read_experiment_log
+
+    model, tok = F.build_tiny_simlingo(seed=0)
+    recs = _records(tmp_path, 3)
+    extra = ["causal.phase1.ops=SELF,DELETE", "causal.phase1.bootstrap_resamples=0"]
+    real = run_phase1.summary_row_phase1
+
+    def broken_log(*a, **k):
+        raise RuntimeError("experiment_log header mismatch")
+
+    monkeypatch.setattr(run_phase1, "summary_row_phase1", broken_log)
+    with pytest.raises(RuntimeError, match="header mismatch"):
+        _main(tmp_path, recs, model, tok, *extra)
+    assert (tmp_path / "p1" / "frames.parquet").is_file()
+    frames_before = (tmp_path / "p1" / "frames.parquet").read_bytes()
+
+    monkeypatch.setattr(run_phase1, "summary_row_phase1", real)
+    monkeypatch.setattr("drivesplit.utils.git_info.get_git_commit", lambda: "another_commit")
+
+    def no_model(p):
+        raise AssertionError("a finished run must not reload the model")
+
+    assert run_phase1.main(
+        ["causal.phase1.run_id=p1", "causal.phase0.device=cpu", "causal.phase1.num_frames=2",
+         "causal.phase0.max_new_tokens=6", f"causal.phase0.results_dir={tmp_path.as_posix()}",
+         f"causal.phase0.log_csv={(tmp_path / 'log.csv').as_posix()}", *extra],
+        adapter_factory=no_model, source_factory=lambda p: recs[:2], pool_factory=lambda p: recs,
+        lexicon_factory=lambda: L.Lexicon.from_subsentences(SUB), bank_factory=lambda: T.TemplateBank({}),
+    ) == 0
+    assert (tmp_path / "p1" / "frames.parquet").read_bytes() == frames_before
+    summary = json.loads((tmp_path / "p1" / "summary.json").read_text(encoding="utf-8"))
+    frames_commit = pd.read_parquet(tmp_path / "p1" / "frames.parquet")["git_commit"].iloc[0]
+    assert summary["git_commit"] == frames_commit != "another_commit"
+    assert [r["run_id"] for r in read_experiment_log(tmp_path / "log.csv")] == ["p1"]
+    with pytest.raises(FileExistsError):  # now complete: a third run is refused as before
+        _main(tmp_path, recs, model, tok, *extra)
+
+
 def test_cli_target_point_navigation_skips_cmd_swap(tmp_path: Path, fake_fcntl) -> None:
     model, tok = F.build_tiny_simlingo(seed=0)
     recs = _records(tmp_path, 2)
