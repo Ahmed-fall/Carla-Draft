@@ -69,6 +69,7 @@ class SyntheticHazardTask:
         self.grid = grid
         self.base_num_tokens = int(base_num_tokens)
         self.irrelevant_weight = float(irrelevant_weight)
+        self.prior_cfg = prior_cfg
         self.encoder = PixelStatsRegionEncoder()
         self.feature_dim = self.encoder.out_dim
         frames: List[SyntheticFrame] = [generate_frame(i, seed, grid=grid, cfg=prior_cfg) for i in range(int(n_frames))]

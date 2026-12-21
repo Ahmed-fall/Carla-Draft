@@ -132,6 +132,8 @@ policy:
     rhos: [0.70, 0.50, 0.35]
     recall_threshold: 0.5
     bootstrap_resamples: 10000
+    ablations: [no_distance]           # D3b: prior without SimLingo's "in N meter" (policy + prior rows)
+    ablation_rhos: [0.50]
   prior:                               # vision-only command/speed prior (D.2); unset keys use code defaults
     reaction_time_s: 1.5
     max_decel_mps2: 6.0

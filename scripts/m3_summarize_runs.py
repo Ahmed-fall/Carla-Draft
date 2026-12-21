@@ -37,13 +37,15 @@ def summarise_runs(run_dirs: List[Path], out: Path, tag: str) -> Dict[str, Any]:
     evals = {d.name: json.loads((d / "eval.json").read_text()) for d in run_dirs}
     first = next(iter(evals.values()))
     rhos = list(first["per_rho"])
-    methods = list(first["per_rho"][rhos[0]]["methods"])
+    methods = list(dict.fromkeys(m for r in rhos for m in first["per_rho"][r]["methods"]))  # ablations: rho 0.5
     agg: Dict[str, Any] = {"runs": list(evals), "rhos": rhos, "budget": {}, "recall": {}, "checks": {}}
     for rho in rhos:
         be = [e["per_rho"][rho]["budget_expected"]["budget_error"] for e in evals.values()]
         agg["budget"][rho] = {"per_seed": be, "mean": float(np.mean(be)), "max": float(np.max(be))}
         agg["recall"][rho] = {}
         for m in methods:
+            if m not in first["per_rho"][rho]["methods"]:
+                continue
             vals = [e["per_rho"][rho]["methods"][m]["recall"] for e in evals.values()]
             agg["recall"][rho][m] = {"per_seed": vals, "mean": float(np.mean(vals)), "min": float(np.min(vals)),
                                      "max": float(np.max(vals))}
@@ -67,7 +69,7 @@ def summarise_runs(run_dirs: List[Path], out: Path, tag: str) -> Dict[str, Any]:
               "| rho | " + " | ".join(methods) + " |", "|---" * (len(methods) + 1) + "|"]
     for rho in rhos:
         cells = [f"{agg['recall'][rho][m]['mean']:.3f} [{agg['recall'][rho][m]['min']:.3f}, {agg['recall'][rho][m]['max']:.3f}]"
-                 for m in methods]
+                 if m in agg["recall"][rho] else "-" for m in methods]
         lines.append(f"| {rho} | " + " | ".join(cells) + " |")
     lines += ["", "## Plan checks per seed", "", "| run | budget < 0.03 (worst) | margin at rho 0.5 vs best of uniform / APT "
               "(95 % CI) | +8 points |", "|---|---|---|---|"]

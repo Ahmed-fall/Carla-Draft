@@ -117,6 +117,8 @@ def main(argv: Optional[Sequence[str]] = None, *, adapter_factory=_default_simli
     ap.add_argument("--synthetic-frames", type=int, default=None)
     ap.add_argument("--drift", action="store_true", help="also measure waypoint drift (SimLingo only)")
     ap.add_argument("--all-frames", action="store_true", help="evaluate every frame, not only the held-out routes")
+    ap.add_argument("--no-ablations", action="store_true",
+                    help="skip the D3b ablation rows (policy.eval.ablations, default: no_distance at rho 0.5)")
     ap.add_argument("--no-log", action="store_true")
     ap.add_argument("--log-csv", default=None)
     ap.add_argument("overrides", nargs="*")
@@ -146,6 +148,8 @@ def main(argv: Optional[Sequence[str]] = None, *, adapter_factory=_default_simli
     rhos = [float(r) for r in ev.get("rhos", cfg["vision"].get("rho_eval_grid", [0.7, 0.5, 0.35]))]
     n_res = int(ev.get("bootstrap_resamples", 10_000))
     seed = int(pol.get("seed", 42))
+    ablations = [] if args.no_ablations else [str(a) for a in ev.get("ablations", ["no_distance"])]
+    ablation_rhos = [float(r) for r in ev.get("ablation_rhos", [0.5])]
     if args.task == "synthetic":
         hazards = [task.hazards[i] for i in indices]
     else:
@@ -154,13 +158,15 @@ def main(argv: Optional[Sequence[str]] = None, *, adapter_factory=_default_simli
                            "git_commit_ckpt": payload.get("git_commit")}
     if hazards is not None:
         res.update(evaluate_hazards(policy, task, indices, hazards, rhos=rhos, threshold=float(ev.get("recall_threshold", 0.5)),
-                                    n_resamples=n_res, seed=seed, device=device))
+                                    n_resamples=n_res, seed=seed, device=device, ablations=ablations,
+                                    ablation_rhos=ablation_rhos))
     else:
         res.update({"n_frames": len(indices), "n_hazards": 0, "threshold": None, "per_rho": {}})
     if args.drift:
         if args.task != "simlingo":
             raise ValueError("--drift needs --task simlingo")
-        res["drift"] = evaluate_drift(policy, task, indices, rhos=rhos, n_resamples=n_res, seed=seed, device=device)
+        res["drift"] = evaluate_drift(policy, task, indices, rhos=rhos, n_resamples=n_res, seed=seed, device=device,
+                                      ablations=ablations, ablation_rhos=ablation_rhos)
 
     (run_dir / "eval.json").write_text(json.dumps(res, indent=2, default=float))
     md = summary_markdown(res, synthetic=args.task == "synthetic") if res["per_rho"] or "drift" in res else "no results\n"

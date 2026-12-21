@@ -198,6 +198,10 @@ APT by 10.3-10.6 points (CI lower bound > 8 on every seed). Real SimLingo: pendi
   `calibration.baselines.apt_entropy_bins` bins, the `merge_count` lowest-entropy blocks merged, ties
   to the lower tile-major index; `baselines.apt_keep` equals `apt_reduce`'s merge mask exactly),
   random, prior-only.
+* D3b ablation (DECISIONS section 4.1), at rho = 0.5: `policy_exact_no_distance` and `prior_no_distance`,
+  the same frames with the prior built without SimLingo's "in N meter" (junction at the 20 m fallback).
+  Both are paired against `policy_exact`, so the recall / drift difference is what the distance string
+  contributes. Config `policy.eval.ablations` / `ablation_rhos`; `run_eval --no-ablations` skips them.
 
 ### D.13 Pre-ViT backend and region encoder (FU-3 / FU-4) [Verified on CPU]
 

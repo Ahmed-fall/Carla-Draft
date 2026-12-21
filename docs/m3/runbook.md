@@ -76,8 +76,10 @@ done
 
 `results/m3_ppo_s<seed>/eval_summary.md` holds the three M3 metrics with 95 % CIs:
 budget control error (target < 0.03 at 0.7 / 0.5 / 0.35), small-hazard fine recall vs uniform and
-APT (target: +8 points at rho = 0.5), waypoint ADE / FDE vs dense SimLingo per method. One row per
-rho goes to `results/experiment_log.csv`.
+APT (target: +8 points at rho = 0.5), waypoint ADE / FDE vs dense SimLingo per method. At rho = 0.5
+it also has the D3b ablation rows `policy_exact_no_distance` / `prior_no_distance` (prior without the
+"in N meter" distance, paired against `policy_exact`). One row per rho goes to
+`results/experiment_log.csv`.
 
 ## 6. Hand-off to M5 (causal audit of the policy)
 
