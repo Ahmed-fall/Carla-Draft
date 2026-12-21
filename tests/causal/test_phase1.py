@@ -481,6 +481,27 @@ def test_target_point_swap_skipped_in_command_mode(ctx):
         assert _by(fp, "ES_SWAP_SPEED", mode).skipped is None
 
 
+class FakeTpNavAdapter(FakeCmdAdapter):
+    """Target-point mode like the real SimLingoAdapter: `navigation` is filled in both route modes."""
+
+    route_as = "target_point"
+
+
+def test_target_point_swap_runs_in_target_point_mode_with_navigation(ctx):
+    """The ES_SWAP_TP skip depends on the adapter's route mode, not on whether `navigation` is set."""
+    from drivesplit.causal import donors as D
+
+    recs, _ = _donor_setup(ctx)
+    recs = [dataclasses.replace(r, command=1, next_command=4) for r in recs]
+    pool = D.DonorPool(recs, ctx["lexicon"])
+    fp = P.run_phase1_frame(FakeTpNavAdapter(), recs[0], ops=["ES_SWAP_TP"], seed=42, donor_pool=pool,
+                            donor_rule="same_shard_other_route", **ctx)
+    assert fp.navigation == (1, 4)
+    for mode in ("held", "regen"):
+        o = _by(fp, "ES_SWAP_TP", mode)
+        assert o.skipped is None and o.drift is not None
+
+
 def test_summary_cis_and_by_command(ctx):
     recs, pool = _donor_setup(ctx)
     recs = [dataclasses.replace(r, command=(1 if i < 2 else 4), next_command=4) for i, r in enumerate(recs)]

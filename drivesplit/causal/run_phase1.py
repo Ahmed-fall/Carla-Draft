@@ -23,7 +23,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 
 from drivesplit.causal import labels as L  # noqa: E402
-from drivesplit.causal.checkpoint import RunParts  # noqa: E402
+from drivesplit.causal.checkpoint import RunParts, read_parquet_rows  # noqa: E402
 from drivesplit.causal import text as T  # noqa: E402
 from drivesplit.causal.determinism import deterministic_mode, resolve_dtype  # noqa: E402
 from drivesplit.causal.io import summary_row_phase1  # noqa: E402
@@ -86,7 +86,24 @@ def main(
     from drivesplit.causal.winlock import install as _fcntl_on_windows
 
     _fcntl_on_windows()  # M6's logger imports fcntl (Unix only)
+    from drivesplit.utils.experiment_logger import read_experiment_log
     from drivesplit.utils.git_info import get_git_commit, is_git_dirty
+
+    if p.get("run_id"):
+        finished = Path(p["results_dir"]) / str(p["run_id"]) / "frames.parquet"
+        if finished.is_file():  # frames done but the summary or log step failed: finish it from the parquet
+            if (finished.parent / "summary.json").is_file() and str(p["run_id"]) in {
+                    r["run_id"] for r in read_experiment_log(p["log_csv"])}:
+                raise FileExistsError(f"{finished} exists: run {p['run_id']} is finished; use a new run_id")
+            rows = read_parquet_rows([finished])
+            meta = json.loads((finished.parent / "run_meta.json").read_text(encoding="utf-8"))
+            print(f"run_id={p['run_id']}: frames.parquet exists; writing the missing summary/log row", flush=True)
+            return _write_summary_and_log(  # the run's own settings and the commit of its frames
+                rows, finished, p, run_id=str(p["run_id"]), git_commit=str(rows[0]["git_commit"]),
+                seed=int(meta["seed"]), dtype=str(meta["dtype"]), model=str(meta["model"]),
+                route_as=str(meta.get("route_as") or "target_point"), ops=list(meta["ops"]),
+                donor_rule=meta.get("donor_rule"), ft_rule=meta.get("follow_through_rule"),
+                is_git_dirty=is_git_dirty)
 
     adapter = adapter_factory(p)
     run_id = p.get("run_id") or f"m5_phase1_{adapter.name}_{dtype}_s{seed}_{time.strftime('%Y%m%d_%H%M%S')}"
@@ -121,9 +138,18 @@ def main(
         raise RuntimeError("No frames were processed")
 
     out_path = parts.finalize(rows)
-    summary = {"run_id": run_id, "git_commit": git_commit, "seed": seed, "dtype": dtype, "model": adapter.name,
+    return _write_summary_and_log(rows, out_path, p, run_id=run_id, git_commit=git_commit, seed=seed, dtype=dtype,
+                                  model=adapter.name, route_as=route_as, ops=ops, donor_rule=donor_rule,
+                                  ft_rule=None if ft_rule is None else vars(ft_rule), is_git_dirty=is_git_dirty)
+
+
+def _write_summary_and_log(rows: List[Dict[str, Any]], out_path: Any, p: Dict[str, Any], *, run_id: str,
+                           git_commit: str, seed: int, dtype: str, model: str, route_as: str, ops: List[str],
+                           donor_rule: Optional[str], ft_rule: Optional[Dict[str, Any]],
+                           is_git_dirty: Callable[[], bool]) -> int:
+    summary = {"run_id": run_id, "git_commit": git_commit, "seed": seed, "dtype": dtype, "model": model,
                "route_as": route_as, "ops": ops, "donor_rule": donor_rule,
-               "follow_through_rule": None if ft_rule is None else vars(ft_rule),
+               "follow_through_rule": ft_rule,
                **summarize(rows, n_resamples=int(p.get("bootstrap_resamples", 0) or 0), seed=seed)}
     summary_path = Path(out_path).parent / "summary.json"
     summary_path.write_text(json.dumps(_json_safe(summary), indent=2), encoding="utf-8")

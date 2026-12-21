@@ -109,3 +109,19 @@ def test_report_exit_code():
     assert PF.exit_code(rs + [PF.Result("c", PF.FAIL, "f")]) == 1
     text = PF.format_results(rs)
     assert "WARN" in text and "b" in text
+
+
+def test_missing_simlingo_is_a_fail_line_not_a_crash(tmp_path: Path, monkeypatch):
+    """A fresh workstation without third_party/simlingo must get FAIL lines, not a traceback."""
+    monkeypatch.setenv("SIMLINGO_ROOT", str(tmp_path / "no_simlingo"))
+    r = PF.check_templates()
+    assert r.status == PF.FAIL and "SimLingo not found" in r.detail
+    cfg = {"upstream_pins": {"simlingo_commit": "abc"},
+           "causal": {"phase0": {"checkpoint": str(tmp_path / "ckpt"), "sample_csv": str(tmp_path / "s.csv"),
+                                 "data_root": str(tmp_path / "frames"), "results_dir": str(tmp_path / "res")}}}
+    results = PF.run_all(cfg)
+    by_name = {x.name: x for x in results}
+    assert by_name["SimLingo clone"].status == PF.FAIL and "SimLingo not found" in by_name["SimLingo clone"].detail
+    assert by_name["commentary templates"].status == PF.FAIL
+    assert by_name["results dir"].status in (PF.OK, PF.WARN)  # the later checks still ran
+    assert PF.exit_code(results) != 0
