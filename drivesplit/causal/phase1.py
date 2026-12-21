@@ -267,7 +267,7 @@ def run_phase1_frame(
                 continue
             out.append(held(op, prep, edit.text, base_mask, method="donor", label_after=edit.label_after,
                             donor=dn.frame_id))
-        elif op == "ES_SWAP_TP" and getattr(prep, "navigation", None) is not None:  # docs/DECISIONS.md D6a
+        elif op == "ES_SWAP_TP" and getattr(adapter, "route_as", "target_point") == "command":  # DECISIONS D6a
             out += [skipped(op, mode, "route_as=command: the target points are not in the prompt")
                     for mode in ("held", "regen")]
         elif op in ("ES_SWAP_SPEED", "ES_SWAP_TP"):
