@@ -157,7 +157,10 @@ def check_frames(sample_csv: PathLike, data_root: PathLike) -> Result:
 def check_templates(templates_dir: Optional[PathLike] = None) -> Result:
     from drivesplit.causal.labels import default_templates_dir
 
-    d = Path(templates_dir) if templates_dir else default_templates_dir()
+    try:
+        d = Path(templates_dir) if templates_dir else default_templates_dir()
+    except FileNotFoundError as e:
+        return Result("commentary templates", FAIL, str(e))
     need = [d / "commentary_augmented.json", d / "commentary_subsentence.json"]
     missing = [str(p) for p in need if not p.is_file()]
     return Result("commentary templates", FAIL if missing else OK, ", ".join(missing) or str(d))
@@ -204,7 +207,10 @@ def run_all(cfg: Mapping[str, Any]) -> List[Result]:
         results += check_packages(exact_pins(req))
     results.append(check_cuda())
     results.append(check_no_flash_attn())
-    results.append(check_simlingo(simlingo_root(), cfg.get("upstream_pins", {}).get("simlingo_commit", "")))
+    try:
+        results.append(check_simlingo(simlingo_root(), cfg.get("upstream_pins", {}).get("simlingo_commit", "")))
+    except FileNotFoundError as e:  # no checkout yet: report it and run the other checks
+        results.append(Result("SimLingo clone", FAIL, str(e)))
     results += check_checkpoint(p["checkpoint"], p.get("hydra_config"))
     results.append(check_pretrained(p.get("pretrained_dir"),
                                     cfg.get("upstream_pins", {}).get("internvl2_revision", "")))
