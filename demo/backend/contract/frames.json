@@ -1,0 +1,26 @@
+[
+  {
+    "id": "Accident--Town12_Rep0_1000_route0--0000",
+    "scenario": "Accident",
+    "command": 1,
+    "speed": 9.0337,
+    "label": "slow",
+    "thumb_url": "/static/frames/Accident--Town12_Rep0_1000_route0--0000/thumb.jpg"
+  },
+  {
+    "id": "Accident--Town12_Rep0_1024_route0--0168",
+    "scenario": "Accident",
+    "command": 1,
+    "speed": 5.982,
+    "label": "slow",
+    "thumb_url": "/static/frames/Accident--Town12_Rep0_1024_route0--0168/thumb.jpg"
+  },
+  {
+    "id": "HazardAtSideLane--Town12_Rep0_1018_route0--0126",
+    "scenario": "HazardAtSideLane",
+    "command": 1,
+    "speed": 5.5671,
+    "label": "slow",
+    "thumb_url": "/static/frames/HazardAtSideLane--Town12_Rep0_1018_route0--0126/thumb.jpg"
+  }
+]

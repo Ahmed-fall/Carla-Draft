@@ -1,0 +1,8 @@
+{
+  "vit_ms": 412.0,
+  "prefill_ms": 388.5,
+  "decode_ms": 1395.2,
+  "action_ms": 61.3,
+  "total_ms": 2257.0,
+  "source_run": "seed_fake"
+}

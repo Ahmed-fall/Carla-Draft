@@ -1,0 +1,22 @@
+{
+  "job_id": "3f2a9c1d7b40",
+  "status": "done",
+  "prediction": {
+    "commentary": "Maintain the current speed.",
+    "path": [[0.9982, -0.0597], [1.9911, -0.1789], [2.9751, -0.3573], [3.9466, -0.594], [4.9023, -0.8884], [5.8387, -1.2393], [6.7525, -1.6455], [7.6404, -2.1055], [8.4993, -2.6178], [9.326, -3.1804], [10.1176, -3.7914], [10.8713, -4.4485], [11.5845, -5.1496], [12.2545, -5.8919], [12.879, -6.673], [13.4557, -7.4899], [13.9826, -8.3398], [14.4578, -9.2197], [14.8796, -10.1264], [15.2465, -11.0566]],
+    "speed_wps": [[2.2793, -0.3154], [4.4939, -0.9402], [6.6019, -1.8627], [8.5636, -3.0654], [10.3419, -4.5257], [11.9033, -6.2159], [13.2183, -8.1042], [14.262, -10.1548], [15.0148, -12.3292], [15.4625, -14.5863]],
+    "merged_mask": [true, false, false, true, false, true, true, false, false, true, true, true, false, false, true, true, true, false, true, false, false, true, true, false, true, true, true, true, true, true, true, true, false, true, false, false, true, true, true, true, true, true, true, false, true, true, false, false, true, true, false, true, true, true, true, true, true, false, true, true, true, true, false, true, true, true, true, false, true, false, true, false, true, false, true, false, true, true, true, true, false, false, true, true, true, true, true, false, true, true, false, false, true, false, true, true, true, false, true, true, true, false, false, false, true, true, false, true, true, false, true, false, true, true, true, true, true, true, false, true, false, false, true, true, true, false, false, true],
+    "n_tokens_llm": 257,
+    "n_tokens_vit": 2050,
+    "rho_realized": 0.502,
+    "ms_per_frame": 1764.4573,
+    "drift_vs_vanilla": {
+      "ade_p": 0.0183,
+      "fde_p": 0.0492,
+      "ade_w": 0.2324,
+      "fde_w": 0.4154
+    },
+    "source": "seed_fake"
+  },
+  "error": null
+}

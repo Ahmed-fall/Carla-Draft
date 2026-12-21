@@ -1,0 +1,48 @@
+[
+  {
+    "method": "vanilla",
+    "rho": 1.0,
+    "ade_p": 0.0,
+    "fde_p": 0.0,
+    "sr_speed": 0.8881,
+    "cis": 0.3479,
+    "rho_negate": 0.4467,
+    "flagged": false,
+    "n_frames": 200,
+    "ci95": {
+      "ade_p": [0.0, 0.0]
+    },
+    "status": "done",
+    "source_run": "seed_fake"
+  },
+  {
+    "method": "apt",
+    "rho": 0.7,
+    "ade_p": 0.21,
+    "fde_p": 0.441,
+    "sr_speed": 0.6857,
+    "cis": 0.2974,
+    "rho_negate": 0.6899,
+    "flagged": false,
+    "n_frames": 200,
+    "ci95": {
+      "ade_p": [0.168, 0.252]
+    },
+    "status": "done",
+    "source_run": "seed_fake"
+  },
+  {
+    "method": "tome",
+    "rho": 0.35,
+    "ade_p": null,
+    "fde_p": null,
+    "sr_speed": null,
+    "cis": null,
+    "rho_negate": null,
+    "flagged": false,
+    "n_frames": 0,
+    "ci95": null,
+    "status": "pending",
+    "source_run": null
+  }
+]
