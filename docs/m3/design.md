@@ -80,9 +80,9 @@ are a valid starting point. This is a message for M2 (below), not a change to M2
 
 Under M2's quadtree (`selection.py`) a budget rho <= 1 merges 2 x 2 groups of 28 px tokens into one
 56 px token. With N = 128 super regions, realised `rho = (N + 3 n_kept) / 512`, lattice step 3/512.
-The policy decides keep / merge per region (Bernoulli). `geometry.kept_for_budget` reproduces M2's
-lattice rule; it agrees with M5's `merge_count` at 0.35 / 0.5 / 0.7 / 0.85 and within one block
-elsewhere. `token_assembly.assemble_from_keep_mask` emits tokens in M2's order and metadata; for the
+The policy decides keep / merge per region (Bernoulli). `geometry.kept_for_budget` is
+`n_regions - drivesplit.budget.merge_count(...)`, the single budget rule every member uses
+(DECISIONS D5c): rho = 0.85 / 0.70 / 0.50 / 0.35 gives 434 / 359 / 257 / 179 LLM tokens. `token_assembly.assemble_from_keep_mask` emits tokens in M2's order and metadata; for the
 same mask it equals M2's `select_multiscale_quadtree` bit for bit at k = 0, 1, 37, 90, 128 (checked
 against the `m2-patchifier` branch; the test runs automatically once that branch is merged).
 
@@ -193,22 +193,45 @@ APT by 10.3-10.6 points (CI lower bound > 8 on every seed). Real SimLingo: pendi
   frame-bootstrap 95 % CI (10,000 resamples); paired bootstrap for policy minus baseline.
 * Waypoint drift: ADE / FDE of path (`q_p`, 20 points) and speed waypoints (`q_w`, 10 points) against
   dense SimLingo on the same frame, mean with bootstrap CI, per method and rho.
-* Baselines at matched budget: uniform (bit-reversed Morton order), APT entropy (grey-level, 16 bins as
-  `calibration.baselines.apt_entropy_bins`), random, prior-only.
+* Baselines at matched budget: uniform (bit-reversed Morton order), APT (M4's canonical rule,
+  DECISIONS D5b: `calibration.reduction.block_entropy` on the ViT tiles with
+  `calibration.baselines.apt_entropy_bins` bins, the `merge_count` lowest-entropy blocks merged, ties
+  to the lower tile-major index; `baselines.apt_keep` equals `apt_reduce`'s merge mask exactly),
+  random, prior-only.
+
+### D.13 Pre-ViT backend and region encoder (FU-3 / FU-4) [Verified on CPU]
+
+* `drivesplit/vision/previt_backend.py::build_backend(base=, cfg=, checkpoint_path=)` is the factory
+  for `calibration.final.split_backend_factory`. Its `select_mask` runs the policy in `exact` mode and
+  returns M4's `merged_mask` (bool `(128,)`, tile-major, True = merged, exactly `merge_count` True).
+  `command=None` is route-only SPLIT (command id 0, route prior through the target points); otherwise
+  the command prior at SimLingo's prompt distance `int(|tp|)`. Ranking is a stable sort on CPU, so the
+  mask does not depend on `frame_id`, `seed` or `salt`. `encode` calls M2's
+  `sparse_encoder.encode_previt` (DECISIONS section 2.4) and raises `NotImplementedError` until it lands.
+* Region encoder `coarse28_mean`: per region, the mean of its four `E_c` tokens
+  (`patch_embedding(avg_pool2d(x, 2))` + 2 x 2 pooled positions), i.e. the exact tokens the pre-ViT
+  encoder feeds the ViT for a merged region. Frozen, rebuilt from SimLingo, never saved in the
+  checkpoint. It replaces `m2_internvit`.
+* The final policy is trained and evaluated through M4's `DriveSplitAdapter` with this backend;
+  `m5_bridge` (post-ViT averaging) remains as one ablation row.
+* Tests: `tests/policy/test_fu4_previt.py` (APT equals `apt_reduce` on the whole lattice, E_c checked
+  against the DECISIONS formula, mask contract, conditioning, and an end-to-end run through
+  `build_m4_adapter("drivesplit" | "split_route_only")` on M5's tiny SimLingo).
 
 ## Messages to teammates
 
 * **M2:** your `SplitDecisionHead` is permutation-equivariant over regions (D.3). M3 wraps it without
   editing your file and loads your warm-started weights unchanged; if you change the head, keep
-  `in_proj`, `cond_mlp`, `cross_attn`, `out_head`. M3 needs your 56 px embedder
-  (`forward_patch_embeds(patch_size=56)`) for `policy.encoder=m2_internvit`. Merge check (M2 branch
+  `in_proj`, `cond_mlp`, `cross_attn`, `out_head`. Per DECISIONS D1 the policy now reads
+  `coarse28_mean` (the `E_c` tokens of section 2.4), so it no longer needs your 56 px embedder; FU-3
+  needs your `encode_previt`, which `previt_backend.encode` calls. Merge check (M2 branch
   `vision/` copied onto the M3 branch, CPU): M3's tests pass, M3's token assembly equals your
   `select_multiscale_quadtree` bit for bit, and `check_interface.py` passes with `drivesplit` on your
   `MultiScaleSplitVision`. Unrelated to M3: `tests/test_m2_multiscale_embeddings.py::
   test_dense_14_path_matches_original_and_reference` fails on your own branch too (the fake vision
   model in the test has no `.encoder`).
-* **M4:** the APT selector in `policy/baselines.py` is a selection-level control with your bin count;
-  your APT vision module remains the reference baseline.
+* **M4:** the APT selector in `policy/baselines.py` now calls your `block_entropy` and reproduces
+  `apt_reduce`'s merge mask exactly (D5b); M3's own entropy copy is deleted.
 * **M5:** `m5_bridge.m5_cell_adapter_factory(policy)` plugs the policy into `run_grid.main`; `free_mask`
   re-runs the policy on the intervened input. Adding `"m3_policy"` to `grid.MODELS` would label rows
   properly (one-line change on your side).

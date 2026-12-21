@@ -63,8 +63,8 @@ done
 Resumable: rerun the same command after an interruption. Outputs in `results/m3_ppo_s<seed>/`.
 Defaults come from `config.yaml: policy` (dual mode, eta, clip chosen in
 `docs/m3/verification/dual_tuning.md`; the raw JSON is regenerated with
-`python scripts/m3_tune_dual.py --out docs/m3/verification/dual_tuning.json --updates 120` and is not tracked). After M2's branch is merged, switch the encoder to
-SimLingo's own 56 px InternViT patch embedding with `policy.encoder=m2_internvit`.
+`python scripts/m3_tune_dual.py --out docs/m3/verification/dual_tuning.json --updates 120` and is not tracked). For the final policy use
+`policy.encoder=coarse28_mean` (SimLingo's own InternViT `E_c` tokens, DECISIONS D1 / FU-4).
 
 ## 5. Evaluation (held-out routes)
 
@@ -86,8 +86,8 @@ from drivesplit.causal import run_grid
 from drivesplit.policy.checkpoint import load_checkpoint
 from drivesplit.policy.m5_bridge import m5_cell_adapter_factory
 
-# pixel_stats encoder: no SimLingo weights needed. For policy.encoder=m2_internvit pass
-# simlingo_model=<loaded SimLingo DrivingModel> so the frozen 56 px patch embedding is rebuilt.
+# pixel_stats encoder: no SimLingo weights needed. For policy.encoder=coarse28_mean pass
+# simlingo_model=<loaded SimLingo DrivingModel> so the frozen patch embedding is rebuilt.
 policy, _ = load_checkpoint("results/m3_ppo_s42/policy.pt", map_location="cuda")
 run_grid.main(["causal.grid.grid_id=m3policy_s42", "causal.phase0.route_as=command"],
               cell_adapter_factory=m5_cell_adapter_factory(policy.cuda()))
@@ -103,3 +103,19 @@ stays `random_split`; use a `grid_id` starting with `m3policy` so rows are not m
 `tests/policy/test_token_assembly.py::test_equals_m2_selection_when_available` starts running and
 must pass, and `patchifier.use_pretrained_sparse_encoder=true policy.decision_mode=exact` runs the
 policy's tokens through M2's sparse InternViT path.
+
+## 8. Pre-ViT backend for M4's final comparison (FU-3, issue #11)
+
+```yaml
+# config.yaml
+vision:
+  checkpoint_path: results/m3_ppo_s42/policy.pt         # trained with policy.encoder=coarse28_mean
+calibration:
+  final:
+    split_backend_factory: "drivesplit.vision.previt_backend:build_backend"
+```
+
+M4's `run_m4` then builds `drivesplit`, `split_route_only` and `drivesplit+logbias` through
+`DriveSplitAdapter`. `select_mask` works on its own; `encode` needs M2's
+`drivesplit.vision.sparse_encoder.encode_previt`. Until that lands the dense gate fails with a
+`NotImplementedError` naming it.
