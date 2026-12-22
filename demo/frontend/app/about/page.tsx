@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Team } from "@/components/story/status";
+import { Team } from "@/components/story/team";
 import { DATA_LICENCE, REPO, REPORT } from "@/lib/content";
 
 export const metadata: Metadata = { title: "About", description: "What DriveSPLIT is, how its pipeline works, what it can’t claim yet, and who built it." };
