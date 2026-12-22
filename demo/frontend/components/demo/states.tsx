@@ -17,7 +17,7 @@ export function DataNotice() {
       <p className="wrap-app flex items-start gap-2 py-2 text-ui">
         <Icon className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden />
         <span>
-          <strong className="font-semibold">{src === "offline" ? "The demo API isn&apos;t answering. Showing the bundled copy." : "Simulated data."}</strong>{" "}
+          <strong className="font-semibold">{src === "offline" ? "The demo API isn’t answering. Showing the bundled copy." : "Simulated data."}</strong>{" "}
           <span className="text-ink-2">These frames and numbers are generated to exercise the demo. They aren&apos;t model results; measured ones are on the Results page.</span>
         </span>
       </p>
