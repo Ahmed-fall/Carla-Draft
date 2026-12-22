@@ -13,7 +13,6 @@ export type Part = {
   kind: Kind;
   /** Short lines inside the box. The splitter and the encoder show measured numbers instead. */
   lines: string[];
-  owner?: string;
   text: string;
   /** Parts this one works with. They stay lit while it is selected. */
   with: PartId[];
@@ -22,18 +21,18 @@ export type Part = {
 export const PARTS: Record<PartId, Part> = {
   camera: { name: "Front camera", kind: "base", lines: ["1024 × 512 pixels"], with: ["splitter"], text: "One camera, no map and no lidar. The bottom 153 rows only show the car’s own bonnet, so they’re cropped. The rest becomes two 448-pixel tiles." },
   route: { name: "Speed and route", kind: "base", lines: ["Command and", "two target points"], with: ["policy", "prompt"], text: "The car’s speed, the navigation command and the next two target points. Every method gets exactly these, through one shared interface." },
-  splitter: { name: "Patch splitter", kind: "ours", owner: "M2", lines: [], with: ["camera", "policy", "encoder"], text: "Cuts the picture into large and small patches before the encoder runs. The drawing is one real selection: orange cells keep four 14-pixel patches, empty ones use a single 28-pixel patch." },
-  policy: { name: "Budget policy", kind: "ours", owner: "M3", lines: ["Picks the blocks that", "keep their detail"], with: ["route", "splitter"], text: "Chooses where detail is worth its cost, from the budget, the speed and the command. Trained with PPO on synthetic scenes, it stays within 1.6% of the budget it’s given." },
+  splitter: { name: "Patch splitter", kind: "ours", lines: [], with: ["camera", "policy", "encoder"], text: "Cuts the picture into large and small patches before the encoder runs. The drawing is one real selection: orange cells keep four 14-pixel patches, empty ones use a single 28-pixel patch." },
+  policy: { name: "Budget policy", kind: "ours", lines: ["Picks the blocks that", "keep their detail"], with: ["route", "splitter"], text: "Chooses where detail is worth its cost, from the budget, the speed and the command. Trained with PPO on synthetic scenes, it stays within 1.6% of the budget it’s given." },
   encoder: { name: "Vision encoder", kind: "base", lines: [], with: ["splitter", "llm"], text: "InternViT-300M turns patches into features, one tile at a time. At a 35% budget it takes 26 ms instead of 146. Measured on 100 frames, Tesla T4." },
   prompt: { name: "Prompt", kind: "base", lines: ["Speed and route,", "as a sentence"], with: ["route", "llm"], text: "“Current speed: 9.0 m/s. Command: follow the road. What should the ego do next?” The model reads its speed and route as plain text." },
   llm: { name: "Language model", kind: "base", lines: ["512 image tokens"], with: ["encoder", "prompt", "words", "plan"], text: "Qwen2-0.5B reads the image tokens and the prompt, writes one sentence, then plans. It keeps no cache, so every new word rereads the whole sequence." },
   words: { name: "Commentary", kind: "base", lines: ["One sentence, first"], with: ["llm", "plan"], text: "The model says what it’s about to do before it plans. Our audit found that the sentence explains the plan but hardly changes it." },
   plan: { name: "The plan", kind: "base", lines: ["20 path points,", "10 speed waypoints"], with: ["llm", "words"], text: "Twenty path points to steer along, and ten waypoints, a quarter of a second apart, that set the speed." },
-  latency: { name: "Latency wrapper", kind: "rig", owner: "M1", lines: ["Delays each command", "by the model’s time"], with: ["plan"], text: "Holds each driving command back by as many 50 ms ticks as the model took to answer, so a slow model acts late. It comes with a junction suite and the driving metrics, all unit-tested." },
-  baselines: { name: "Baselines", kind: "rig", owner: "M4", lines: ["Other methods at", "the same budget"], with: ["encoder", "llm", "plan"], text: "APT, LoFi, ToMe and random merging cut tokens after the encoder, on the same 20 junction frames at the same budgets. At half the tokens the path moves by 5 to 12 cm." },
-  probe: { name: "Interventions", kind: "rig", owner: "M5", lines: ["Change one input,", "watch the plan"], with: ["camera", "prompt", "words", "plan"], text: "Blanks the camera, swaps the speed or the command, rewrites the sentence, and measures how far the plan moves. Run on 100 frames, it shows what the model really listens to." },
-  profiler: { name: "Profiler", kind: "rig", owner: "M6", lines: ["Every stage timed", "on 10,000 frames"], with: ["encoder", "llm"], text: "Times each stage of SimLingo on the GPU over 10,000 frames, with confidence intervals." },
-  site: { name: "This demo", kind: "rig", owner: "M3, M4", lines: ["A database, an API", "and this site"], with: ["baselines", "probe"], text: "Predictions and interventions sit in a small database, and an API serves them to these pages. Nothing here waits for a GPU." },
+  latency: { name: "Latency wrapper", kind: "rig", lines: ["Delays each command", "by the model’s time"], with: ["plan"], text: "Holds each driving command back by as many 50 ms ticks as the model took to answer, so a slow model acts late. It comes with a junction suite and the driving metrics, all unit-tested." },
+  baselines: { name: "Baselines", kind: "rig", lines: ["Other methods at", "the same budget"], with: ["encoder", "llm", "plan"], text: "APT, LoFi, ToMe and random merging cut tokens after the encoder, on the same 20 junction frames at the same budgets. At half the tokens the path moves by 5 to 12 cm." },
+  probe: { name: "Interventions", kind: "rig", lines: ["Change one input,", "watch the plan"], with: ["camera", "prompt", "words", "plan"], text: "Blanks the camera, swaps the speed or the command, rewrites the sentence, and measures how far the plan moves. Run on 100 frames, it shows what the model really listens to." },
+  profiler: { name: "Profiler", kind: "rig", lines: ["Every stage timed", "on 10,000 frames"], with: ["encoder", "llm"], text: "Times each stage of SimLingo on the GPU over 10,000 frames, with confidence intervals." },
+  site: { name: "This demo", kind: "rig", lines: ["A database, an API", "and this site"], with: ["baselines", "probe"], text: "Predictions and interventions sit in a small database, and an API serves them to these pages. Nothing here waits for a GPU." },
 };
 export const ORDER = Object.keys(PARTS) as PartId[];
 
