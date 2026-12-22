@@ -20,7 +20,7 @@ if str(HERE) not in sys.path:
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from sqlmodel import Session, SQLModel, select  # noqa: E402
+from sqlmodel import Session, SQLModel  # noqa: E402
 
 from app.db import init_db, make_engine, refresh_availability  # noqa: E402
 from app.models import Frame, Metric, Overlay, Profile, Run, frame_slug, norm_rho, static_urls  # noqa: E402
@@ -39,7 +39,8 @@ def _parse_profile_md(path: Path) -> dict | None:
     if not path.exists():
         return None
     text = path.read_text(encoding="utf-8", errors="ignore")
-    # Parse known M6 Phase 0 table row: | vanilla-simlingo (aefd3794) | Tesla T4 | 10000 | 179.901 | 2281.291 | 7.886 | 2187.319 | 3685.453 | 0.434 |
+    # Parse known M6 Phase 0 table row (vanilla-simlingo aefd3794):
+    # | run | gpu | frames | vision | gpu_total | vision_share | p50 | p95 | wall_fps |
     for line in text.splitlines():
         line = line.strip()
         if line.startswith("| vanilla-simlingo") and "aefd3794" in line:
@@ -49,8 +50,18 @@ def _parse_profile_md(path: Path) -> dict | None:
                 try:
                     vit = float(parts[3])
                     total = float(parts[4])
-                    # decode/prefill/action breakdown not in this table; keep unknown as 0.0 but record source.
-                    return {"vit_ms": vit, "prefill_ms": None, "decode_ms": None, "action_ms": None, "total_ms": total, "source_note": "M6 phase0_10000_profiling.md table (prefill/decode/action not split in source doc)"}
+                    # decode/prefill/action breakdown not in this table; keep unknown (None).
+                    return {
+                        "vit_ms": vit,
+                        "prefill_ms": None,
+                        "decode_ms": None,
+                        "action_ms": None,
+                        "total_ms": total,
+                        "source_note": (
+                            "M6 phase0_10000_profiling.md table "
+                            "(prefill/decode/action not split in source doc)"
+                        ),
+                    }
                 except Exception:
                     return None
     return None
@@ -103,14 +114,24 @@ def main() -> int:
     source_commit = sel.get("source_git_commit") or (ovl.get("source_git_commit") or "")
     run_id = "issue21_assets"
     with Session(engine) as s:
-        s.add(Run(run_id=run_id, git_commit=source_commit, source="import_issue21_assets", params={
-            "frame_manifest": str(args.frame_manifest),
-            "image_manifest": str(args.image_manifest),
-            "overlay_manifest": str(args.overlay_manifest),
-            "metrics": str(args.metrics),
-            "m6_profiling": str(args.m6_profiling),
-            "note": "Real Issue #21 assets. Predictions/interventions not fabricated; per-method grid metrics may be pending.",
-        }))
+        s.add(
+            Run(
+                run_id=run_id,
+                git_commit=source_commit,
+                source="import_issue21_assets",
+                params={
+                    "frame_manifest": str(args.frame_manifest),
+                    "image_manifest": str(args.image_manifest),
+                    "overlay_manifest": str(args.overlay_manifest),
+                    "metrics": str(args.metrics),
+                    "m6_profiling": str(args.m6_profiling),
+                    "note": (
+                        "Real Issue #21 assets. Predictions/interventions not fabricated; "
+                        "per-method grid metrics may be pending."
+                    ),
+                },
+            )
+        )
         s.commit()
 
         for f in frames:
@@ -181,10 +202,26 @@ def main() -> int:
 
         # metrics: no fabricated per-method ADE/FDE grid available for these 40 frames.
         # Keep explicit pending rows for key methods/rhos so UI can show pending state.
-        for method, rhos in [("vanilla",[1.0]),("random_split",[0.7,0.5,0.35]),("apt",[0.7,0.5,0.35]),("lofi",[0.7,0.5,0.35]),("tome",[0.7,0.5,0.35]),("drivesplit",[0.7,0.5,0.35])]:
+        method_rhos = [
+            ("vanilla", [1.0]),
+            ("random_split", [0.7, 0.5, 0.35]),
+            ("apt", [0.7, 0.5, 0.35]),
+            ("lofi", [0.7, 0.5, 0.35]),
+            ("tome", [0.7, 0.5, 0.35]),
+            ("drivesplit", [0.7, 0.5, 0.35]),
+        ]
+        for method, rhos in method_rhos:
             for rho in rhos:
-                s.merge(Metric(method=method, rho=norm_rho(rho), status="pending", n_frames=len(frames), source_run=run_id,
-                               flagged=False))
+                s.merge(
+                    Metric(
+                        method=method,
+                        rho=norm_rho(rho),
+                        status="pending",
+                        n_frames=len(frames),
+                        source_run=run_id,
+                        flagged=False,
+                    )
+                )
 
         prof = _parse_profile_md(args.m6_profiling)
         if prof:
@@ -195,10 +232,28 @@ def main() -> int:
     refresh_availability(engine)
     # report
     import sqlite3
-    con=sqlite3.connect(str(args.db))
-    tables={t:con.execute(f"select count(*) from {t}").fetchone()[0] for t in ["frames","overlays","metrics","profile","predictions","interventions","methods","runs"]}
+    con = sqlite3.connect(str(args.db))
+    table_names = [
+        "frames",
+        "overlays",
+        "metrics",
+        "profile",
+        "predictions",
+        "interventions",
+        "methods",
+        "runs",
+    ]
+    tables = {
+        t: con.execute(f"select count(*) from {t}").fetchone()[0]
+        for t in table_names
+    }
     con.close()
-    print(json.dumps({"db": str(args.db), "static_dir": str(args.static_dir), "tables": tables}, indent=2))
+    print(
+        json.dumps(
+            {"db": str(args.db), "static_dir": str(args.static_dir), "tables": tables},
+            indent=2,
+        )
+    )
     return 0
 
 

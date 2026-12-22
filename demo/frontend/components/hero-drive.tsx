@@ -254,7 +254,7 @@ export function HeroDrive() {
               ))}
             </div>
           </div>
-          <p className="mt-3 text-caption text-ink-2">Drawn live in your browser to show the idea. It isn't the trained policy.</p>
+          <p className="mt-3 text-caption text-ink-2">Drawn live in your browser to show the idea. It isn&apos;t the trained policy.</p>
         </div>
       </div>
     </section>

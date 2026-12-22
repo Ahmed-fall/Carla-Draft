@@ -28,7 +28,7 @@ export default function About() {
   return (
     <div className="wrap pb-24">
       <div className="grid gap-8 pt-12 pb-16 md:grid-cols-[1.2fr_1fr] md:gap-16 md:pt-20">
-        <h1 className="text-headline font-bold">A driving model should look where it's going, and prove it.</h1>
+        <h1 className="text-headline font-bold">A driving model should look where it&apos;s going, and prove it.</h1>
         <div className="grid gap-4 text-ink-2">
           <p>SimLingo drives from one camera and explains itself in words. It treats every part of the image alike, and that makes it slow.</p>
           <p>DriveSPLIT asks two questions. Can it look harder at less? And when it does, does it still use the camera and the command, or does it guess from its own speed?</p>

@@ -57,7 +57,6 @@ export function Viewer({ id }: { id: string }) {
   const b = base.data;
   const speeds = p && b ? { now: impliedSpeed(p.speed_wps), base: impliedSpeed(b.speed_wps) } : null;
   const predMissing = isMissing(pred.error) || isMissing(base.error);
-  const predLoading = !predMissing && (!p || (!vanilla && !b));
   const layers: { label: string; on: boolean; toggle: Record<string, string | null> }[] = [
     { label: "Token blocks", on: on.blocks, toggle: { blocks: on.blocks ? "0" : null } },
     { label: "Planned path", on: on.path, toggle: { path: on.path ? null : "1" } },
@@ -180,7 +179,7 @@ export function Viewer({ id }: { id: string }) {
           </section>
 
           <section aria-labelledby="words" className="md:col-span-2 xl:col-span-1">
-            <h2 id="words" className="mb-3 text-title font-semibold">What it's asked and what it says</h2>
+            <h2 id="words" className="mb-3 text-title font-semibold">What it&apos;s asked and what it says</h2>
             <div role="group" aria-label="Navigation in the prompt" className="seg">
               <button type="button" aria-pressed={prompt === "target"} onClick={() => setPrompt("target")}>Target points</button>
               <button type="button" aria-pressed={prompt === "command"} onClick={() => setPrompt("command")}>Command</button>

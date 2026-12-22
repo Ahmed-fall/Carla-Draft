@@ -96,7 +96,7 @@ export function DemoDb() {
       )}
       {pending.length > 0 && (
         <p className="text-ui text-ink-2 lg:col-span-2">
-          Still pending: {pending.map((m) => `${METHODS[m.method]?.short ?? m.method} at ${pct(m.rho)}`).join(", ")}, and DriveSPLIT, which isn't trained yet.
+          Still pending: {pending.map((m) => `${METHODS[m.method]?.short ?? m.method} at ${pct(m.rho)}`).join(", ")}, and DriveSPLIT, which isn&apos;t trained yet.
         </p>
       )}
       {svgs && svgs.length > 0 && (
