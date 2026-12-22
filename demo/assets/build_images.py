@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
@@ -12,8 +11,20 @@ if __package__ in {None, ""}:
     if str(_repo_root) not in sys.path:
         sys.path.insert(0, str(_repo_root))
 
-from demo.assets.common import ensure_dir, git_commit, load_json, repo_root, relative_static_path, sha256_file, utc_now_iso, write_json_atomic
-from demo.assets.frame_extraction import extract_members, member_paths_for, normalize_rgb_member_path
+from demo.assets.common import (
+    ensure_dir,
+    git_commit,
+    load_json,
+    relative_static_path,
+    repo_root,
+    sha256_file,
+    utc_now_iso,
+    write_json_atomic,
+)
+from demo.assets.frame_extraction import (
+    extract_members,
+    normalize_rgb_member_path,
+)
 from demo.assets.simlingo_preprocess import make_thumbnail, preprocess_camera_image
 
 
