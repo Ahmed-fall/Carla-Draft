@@ -8,12 +8,14 @@ import { project, roadPoint, type Camera, type Pt } from "./geometry.ts";
 
 export type Box = { x: number; y: number; w: number; h: number; weight: number };
 export type Actor =
-  | { kind: "car"; s: number; lat: number; color: string; oncoming?: boolean }
+  | { kind: "car"; s: number; lat: number; color: string; oncoming?: boolean; leads?: boolean }
   | { kind: "person"; s: number; lat: number; stride: number }
   | { kind: "light"; s: number; lat: number; state: "red" | "green" }
   | { kind: "cones"; s: number; lat: number };
 export type Prop = { kind: "tree" | "house" | "tower" | "lamp"; s: number; lat: number; w: number; d: number; h: number; tone: number };
-export type World = { k: number; travelled: number; props: Prop[]; actors: Actor[]; horizonShift: number };
+/** Where the car is on the road: metres right of its lane's centre, angle to the road, and total turn since the first frame. */
+export type Ego = { lat: number; yaw: number; heading: number };
+export type World = { k: number; travelled: number; props: Prop[]; actors: Actor[]; horizonShift: number; ego?: Ego };
 
 type Palette = {
   sky: [string, string]; hills: string; ground: string; verge: string; road: string; paint: string;
@@ -86,9 +88,12 @@ function poly(ctx: Ctx, pts: (Pt | null)[], fill: string) {
 export function drawScene(ctx: Ctx, cam: Camera, world: World, night: boolean) {
   const p = palette(night);
   const { k, travelled } = world;
+  const ego = world.ego ?? { lat: 0, yaw: 0, heading: 0 };
+  const [cos, sin] = [Math.cos(ego.yaw), Math.sin(ego.yaw)];
   const at = (s: number, lat: number, z = 0) => {
     const [x, y] = roadPoint(k, s, lat);
-    return project(cam, x, y, z);
+    const side = y - ego.lat;
+    return project(cam, x * cos + side * sin, side * cos - x * sin, z);
   };
   // On a tight bend the arc would turn back on itself; stop before it does.
   const reach = Math.min(150, Math.abs(k) > 1e-5 ? 1.35 / Math.abs(k) : 150);
@@ -104,9 +109,11 @@ export function drawScene(ctx: Ctx, cam: Camera, world: World, night: boolean) {
   ctx.moveTo(0, cy + 1);
   const shift = world.horizonShift;
   for (let i = 0; i <= 48; i++) {
-    const x = i / 48;
+    const u = i / 48;
+    // Far hills only move when the car turns.
+    const x = u + (ego.heading * cam.f) / w;
     const y = Math.sin(x * 7 + shift) * 0.3 + Math.sin(x * 17 + shift * 1.7) * 0.18 + 0.62;
-    ctx.lineTo(x * w, cy - y * h * 0.055);
+    ctx.lineTo(u * w, cy - y * h * 0.055);
   }
   ctx.lineTo(w, cy + 1);
   ctx.fill();
@@ -211,6 +218,15 @@ export function drawScene(ctx: Ctx, cam: Camera, world: World, night: boolean) {
       poly(ctx, [at(a.s - 0.2, a.lat - 1.05), at(a.s - 0.2, a.lat + 1.05), at(a.s + 4.5, a.lat + 1.05), at(a.s + 4.5, a.lat - 1.05)], "rgb(8 12 18 / .35)");
       box(a.s, a.lat, 1.9, 4.3, 0.28, 0.95, a.color, shade);
       box(a.s + 0.7, a.lat, 1.65, 2.4, 0.95, 1.5, p.glass, shade);
+      if (a.s < 9 && Math.abs(a.lat) > 1) {
+        // Close by, the side fills the windscreen: give it windows and wheels.
+        const face = (l: number) => a.lat - Math.sign(a.lat) * l;
+        const pane = (s0: number, s1: number, l: number, z0: number, z1: number, fill: string) =>
+          poly(ctx, [at(a.s + s0, face(l), z0), at(a.s + s1, face(l), z0), at(a.s + s1, face(l), z1), at(a.s + s0, face(l), z1)], fill);
+        pane(0.85, 1.8, 0.83, 1.02, 1.4, p.glass);
+        pane(1.95, 2.95, 0.83, 1.02, 1.4, p.glass);
+        for (const w of [0.55, 3.05]) pane(w, w + 0.7, 0.96, 0.02, 0.6, p.bonnet);
+      }
       const lamp = a.oncoming ? (night ? "#fff3cf" : "#f6f0dc") : "#d8322b";
       for (const e of [-0.78, 0.46]) poly(ctx, [at(a.s - 0.01, a.lat + e, 0.66), at(a.s - 0.01, a.lat + e + 0.32, 0.66), at(a.s - 0.01, a.lat + e + 0.32, 0.84), at(a.s - 0.01, a.lat + e, 0.84)], lamp);
       return;
@@ -266,7 +282,7 @@ export function drawScene(ctx: Ctx, cam: Camera, world: World, night: boolean) {
     const s = ((((o.s - travelled) % LOOP) + LOOP) % LOOP) - 12;
     if (s < reach && s + o.d > 0.3) items.push({ s, draw: () => drawProp(o, s) });
   }
-  for (const a of world.actors) if (a.s > 0 && a.s < reach) items.push({ s: a.s, draw: () => drawActor(a) });
+  for (const a of world.actors) if (a.s > (a.kind === "car" ? -1.2 : 0) && a.s < reach) items.push({ s: a.s, draw: () => drawActor(a) });
   items.sort((a, b) => b.s - a.s).forEach((i) => i.draw());
 }
 
@@ -318,18 +334,21 @@ export function corridor(cam: Camera, k: number) {
 }
 
 /** A fixed scene for one simulated demo frame, matched to its command, decision label and scenario. */
-export function worldForFrame(f: { id: string; label: string; scenario: string; k: number }): World {
+export function worldForFrame(f: { id: string; label: string; scenario: string; k: number; speed?: number; command?: number }): World {
   const seed = hash(f.id);
   const r = rng(seed);
   const actors: Actor[] = [];
   const cars = ["#b8bfc6", "#2f5d8c", "#a63a32", "#d9d4c7"];
   const color = cars[Math.floor(r() * cars.length)];
   if (f.label === "stop") actors.push({ kind: "car", s: 7.5, lat: 0, color });
-  if (f.label === "slow" || f.scenario === "PedestrianCrossing") actors.push({ kind: "person", s: 14, lat: -1.5 + r() * 3, stride: 1 });
-  if (f.label === "keep") actors.push({ kind: "car", s: 26, lat: 0, color });
+  // The crossing sits past the end of the 2.5 s plan, so playing the plan never reaches the person on it.
+  const crossing = f.label === "slow" || f.scenario === "PedestrianCrossing";
+  if (crossing) actors.push({ kind: "person", s: Math.max(14, (f.speed ?? 0) * 2.7 + 5), lat: -1.5 + r() * 3, stride: 1 });
+  if (f.label === "keep" && !crossing) actors.push({ kind: "car", s: 26, lat: 0, color, leads: true });
   if (/Obstacle|Accident/.test(f.scenario)) actors.push({ kind: "cones", s: 11, lat: 4.6 });
   if (/Parked|Hazard/.test(f.scenario)) actors.push({ kind: "car", s: 15, lat: 4.4, color: cars[(seed >> 3) % 4] });
   if (/Junction|Emergency/.test(f.scenario)) actors.push({ kind: "light", s: 24, lat: 6.4, state: f.label === "accel" ? "green" : "red" });
-  if (r() > 0.45) actors.push({ kind: "car", s: 18 + r() * 20, lat: -3.5, color: cars[(seed >> 5) % 4], oncoming: true });
+  // No oncoming traffic in the lane a "change lane left" frame moves into.
+  if (r() > 0.45 && f.command !== 5) actors.push({ kind: "car", s: 18 + r() * 20, lat: -3.5, color: cars[(seed >> 5) % 4], oncoming: true });
   return { k: f.k, travelled: r() * LOOP, props: makeProps(seed), actors, horizonShift: r() * 6 };
 }
