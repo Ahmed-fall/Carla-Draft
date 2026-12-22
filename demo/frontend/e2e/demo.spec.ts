@@ -131,3 +131,23 @@ test("reads from the API when there is one", async ({ page }) => {
   await expect(tokens(page)).toContainText("257");
   await expect(page.getByText("isn’t answering")).toHaveCount(0);
 });
+
+test("the camera and the map play one drive", async ({ page }) => {
+  await page.goto("/explore");
+  await page.locator('a[href^="/frame/"]').first().click();
+  const stage = page.getByTestId("stage");
+  const picture = stage.locator("canvas");
+  await expect(page.getByTestId("mask")).toBeVisible();
+  const map = page.getByRole("img", { name: /^Plan from above/ }).locator("g[transform^=translate]").last();
+  const [still, parked] = [await picture.screenshot(), await map.getAttribute("transform")];
+  // The button on the map starts both.
+  await page.getByRole("button", { name: "Drive it" }).last().click();
+  await expect(stage).toHaveAttribute("data-playing", "true");
+  await expect(stage).toBeInViewport({ ratio: 0.7 });
+  await expect(page.getByTestId("drive-path")).toBeVisible();
+  await expect.poll(() => map.getAttribute("transform")).not.toBe(parked);
+  expect((await picture.screenshot()).equals(still)).toBe(false);
+  await expect(stage).toHaveAttribute("data-playing", "false", { timeout: 8000 });
+  await expect.poll(() => map.getAttribute("transform")).toBe(parked);
+  await expect(page.getByTestId("drive-path")).toHaveCount(0);
+});
