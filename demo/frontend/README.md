@@ -28,7 +28,7 @@ real `demo/data/demo.db`.
 
 | Route | What it shows | State kept in the URL |
 |---|---|---|
-| `/` | The story: live quadtree, latency, pipeline, audit, status | |
+| `/` | The story: live quadtree, latency, pipeline, audit, system architecture | |
 | `/explore` | The 40 frames, with filters | `q`, `command`, `label`, `scenario` |
 | `/frame/[id]` | Token blocks on the image, plan from above, prompt and commentary | `method`, `rho`, `blocks`, `path`, `crop` |
 | `/compare/[id]` | Two to four methods at one budget, with a shared pointer | `m`, `rho` |

@@ -13,9 +13,16 @@ next to ``rgb/`` (``team_code/data_agent.py`` L438, ``get_bounding_boxes`` L473+
 ``position`` is the actor origin relative to the ego origin in the ego frame (x forward, y right,
 z up; ``transfuser_utils.get_relative_transform``). Boxes are projected with SimLingo's own label
 convention (bottom-anchored, ``language_labels/utils.py::project_all_corners``), except walkers,
-whose CARLA origin is the box centre (design.md D.8). Projection accuracy for light actors is
-approximate (their CARLA box has an offset that is not saved); ``scripts/m3_visualize_prior.py``
-overlays the boxes on real frames so this can be checked on the workstation.
+whose CARLA origin is the box centre, and traffic lights (design.md D.8).
+
+Traffic lights: the data agent saves the actor origin (the pole's foot) and ``bounding_box.extent``
+but not ``bounding_box.location``. Bottom-anchored, the box therefore covers the pole from the ground
+up to ``2 * extent_z`` and the light head sits just above it. The first workstation overlay
+(``results/m3_geometry_check.png``, 8 frames, OppositeVehicleRunningRedLight) showed this on every
+light: the housing spans about ``z in [2.05, 3.15] * extent_z``. Light boxes are therefore placed at
+``z in light_head_ez * extent_z`` (default ``(2.0, 3.2)``); ``light_head_ez: null`` restores
+SimLingo's convention. ``scripts/m3_visualize_prior.py`` draws both boxes so the band can be
+re-checked on more frames.
 
 A hazard is *small* when its projected box covers at most ``small_max_area_px`` canvas pixels
 (default 56 x 56 = one super region on the 896 x 448 canvas): exactly the objects a 56 px merge can
@@ -55,6 +62,7 @@ class HazardConfig:
     min_area_px: float = 4.0
     min_lidar_points: int = 1  # walkers only (lights/signs carry no reliable count); -1 = unknown kept
     canvas_wh: Tuple[int, int] = SIMLINGO_CANVAS_WH
+    light_head_ez: Optional[Tuple[float, float]] = (2.0, 3.2)  # light head band, in units of extent_z
 
     @classmethod
     def from_cfg(cls, cfg: Optional[Dict[str, Any]]) -> "HazardConfig":
@@ -65,6 +73,8 @@ class HazardConfig:
             known["classes"] = tuple(known["classes"])
         if "canvas_wh" in known:
             known["canvas_wh"] = tuple(int(x) for x in known["canvas_wh"])
+        if known.get("light_head_ez") is not None:
+            known["light_head_ez"] = tuple(float(x) for x in known["light_head_ez"])
         return cls(**known)
 
 
@@ -103,6 +113,16 @@ def load_boxes(path: Union[str, Path]) -> List[Dict[str, Any]]:
     return data
 
 
+def hazard_corners(cls: str, pos: Sequence[float], ext: Sequence[float], yaw: float,
+                   cfg: HazardConfig = HazardConfig()) -> np.ndarray:
+    """Box corners for one SimLingo box: walkers centre-anchored, light heads in ``cfg.light_head_ez``."""
+    if cls == "traffic_light_vqa" and cfg.light_head_ez is not None:
+        ez = float(ext[2])
+        lo, hi = cfg.light_head_ez
+        return box_corners(pos, ext, yaw, z_range=(lo * ez, hi * ez))
+    return box_corners(pos, ext, yaw, anchor="center" if cls in CENTER_ANCHORED else "bottom")
+
+
 def frame_hazards(boxes: Iterable[Dict[str, Any]], *, cfg: HazardConfig = HazardConfig(),
                   camera: CameraModel = DEFAULT_CAMERA, grid: RegionGrid = SIMLINGO_GRID) -> List[FrameHazard]:
     out: List[FrameHazard] = []
@@ -122,8 +142,7 @@ def frame_hazards(boxes: Iterable[Dict[str, Any]], *, cfg: HazardConfig = Hazard
             npts = int(b.get("num_points", -1))
             if 0 <= npts < cfg.min_lidar_points:
                 continue
-        anchor = "center" if cls in CENTER_ANCHORED else "bottom"
-        box = project_box(box_corners(pos, ext, float(b.get("yaw", 0.0)), anchor=anchor), camera)
+        box = project_box(hazard_corners(cls, pos, ext, float(b.get("yaw", 0.0)), cfg), camera)
         if box is None:
             continue
         area = (box[2] - box[0]) * w * (box[3] - box[1]) * h

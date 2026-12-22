@@ -8,12 +8,16 @@ import { project, roadPoint, type Camera, type Pt } from "./geometry.ts";
 
 export type Box = { x: number; y: number; w: number; h: number; weight: number };
 export type Actor =
-  | { kind: "car"; s: number; lat: number; color: string; oncoming?: boolean }
+  | { kind: "car"; s: number; lat: number; color: string; oncoming?: boolean; /** Drives ahead, at this share of our first speed. */ leads?: number }
   | { kind: "person"; s: number; lat: number; stride: number }
   | { kind: "light"; s: number; lat: number; state: "red" | "green" }
-  | { kind: "cones"; s: number; lat: number };
+  | { kind: "cones"; s: number; lat: number }
+  /** A car at an accident, turned by `yaw`. `t` runs its smoke and lights. */
+  | { kind: "wreck"; s: number; lat: number; yaw: number; color: string; role: "struck" | "crashed" | "police"; t: number };
 export type Prop = { kind: "tree" | "house" | "tower" | "lamp"; s: number; lat: number; w: number; d: number; h: number; tone: number };
-export type World = { k: number; travelled: number; props: Prop[]; actors: Actor[]; horizonShift: number };
+/** Where the car is on the road: metres right of its lane's centre, angle to the road, and total turn since the first frame. */
+export type Ego = { lat: number; yaw: number; heading: number };
+export type World = { k: number; travelled: number; props: Prop[]; actors: Actor[]; horizonShift: number; ego?: Ego };
 
 type Palette = {
   sky: [string, string]; hills: string; ground: string; verge: string; road: string; paint: string;
@@ -86,9 +90,12 @@ function poly(ctx: Ctx, pts: (Pt | null)[], fill: string) {
 export function drawScene(ctx: Ctx, cam: Camera, world: World, night: boolean) {
   const p = palette(night);
   const { k, travelled } = world;
+  const ego = world.ego ?? { lat: 0, yaw: 0, heading: 0 };
+  const [cos, sin] = [Math.cos(ego.yaw), Math.sin(ego.yaw)];
   const at = (s: number, lat: number, z = 0) => {
     const [x, y] = roadPoint(k, s, lat);
-    return project(cam, x, y, z);
+    const side = y - ego.lat;
+    return project(cam, x * cos + side * sin, side * cos - x * sin, z);
   };
   // On a tight bend the arc would turn back on itself; stop before it does.
   const reach = Math.min(150, Math.abs(k) > 1e-5 ? 1.35 / Math.abs(k) : 150);
@@ -104,9 +111,11 @@ export function drawScene(ctx: Ctx, cam: Camera, world: World, night: boolean) {
   ctx.moveTo(0, cy + 1);
   const shift = world.horizonShift;
   for (let i = 0; i <= 48; i++) {
-    const x = i / 48;
+    const u = i / 48;
+    // Far hills only move when the car turns.
+    const x = u + (ego.heading * cam.f) / w;
     const y = Math.sin(x * 7 + shift) * 0.3 + Math.sin(x * 17 + shift * 1.7) * 0.18 + 0.62;
-    ctx.lineTo(x * w, cy - y * h * 0.055);
+    ctx.lineTo(u * w, cy - y * h * 0.055);
   }
   ctx.lineTo(w, cy + 1);
   ctx.fill();
@@ -205,12 +214,120 @@ export function drawScene(ctx: Ctx, cam: Camera, world: World, night: boolean) {
     }
   };
 
+  /** Ground distance in front of the camera, and a polygon cut where it would pass behind it. */
+  const depth = (s: number, lat: number) => {
+    const [x, y] = roadPoint(k, s, lat);
+    return x * cos + (y - ego.lat) * sin + cam.back;
+  };
+  type P3 = [s: number, lat: number, z: number];
+  const face = (pts: P3[], fill: string) => {
+    const out: (Pt | null)[] = [];
+    pts.forEach((q, i) => {
+      const prev = pts[(i + pts.length - 1) % pts.length];
+      const [d0, d1] = [depth(prev[0], prev[1]), depth(q[0], q[1])];
+      if (d0 < 0.9 !== d1 < 0.9) {
+        const f = (0.9 - d0) / (d1 - d0);
+        out.push(at(prev[0] + (q[0] - prev[0]) * f, prev[1] + (q[1] - prev[1]) * f, prev[2] + (q[2] - prev[2]) * f));
+      }
+      if (d1 >= 0.9) out.push(at(...q));
+    });
+    const seen = out.filter((q) => q !== null);
+    if (seen.length > 2) poly(ctx, seen, fill);
+  };
+
+  const drawWreck = (a: Extract<Actor, { kind: "wreck" }>) => {
+    const [c, n] = [Math.cos(a.yaw), Math.sin(a.yaw)];
+    // Car axes: u forward, v to its right. The crashed car's bonnet is folded up and shortened.
+    const pt = (u: number, v: number, z: number): P3 => [a.s + u * c - v * n, a.lat + u * n + v * c, z];
+    const dark = `color-mix(in oklab, ${a.color} 68%, black)`;
+    const mid = `color-mix(in oklab, ${a.color} 86%, black)`;
+    /** An upright box, from its far faces to its near ones; `top` narrows the roof. */
+    const block = (u0: number, u1: number, hw: number, z0: number, z1: number, fills: [side: string, end: string, top: string], top = 0) => {
+      const low: P3[] = [pt(u0, -hw, z0), pt(u1, -hw, z0), pt(u1, hw, z0), pt(u0, hw, z0)];
+      const high: P3[] = [pt(u0 + top, -hw + top / 3, z1), pt(u1 - top, -hw + top / 3, z1), pt(u1 - top, hw - top / 3, z1), pt(u0 + top, hw - top / 3, z1)];
+      const sides = [0, 1, 2, 3].map((i) => {
+        const j = (i + 1) % 4;
+        return { d: depth(low[i][0], low[i][1]) + depth(low[j][0], low[j][1]), quad: [low[i], low[j], high[j], high[i]], fill: fills[i % 2] };
+      });
+      sides.sort((p1, p2) => p2.d - p1.d).slice(1).forEach((q) => face(q.quad, q.fill));
+      if (z1 < cam.z) face(high, fills[2]);
+    };
+    const crashed = a.role === "crashed";
+    face([pt(-2.3, -1.1, 0), pt(2.3, -1.1, 0), pt(2.3, 1.1, 0), pt(-2.3, 1.1, 0)], "rgb(8 12 18 / .35)");
+    for (const u of [-1.35, 1.3]) block(u - 0.33, u + 0.33, 0.93, 0, 0.62, [p.bonnet, p.bonnet, p.bonnet]);
+    block(-2.15, crashed ? 1.7 : 2.15, 0.92, 0.3, 0.92, [mid, dark, a.color]);
+    block(-1.7, 0.95, 0.84, 0.92, 1.48, [p.glass, p.glass, a.color], 0.42);
+    if (crashed) {
+      face([pt(0.8, -0.85, 0.94), pt(0.8, 0.85, 0.94), pt(1.35, 0.7, 1.5), pt(1.3, -0.78, 1.38)], dark);
+      face([pt(1.35, 0.7, 1.5), pt(1.3, -0.78, 1.38), pt(1.75, -0.8, 0.8), pt(1.8, 0.75, 0.86)], a.color);
+    }
+    // The side that faces the camera gets its wheels, and on the struck car the dent.
+    const flank = -(-cam.back - a.s) * n + (ego.lat - a.lat) * c < 0 ? -0.94 : 0.94;
+    for (const u of [-1.35, 1.3]) {
+      const disc = (r: number, fill: string) => face(Array.from({ length: 12 }, (_, i) => pt(u + Math.cos((i * Math.PI) / 6) * r, flank, 0.34 + Math.sin((i * Math.PI) / 6) * r)), fill);
+      disc(0.34, p.bonnet);
+      disc(0.17, p.metal);
+    }
+    if (a.role === "struck" && flank < 0) for (const [u, w, z] of [[-0.5, 0.75, 0.42], [-0.2, 0.42, 0.5]]) face([pt(u, -0.925, z), pt(u + w, -0.925, z - 0.05), pt(u + w * 0.7, -0.925, z + 0.34), pt(u + w * 0.15, -0.925, z + 0.28)], dark);
+    // Hazard lights blink, the police bar alternates: slow enough to be safe to watch.
+    const beat = Math.floor(a.t * 1.6) % 2 === 0;
+    const glow = (q: P3, r: number, color: string) => {
+      const [o, up] = [at(...q), at(q[0], q[1], q[2] + r)];
+      if (!o || !up || depth(q[0], q[1]) < 1) return;
+      const rad = o[1] - up[1];
+      const g = ctx.createRadialGradient(o[0], o[1], 0, o[0], o[1], rad);
+      g.addColorStop(0, color);
+      g.addColorStop(1, `${color.slice(0, 7)}00`);
+      ctx.fillStyle = g;
+      ctx.fillRect(o[0] - rad, o[1] - rad, rad * 2, rad * 2);
+    };
+    if (a.role === "police") {
+      for (const v of [-1, 1]) {
+        const on = beat === v < 0;
+        const color = v < 0 ? "#ff3b30" : "#2f7bff";
+        face([pt(-0.45, v * 0.05, 1.5), pt(-0.45, v * 0.62, 1.5), pt(-0.45, v * 0.62, 1.68), pt(-0.45, v * 0.05, 1.68)], on ? color : `color-mix(in oklab, ${color} 45%, black)`);
+        if (on) glow(pt(-0.45, v * 0.35, 1.6), night ? 1.5 : 0.9, `${color}aa`);
+      }
+      face([pt(-2.16, -0.9, 0.52), pt(-2.16, 0.9, 0.52), pt(-2.16, 0.9, 0.72), pt(-2.16, -0.9, 0.72)], "#1f4f9c");
+    } else {
+      for (const v of [-0.75, 0.75]) {
+        face([pt(-2.16, v - 0.13, 0.6), pt(-2.16, v + 0.13, 0.6), pt(-2.16, v + 0.13, 0.78), pt(-2.16, v - 0.13, 0.78)], beat ? "#ffa21f" : "#8c2a22");
+        if (beat) glow(pt(-2.16, v, 0.7), night ? 0.8 : 0.45, "#ffa21f99");
+      }
+    }
+    if (crashed) {
+      for (const [u, v, w] of [[2.3, -1.3, 0.3], [2.7, 0.9, 0.22], [1.6, -1.7, 0.2], [3, -0.5, 0.16]]) face([pt(u, v, 0.02), pt(u + w, v + 0.05, 0.02), pt(u + w * 0.6, v + w, 0.02)], p.metal);
+      // Steam from the bonnet: each puff rises, spreads and thins out.
+      for (let i = 0; i < 7; i++) {
+        const age = (i / 7 + a.t * 0.22) % 1;
+        const o = at(...pt(1.3 + Math.sin(i * 2.4) * 0.2, age * 0.9 + Math.sin(i * 1.7) * 0.18, 1.35 + age * 2.6));
+        const one = at(...pt(1.3, 0, 1));
+        const ground = at(...pt(1.3, 0, 0));
+        if (!o || !one || !ground) continue;
+        ctx.fillStyle = night ? `rgb(170 182 196 / ${(0.34 * (1 - age)).toFixed(3)})` : `rgb(236 240 243 / ${(0.62 * (1 - age)).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(o[0], o[1], (ground[1] - one[1]) * (0.2 + age * 0.55), 0, 7);
+        ctx.fill();
+      }
+    }
+  };
+
   const drawActor = (a: Actor) => {
+    if (a.kind === "wreck") return drawWreck(a);
     if (a.kind === "car") {
       const shade = `color-mix(in oklab, ${a.color} 72%, black)`;
       poly(ctx, [at(a.s - 0.2, a.lat - 1.05), at(a.s - 0.2, a.lat + 1.05), at(a.s + 4.5, a.lat + 1.05), at(a.s + 4.5, a.lat - 1.05)], "rgb(8 12 18 / .35)");
       box(a.s, a.lat, 1.9, 4.3, 0.28, 0.95, a.color, shade);
       box(a.s + 0.7, a.lat, 1.65, 2.4, 0.95, 1.5, p.glass, shade);
+      if (a.s < 9 && Math.abs(a.lat) > 1) {
+        // Close by, the side fills the windscreen: give it windows and wheels.
+        const face = (l: number) => a.lat - Math.sign(a.lat) * l;
+        const pane = (s0: number, s1: number, l: number, z0: number, z1: number, fill: string) =>
+          poly(ctx, [at(a.s + s0, face(l), z0), at(a.s + s1, face(l), z0), at(a.s + s1, face(l), z1), at(a.s + s0, face(l), z1)], fill);
+        pane(0.85, 1.8, 0.83, 1.02, 1.4, p.glass);
+        pane(1.95, 2.95, 0.83, 1.02, 1.4, p.glass);
+        for (const w of [0.55, 3.05]) pane(w, w + 0.7, 0.96, 0.02, 0.6, p.bonnet);
+      }
       const lamp = a.oncoming ? (night ? "#fff3cf" : "#f6f0dc") : "#d8322b";
       for (const e of [-0.78, 0.46]) poly(ctx, [at(a.s - 0.01, a.lat + e, 0.66), at(a.s - 0.01, a.lat + e + 0.32, 0.66), at(a.s - 0.01, a.lat + e + 0.32, 0.84), at(a.s - 0.01, a.lat + e, 0.84)], lamp);
       return;
@@ -266,7 +383,7 @@ export function drawScene(ctx: Ctx, cam: Camera, world: World, night: boolean) {
     const s = ((((o.s - travelled) % LOOP) + LOOP) % LOOP) - 12;
     if (s < reach && s + o.d > 0.3) items.push({ s, draw: () => drawProp(o, s) });
   }
-  for (const a of world.actors) if (a.s > 0 && a.s < reach) items.push({ s: a.s, draw: () => drawActor(a) });
+  for (const a of world.actors) if (a.s > (a.kind === "car" ? -1.2 : a.kind === "wreck" ? -2.5 : 0) && a.s < reach) items.push({ s: a.s, draw: () => drawActor(a) });
   items.sort((a, b) => b.s - a.s).forEach((i) => i.draw());
 }
 
@@ -289,7 +406,7 @@ export function hazardBoxes(cam: Camera, world: World): Box[] {
   const out: Box[] = [];
   for (const a of world.actors) {
     if (a.s < 1 || a.s > 80) continue;
-    const [z0, z1, hw, weight] = a.kind === "car" ? [0, 1.6, 1.1, 0.9] : a.kind === "person" ? [0, 1.9, 0.6, 1.2] : a.kind === "light" ? [3.7, 5.2, 0.5, 1] : [0, 1, 1.4, 0.8];
+    const [z0, z1, hw, weight] = a.kind === "car" || a.kind === "wreck" ? [0, 1.6, 1.1, 0.9] : a.kind === "person" ? [0, 1.9, 0.6, 1.2] : a.kind === "light" ? [3.7, 5.2, 0.5, 1] : [0, 1, 1.4, 0.8];
     const [x, y] = roadPoint(world.k, a.s, a.lat);
     const lo = project(cam, x, y - hw, z0);
     const hi = project(cam, x, y + hw, z1);
@@ -318,18 +435,35 @@ export function corridor(cam: Camera, k: number) {
 }
 
 /** A fixed scene for one simulated demo frame, matched to its command, decision label and scenario. */
-export function worldForFrame(f: { id: string; label: string; scenario: string; k: number }): World {
+export function worldForFrame(f: { id: string; label: string; scenario: string; k: number; speed?: number; command?: number }): World {
   const seed = hash(f.id);
   const r = rng(seed);
   const actors: Actor[] = [];
   const cars = ["#b8bfc6", "#2f5d8c", "#a63a32", "#d9d4c7"];
   const color = cars[Math.floor(r() * cars.length)];
   if (f.label === "stop") actors.push({ kind: "car", s: 7.5, lat: 0, color });
-  if (f.label === "slow" || f.scenario === "PedestrianCrossing") actors.push({ kind: "person", s: 14, lat: -1.5 + r() * 3, stride: 1 });
-  if (f.label === "keep") actors.push({ kind: "car", s: 26, lat: 0, color });
-  if (/Obstacle|Accident/.test(f.scenario)) actors.push({ kind: "cones", s: 11, lat: 4.6 });
+  const speed = f.speed ?? 0;
+  const slow = f.label === "slow";
+  // The crossing sits past the end of the 2.5 s plan, so playing the plan never reaches the person on it.
+  const crossing = /Pedestrian/.test(f.scenario);
+  if (crossing) actors.push({ kind: "person", s: Math.max(14, speed * (slow ? 1.9 : 2.7) + 5), lat: -1.5 + r() * 3, stride: 1 });
+  if (f.label === "keep" && !crossing) actors.push({ kind: "car", s: 26, lat: 0, color, leads: 1 });
+  // Nothing else in these scenes explains the braking: a slower car ahead does.
+  if (slow && /NonSignalized|Emergency/.test(f.scenario)) actors.push({ kind: "car", s: 17, lat: 0, color, leads: 0.5 });
+  if (/Obstacle/.test(f.scenario)) actors.push({ kind: "cones", s: 11, lat: 4.6 });
+  if (/Accident/.test(f.scenario)) {
+    // On the right shoulder, clear of the lane, and near enough that a braking car draws level with it in 2.5 s.
+    const s = Math.min(13, Math.max(8.5, speed * 1.1));
+    actors.push(
+      { kind: "cones", s: s - 5.5, lat: 4.7 },
+      { kind: "wreck", role: "crashed", s: s + 2, lat: 4.3, yaw: 0.42, color: "#b3382e", t: 0 },
+      { kind: "wreck", role: "struck", s: s + 5.6, lat: 5.5, yaw: -0.75, color: "#c9ced3", t: 0 },
+      { kind: "wreck", role: "police", s: s + 11, lat: 4.7, yaw: 0, color: "#eef1f4", t: 0 },
+    );
+  }
   if (/Parked|Hazard/.test(f.scenario)) actors.push({ kind: "car", s: 15, lat: 4.4, color: cars[(seed >> 3) % 4] });
-  if (/Junction|Emergency/.test(f.scenario)) actors.push({ kind: "light", s: 24, lat: 6.4, state: f.label === "accel" ? "green" : "red" });
-  if (r() > 0.45) actors.push({ kind: "car", s: 18 + r() * 20, lat: -3.5, color: cars[(seed >> 5) % 4], oncoming: true });
+  if (/^Signalized/.test(f.scenario)) actors.push({ kind: "light", s: 24, lat: 6.4, state: slow || f.label === "stop" ? "red" : "green" });
+  // No oncoming traffic in the lane a "change lane left" frame moves into.
+  if (r() > 0.45 && f.command !== 5) actors.push({ kind: "car", s: 18 + r() * 20, lat: -3.5, color: cars[(seed >> 5) % 4], oncoming: true });
   return { k: f.k, travelled: r() * LOOP, props: makeProps(seed), actors, horizonShift: r() * 6 };
 }

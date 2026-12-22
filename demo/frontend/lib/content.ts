@@ -82,22 +82,6 @@ export const RECALL: Record<string, [name: string, value: number, method: string
   "0.35": [["DriveSPLIT policy", 0.995, "drivesplit"], ["APT", 0.504, "apt"], ["Uniform resizing", 0.307, "vanilla"], ["Random", 0.117, "random_split"]],
 };
 
-export type Verdict = "Met" | "Met on synthetic scenes" | "Partly" | "Not met" | "Pending";
-/** Report table 8. */
-export const TARGETS: { target: string; result: string; verdict: Verdict; member: string }[] = [
-  { member: "M5", target: "Re-injected commentary reproduces the plan on 99% of frames", result: "100% of 1,250 frames, error 0 m", verdict: "Met" },
-  { member: "M6", target: "Vanilla latency profile with confidence intervals", result: "10,000 frames, stage by stage", verdict: "Met" },
-  { member: "M2", target: "Patch count before the encoder follows the budget", result: "358, 511, 718 and 871 patches per tile", verdict: "Met" },
-  { member: "M4", target: "Baselines on SimLingo at a matched budget", result: "7 methods at 3 budgets", verdict: "Met" },
-  { member: "M3", target: "Budget error under 3% at every ρ", result: "Under 1.6% on three seeds", verdict: "Met on synthetic scenes" },
-  { member: "M3", target: "8 points over APT on small-hazard recall", result: "+10.3 to +10.6 points", verdict: "Met on synthetic scenes" },
-  { member: "M4", target: "Command audit on about 500 junction frames", result: "20 frames so far; intervals too wide to rank methods", verdict: "Partly" },
-  { member: "M5", target: "Shortcut audit on vanilla and compressed models", result: "Vanilla only, 100-frame pilot", verdict: "Partly" },
-  { member: "M1", target: "Closed-loop driving score with real latency", result: "Infrastructure ready, no results logged", verdict: "Pending" },
-  { member: "M2", target: "Faster end to end than vanilla", result: "No: the language model still reads 512 tokens", verdict: "Not met" },
-  { member: "All", target: "DriveSPLIT faster than vanilla at matched drift", result: "Needs the trained policy and fewer language-model tokens", verdict: "Not met" },
-];
-
 export const TEAM = [
   { id: "M1", name: "Ahmed Hassan Madi", role: "Closed-loop CARLA, latency wrapper, junction suite", path: "drivesplit/carla" },
   { id: "M2", name: "Mona Mohamed Awad", role: "Multi-scale patchifier, splitting before the encoder", path: "drivesplit/vision" },

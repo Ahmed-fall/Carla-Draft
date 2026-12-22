@@ -58,8 +58,13 @@ SCENARIOS = ("Accident", "ConstructionObstacle", "HazardAtSideLane", "ParkedObst
 COMMAND_TEXT = {1: "turn left at the intersection", 2: "turn right at the intersection",
                 3: "go straight through the intersection", 4: "follow the road",
                 5: "change to the left lane", 6: "change to the right lane"}
-LABEL_TEXT = {"stop": "Stop because of the vehicle ahead", "slow": "Slow down for the pedestrian",
+LABEL_TEXT = {"stop": "Stop because of the vehicle ahead", "slow": "Slow down for the vehicle ahead",
               "accel": "Accelerate to the target speed", "keep": "Maintain the current speed"}
+# What a "slow" frame slows down for, where the scenario says so; and scenarios nobody drives into at full speed.
+SLOW_FOR = {"Accident": "the accident ahead", "ConstructionObstacle": "the roadworks",
+            "HazardAtSideLane": "the vehicle at the roadside", "ParkedObstacle": "the parked vehicle",
+            "PedestrianCrossing": "the pedestrian", "SignalizedJunctionLeftTurn": "the red light"}
+ALWAYS_SLOW = ("Accident", "PedestrianCrossing")
 DEMO_OPS = (("CAM_BLANK", "held"), ("CAM_BLANK", "regen"), ("NEGATE", "held"), ("PARAPHRASE", "held"),
             ("DELETE", "held"), ("ES_SWAP_SPEED", "held"), ("ES_SWAP_SPEED", "regen"), ("CMD_SWAP", "held"),
             ("CMD_SWAP", "regen"), ("DARK", "regen"), ("FOG_0.7", "regen"))
@@ -89,13 +94,30 @@ def curve_path(curvature: float, lateral: float, n: int = 20) -> List[List[float
     return pts
 
 
-def speed_waypoints(v: float, curvature: float, n: int = 10) -> List[List[float]]:
-    """10 points 0.25 s apart at speed v along the same arc."""
+def speed_at(v: float, label: str, t: float, span: float = 2.5) -> float:
+    """Speed ``t`` seconds into the plan, m/s: a plan does what its label says instead of holding one speed.
+
+    ``slow`` brakes smoothly by 70 % (6 m/s at most, so never harder than 4 m/s2), ``accel`` gains up to 4 m/s,
+    ``keep`` stays within 4 % of the current speed and ``stop`` holds it (0 for the stopped frames).
+    """
+    ease = (1 - math.cos(math.pi * min(1.0, t / span))) / 2
+    if label == "slow":
+        return v - min(0.7 * v, 6.0) * ease
+    if label == "accel":
+        return v + min(4.0, 0.6 * v) * ease
+    if label == "keep":
+        return v * (1 + 0.04 * math.sin(2 * math.pi * t / span))
+    return v
+
+
+def speed_waypoints(v: float, curvature: float, label: str = "stop", n: int = 10) -> List[List[float]]:
+    """10 points 0.25 s apart along the same arc, starting at speed v and following ``speed_at``."""
     pts, x, y, heading = [], 0.0, 0.0, 0.0
-    for _ in range(n):
-        heading += curvature * v * 0.25
-        x += v * 0.25 * math.cos(heading)
-        y += v * 0.25 * math.sin(heading)
+    for i in range(n):
+        step = speed_at(v, label, (i + 0.5) * 0.25) * 0.25
+        heading += curvature * step
+        x += step * math.cos(heading)
+        y += step * math.sin(heading)
         pts.append([_r(x), _r(y)])
     return pts
 
@@ -133,29 +155,33 @@ def build(out: Path, *, n_frames: int = 40, seed: int = SEED, static_dir: Option
             stopped = i % 10 == 9
             v = 0.0 if stopped else _r(rng.uniform(2.0, 13.0))
             label = "stop" if stopped else rng.choice(("slow", "accel", "keep"))
+            if scenario in ALWAYS_SLOW and not stopped:
+                label = "slow"
+            decision = f"Slow down for {SLOW_FOR[scenario]}" if label == "slow" and scenario in SLOW_FOR \
+                else LABEL_TEXT[label]
             key = f"{scenario}/Town{12 + i % 2}_Rep0_{1000 + i}_route0/{(i * 7) % 300:04d}"
             fid = frame_slug(key)
-            frame_ids.append((fid, cmd, v, label))
+            frame_ids.append((fid, cmd, v, label, decision))
             tp = [[_r(8 + rng.uniform(0, 20)), _r(curv[cmd] * 120 + lat.get(cmd, 0))], [_r(40 + rng.uniform(0, 20)),
                                                                                      _r(curv[cmd] * 400)]]
             s.add(Frame(id=fid, frame_key=key, scenario=scenario, route=key.split("/")[1], frame=(i * 7) % 300,
                         **static_urls(fid), speed=v, command=cmd, next_command=4 if cmd != 4 else 3,
                         target_points=tp, route_points=curve_path(curv[cmd], lat.get(cmd, 0.0), n=40),
-                        gt_commentary=f"{LABEL_TEXT[label]}, then {COMMAND_TEXT[cmd]}.", label=label, run_id=RUN_ID))
+                        gt_commentary=f"{decision}, then {COMMAND_TEXT[cmd]}.", label=label, run_id=RUN_ID))
         s.flush()
 
-        for fid, cmd, v, label in frame_ids:
+        for fid, cmd, v, label, decision in frame_ids:
             base_c = curv[cmd]
             vanilla_path = curve_path(base_c, lat.get(cmd, 0.0))
-            vanilla_wps = speed_waypoints(v, base_c)
-            text = f"{LABEL_TEXT[label]} and {COMMAND_TEXT[cmd]}."
+            vanilla_wps = speed_waypoints(v, base_c, label)
+            text = f"{decision} and {COMMAND_TEXT[cmd]}."
             for method, rhos in METHOD_RHOS.items():
                 for rho in rhos:
                     noise = 0.0 if method == "vanilla" else (1.0 - rho) * {"random_split": 1.6, "apt": 1.0,
                                                                             "lofi": 0.8, "tome": 0.9}[method]
                     dc = base_c + rng.gauss(0.0, 0.004 * noise)
                     path = curve_path(dc, lat.get(cmd, 0.0) * (1 + rng.gauss(0, 0.05 * noise)))
-                    wps = speed_waypoints(max(0.0, v * (1 + rng.gauss(0, 0.06 * noise))), dc)
+                    wps = speed_waypoints(max(0.0, v * (1 + rng.gauss(0, 0.06 * noise))), dc, label)
                     dp, dw = ade_fde(path, vanilla_path), ade_fde(wps, vanilla_wps)
                     n_llm = LLM_TOKENS[rho]
                     mask = (merged_mask(rng, rho) if rho < 1.0 else [False] * N_BLOCKS) \
@@ -187,7 +213,7 @@ def build(out: Path, *, n_frames: int = 40, seed: int = SEED, static_dir: Option
                          "CMD_SWAP": 2.0, "DARK": 0.7, "FOG_0.7": 0.5}[op] * (1.4 if mode == "regen" else 1.0)
                 dc = base_c + rng.gauss(0.0, 0.01 * scale)
                 path = curve_path(dc, lat.get(cmd, 0.0))
-                wps = speed_waypoints(max(0.0, v + rng.gauss(0.0, scale)), dc)
+                wps = speed_waypoints(max(0.0, v + rng.gauss(0.0, scale)), dc, label)
                 dp, dw = ade_fde(path, vanilla_path), ade_fde(wps, vanilla_wps)
                 s.add(Intervention(frame_id=fid, method="vanilla", rho=1.0, op=op, mode=mode, input_change=change,
                                    commentary_after=change.split(": ", 1)[-1] if mode == "held" else

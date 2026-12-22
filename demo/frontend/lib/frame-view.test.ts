@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { along, blockBox, diffWords, fit, impliedSpeed, promptAfter, promptText, tokensOf } from "./frame-view.ts";
+import { blockBox, diffWords, fit, impliedSpeed, promptAfter, promptText, tokensOf } from "./frame-view.ts";
 import type { Pt } from "./geometry.ts";
 
 test("mask index 64 is the top-left block of the right tile", () => {
@@ -23,11 +23,9 @@ test("fit keeps both axes at one scale and every point inside", () => {
   for (const [x, y] of pts) assert.ok(x > e.x0 && x < e.x1 && y > e.y0 && y < e.y1);
 });
 
-test("speed plan: implied speed and position in time", () => {
+test("speed plan: implied speed", () => {
   const wps: Pt[] = [[2, 0], [4, 0], [5, 0]];
   assert.deepEqual(impliedSpeed(wps), [8, 8, 4]);
-  assert.deepEqual(along(wps, 0.375).p, [3, 0]);
-  assert.deepEqual(along(wps, 99).p, [5, 0]);
 });
 
 test("word diff keeps shared words and marks the rest", () => {

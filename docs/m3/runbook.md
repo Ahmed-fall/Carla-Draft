@@ -33,13 +33,17 @@ scenes. Synthetic numbers check the mechanics only; never report them as driving
 python scripts/m3_extract_boxes.py --csv data/simlingo_index/phase0_sample_1000.csv \
     --archives /path/to/simlingo/shards --out data/m5_extracted
 python scripts/m3_visualize_prior.py --csv data/simlingo_index/phase0_sample_1000.csv \
-    --data-root data/m5_extracted --n 8 --out results/m3_geometry_check.png
+    --data-root data/m5_extracted --n 12 --out results/m3_geometry_check.png
 ```
 
-**Gate:** open `results/m3_geometry_check.png`. Pedestrian boxes (red) must sit on pedestrians and
-the prior's road band (blue tint) on the road. Traffic-light boxes (green) are approximate (design.md
-D.8). If walkers are offset vertically, flip their anchor in `hazards.CENTER_ANCHORED` and record it
-in design.md.
+The sheet picks frames with pedestrians first, then small lights, one per route, across scenarios
+(`--pick first` takes the first rows instead).
+
+**Gate:** open `results/m3_geometry_check.png`. Pedestrian boxes (red) must sit on pedestrians, light
+boxes (green, thick) on the light heads (the thin dark-green box is SimLingo's own pole box), and the
+prior's road band (blue tint) on the road. If walkers are offset vertically, flip their anchor in
+`hazards.CENTER_ANCHORED`; if heads fall outside the green band, adjust
+`policy.hazards.light_head_ez`; record either in design.md D.8.
 
 ## 3. Timing run (decides how many frames / updates fit)
 
@@ -49,8 +53,11 @@ python -m drivesplit.policy.run_train --task simlingo --run-id m3_timing --updat
 ```
 
 The first pass caches each frame's dense SimLingo rollout (one greedy generation per frame), later
-rewards are one teacher-forced forward each. Read the per-update seconds and size the run:
-`hours = total_updates * rollout_frames * s_per_reward / 3600`.
+rewards are one teacher-forced forward each. The console prints, for updates 1 and 2 and every 10th,
+the update's total seconds, the rollout seconds and seconds per frame; `history.jsonl` has
+`seconds`, `rollout_seconds` and `update_seconds`. Size the run from update 2 (update 1 includes the
+cache): `hours = total_updates * rollout_frames * s_per_frame / 3600`. (Runs before 2026-12-22 logged
+only the PPO step as `seconds`, which cannot size a run.)
 
 ## 4. Training (3 seeds)
 

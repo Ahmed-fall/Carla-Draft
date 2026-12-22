@@ -10,7 +10,7 @@ If the API or the network dies, keep going: the site switches to its bundled cop
 | Time | View | Do | Say |
 |---|---|---|---|
 | 0:00 | **1. The idea** | Drag the token budget down, then switch the command to Left. | "A driving model pays as much for empty sky as for a pedestrian. We spend patches where the car is about to go. This is a drawing of the idea, not the trained policy." |
-| 0:45 | **2. One frame, half the tokens** | Move the budget from 0.50 to 0.35. Press "Drive it". | "Hatched blocks are merged: four tokens become one. 512 tokens drop to 257, then 179. The dashed car is the original plan. These demo numbers are simulated; the measured ones come at the end." |
+| 0:45 | **2. One frame, half the tokens** | Move the budget from 0.50 to 0.35. Press "Drive it": the camera and the map play the plan together. | "Hatched blocks are merged: four tokens become one. 512 tokens drop to 257, then 179. The dashed car is the original plan. These demo numbers are simulated; the measured ones come at the end." |
 | 1:45 | **3. Four methods, one budget** | Point at a block, then along a path. | "Same frame, same budget, four ways to choose. Random is the control. If a method can't beat random, its choices mean nothing." |
 | 2:30 | **4. Take the camera away** | Drag the divider. | "Does it look at all? Blank the image and see if the plan moves. In our audit the path moved **1.66 m**, so yes, it steers by what it sees." |
 | 3:15 | **5. Lie about the speed** | Point at the changed number in the prompt. | "Now the image stays and one number in the prompt is wrong. The speed plan moved **6.28 m**, against **5.64 m** with no camera. It copies its speedometer. An average error never shows you that." |

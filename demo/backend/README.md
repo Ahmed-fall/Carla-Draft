@@ -29,6 +29,11 @@ SimLingo needs a GPU and about 2.3 s per frame, so the demo runs in **replay mod
 runs the real adapters once on the workstation and writes everything into `demo.db`; the API serves
 that file in a few milliseconds. Live inference for one frame is optional (`DEMO_MODE=live`).
 
+The `demo.db` we ship is built **without a new GPU run**: `import_handoff.py` reads the results the
+workstation already produced on 2026-12-22 (M4's smoke audit, M5's Phase-1 vanilla run and M6's
+profile, the `drivesplit_handoff` folder) and writes them through the same models. What it holds and
+what those runs did not record is listed under [What the shipped demo.db holds](#-what-the-shipped-demodb-holds).
+
 This folder is issue **#19** (owner: Moamen). The app is #20 (Nour Atef), the frames, images, overlays
 and metric imports are #21 (Mona).
 
@@ -104,7 +109,22 @@ cd demo/backend
 uvicorn app.main:create_app --factory --port 8000                   # http://localhost:8000/docs
 ```
 
-### 2. Fill the real database (GPU workstation)
+### 2. Build the real database from the workstation hand-off (no GPU, what we ship)
+
+Download the `drivesplit_handoff` folder from the team Drive (it holds `m4_smoke/`,
+`m5_phase1_vanilla_bf16_s42_*/` and `experiment_log.csv`), then:
+
+```bash
+pip install -r demo/backend/requirements-dev.txt                 # adds pandas + pyarrow for the parquet files
+python demo/backend/import_handoff.py --handoff ~/Downloads/drivesplit_handoff --out demo/data/demo.db
+# wrote demo/data/demo.db: {'frames': 20, 'predictions': 260, 'interventions': 1040, 'metrics': 13}
+```
+
+The frames come from `data/index/m6/m6_junction_20.csv` (in the repo). Each prediction's drift is
+recomputed from the stored paths and the import stops if it disagrees with M4's own number by more
+than 1 mm. Running it again gives the same rows.
+
+### 3. Refill with images and commentary (GPU workstation, later)
 
 Needs the full environment of the repository (`requirements.txt`, SimLingo checkpoint, the 40
 extracted frames from #21 in `demo/data/frames/`).
@@ -137,7 +157,7 @@ python demo/backend/precompute.py --frames demo/assets/frames.csv --out demo/dat
 the same command with `--methods vanilla,drivesplit --interventions-for drivesplit`. Existing rows are
 skipped; `drivesplit` turns `available: true` and the app shows it with no UI change.
 
-### 3. Start everything with Docker (offline)
+### 4. Start everything with Docker (offline)
 
 ```bash
 cd demo
@@ -158,6 +178,29 @@ docker compose up --build                     # the app on :3000 reads this API;
 | `DEMO_STATIC_MAX_AGE` | `2592000` | `Cache-Control` max-age of `/static` |
 | `DEMO_LIVE_TIMEOUT_S` | `60` | live job timeout |
 | `DEMO_FRAMES_CSV`, `DEMO_DATA_ROOT`, `DEMO_DTYPE` | as precompute | live mode only |
+
+### 📦 What the shipped demo.db holds
+
+| Table | Rows | Source (all bf16, seed 42, commit `81b3ff2` unless noted) |
+|---|---|---|
+| `frames` | 20 junction frames | M6 junction index; `label` is M6's `hazard_type` |
+| `predictions` | 20 frames x 13 settings | M4 smoke audit: vanilla at ρ 1 and random split / APT / LoFi / ToMe at ρ 0.70 / 0.50 / 0.35; path, speed waypoints, LLM tokens, realised ρ, ms per frame, drift vs vanilla |
+| `interventions` | 1040 | M4's command swaps: each frame with the two other junction commands, held and regenerated commentary (`CMD_SWAP_<command>`), drift vs vanilla's own-command action |
+| `metrics` | 13 | ADE / FDE vs vanilla from M4 (random split: mean of seeds 42, 43, 44); vanilla's SR_speed 0.070, CIS 0.112 and ρ_NEGATE 0.0020 with 95 % CIs from M5's Phase-1 run on 100 frames |
+| `profile` | 1 | M6 stage profile, 10,000 frames on a T4 (fp16): ViT 179.9 ms, prefill 92.3 ms, decode 1875.3 ms, total 2302.1 ms per frame |
+| `runs` | 4 | `m4_smoke`, the M5 run, M6's run `aefd3794`, and the import itself with the checkout's commit |
+
+**Not recorded by those runs, so empty or null in this database:** the commentary text of every
+prediction (`""`), the merge mask of the compressed methods (`null`; vanilla's is all `false`), target
+points and route points (`[]`), GT commentary (`""`), and the path of each command swap (M4 keeps only
+its drift). `drivesplit` stays `available: false` until FU-3 has a run. Images follow the
+`/static/frames/<id>/` convention and appear once #21's extraction lands in `demo/data/static/`.
+
+**Reproducibility** (acceptance item *same frame, same output*) is covered by the runs themselves:
+M4's attention replay matched on every frame (`n_attention_replay_mismatches = 0` at
+`replay_ade_m = 1e-6`, 34 cells) and M5's four injection checks (5 to 1000 frames, bf16 and fp32)
+logged `injection_ade = 0` in `experiment_log.csv`. `precompute.py
+--verify` stays available for the next GPU run.
 
 ---
 
@@ -224,6 +267,7 @@ ruff check demo/backend
 | Every response validates against the Pydantic model **and** matches `contract/*.json` | `tests/test_demo_contract.py` |
 | Errors, filters, CORS (app + Framer), gzip, ETag / 304, live jobs, p95 < 200 ms | `tests/test_demo_api.py` |
 | Same seed → same rows; every row traces to a `runs` row; budgets equal `drivesplit.budget` | `tests/test_demo_seed_fake.py` |
+| Hand-off import: counts, same rows on rerun, runs, numbers, served within the contract, refuses drift that disagrees with M4 | `tests/test_demo_import_handoff.py` |
 | Precompute on M5's tiny SimLingo: all methods, interventions, resume, `--verify`, DriveSPLIT via config | `tests/test_demo_precompute.py` |
 
 ---
@@ -243,9 +287,10 @@ demo/
     │   ├── live.py           single-worker job queue for DEMO_MODE=live
     │   └── settings.py       environment variables
     ├── contract/             one example JSON per endpoint (the app mocks these)
+    ├── import_handoff.py     the 2026-12-22 workstation hand-off -> demo.db (no GPU, what we ship)
     ├── precompute.py         real SimLingo results -> demo.db (GPU, resumable)
     ├── seed_fake.py          deterministic fake demo.db (no GPU)
-    ├── tests/                contract, API, seed_fake, precompute
+    ├── tests/                contract, API, seed_fake, import, precompute
     ├── Dockerfile            replay-mode image (CPU, offline)
     └── requirements*.txt
 ```
@@ -269,6 +314,12 @@ app footer.
 ---
 
 ## ⚠️ Limitations
+
+- The shipped `demo.db` comes from the 2026-12-22 hand-off: 20 junction frames, no commentary text,
+  no merge masks for the compressed methods, no target points (see the table above). A run of
+  `precompute.py` on #21's 40 frames replaces it with no app change.
+- M5's CIs are its own frame bootstrap (percentile), not M6's `paired_bootstrap_ci`; the M4 rows
+  carry no CI.
 
 - DriveSPLIT rows need FU-3 (#11): M3's `select_mask` is on branch `m3/fu3-fu4-previt-backend`; M2's
   `encode_previt` is still open. Until both are merged `drivesplit` is listed with `available: false`.

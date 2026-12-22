@@ -48,17 +48,6 @@ export function impliedSpeed(wps: readonly Pt[]) {
   });
 }
 
-/** Position `t` seconds into the speed plan. */
-export function along(wps: readonly Pt[], t: number): { p: Pt; heading: number } {
-  const pts: Pt[] = [[0, 0], ...wps];
-  const u = Math.min(pts.length - 1, Math.max(0, t / WP_DT));
-  const i = Math.min(pts.length - 2, Math.floor(u));
-  const [a, b] = [pts[i], pts[i + 1]];
-  const f = u - i;
-  const moving = Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.02;
-  return { p: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], heading: moving ? Math.atan2(b[1] - a[1], b[0] - a[0]) : 0 };
-}
-
 export type Piece = { text: string; kind: "same" | "gone" | "new" };
 /** Word diff by longest common subsequence. Sentences here are short, so the quadratic table is fine. */
 export function diffWords(before: string, after: string): Piece[] {
