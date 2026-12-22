@@ -76,7 +76,8 @@ def load_canonical_crop_bottom() -> tuple[Any, Path]:
     text = path.read_text(encoding="utf-8")
     src = _extract_function_source(text, "crop_bottom")
     ns: dict[str, Any] = {"np": np}
-    exec(compile(src, str(path), "exec"), ns)
+    # Intentional: execute canonical function source extracted from the resolved local SimLingo adapter file.
+    exec(compile(src, str(path), "exec"), ns)  # noqa: S102
     return ns["crop_bottom"], path
 
 
@@ -93,7 +94,7 @@ def _extract_function_source(text: str, func_name: str) -> str:
     end = len(lines)
     for j in range(start + 1, len(lines)):
         line = lines[j]
-        if line.startswith("def ") or line.startswith("class "):
+        if line.startswith(("def ", "class ")):
             end = j
             break
     return "\n".join(lines[start:end]) + "\n"
@@ -115,7 +116,7 @@ def load_canonical_internvl2_utils() -> tuple[Any, Path]:
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)  # type: ignore[attr-defined]
         return module, path
-    except Exception:
+    except Exception:  # noqa: BLE001 - intentional fallback when canonical module import fails due to optional heavy deps
         # Fallback: extract canonical function source (no reimplementation).
         text = path.read_text(encoding="utf-8")
         ns: dict[str, Any] = {"Image": Image}
@@ -124,11 +125,12 @@ def load_canonical_internvl2_utils() -> tuple[Any, Path]:
         ns["IMAGENET_STD"] = (0.229, 0.224, 0.225)
         for fn in ("find_closest_aspect_ratio", "dynamic_preprocess"):
             src = _extract_function_source(text, fn)
-            exec(compile(src, str(path), "exec"), ns)
+            # Intentional: execute canonical function source extracted from the resolved local SimLingo utils file.
+            exec(compile(src, str(path), "exec"), ns)  # noqa: S102
         module = type("_CanonicalInternVL2UtilsSubset", (), {})()
         for fn in ("find_closest_aspect_ratio", "dynamic_preprocess"):
             setattr(module, fn, ns[fn])
-        setattr(module, "_canonical_load_mode", "source_extracted_functions")
+        module._canonical_load_mode = "source_extracted_functions"
         return module, path
 
 
@@ -170,13 +172,13 @@ def preprocess_camera_image(
     # the resize/crop; we only record metadata for manifest/debug.
     orig_width, orig_height = image.size
     aspect_ratio = cropped_w / cropped_h
-    target_ratios = set(
+    target_ratios = {
         (i, j)
         for n in range(1, max_num + 1)
         for i in range(1, n + 1)
         for j in range(1, n + 1)
         if i * j <= max_num and i * j >= 1
-    )
+    }
     target_ratios = sorted(target_ratios, key=lambda x: x[0] * x[1])
     if hasattr(module, "find_closest_aspect_ratio"):
         target_aspect_ratio = module.find_closest_aspect_ratio(

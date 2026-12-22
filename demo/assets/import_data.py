@@ -12,7 +12,13 @@ if __package__ in {None, ""}:
     if str(_repo_root) not in sys.path:
         sys.path.insert(0, str(_repo_root))
 
-from demo.assets.common import ensure_dir, git_commit, load_json, repo_root, utc_now_iso, write_json_atomic
+from demo.assets.common import (
+    git_commit,
+    load_json,
+    repo_root,
+    utc_now_iso,
+    write_json_atomic,
+)
 from demo.assets.schema_adapter import connect, get_adapter
 
 
@@ -184,7 +190,7 @@ def _metric_rows_from_csv(path: Path, source_git_commit: str) -> list[dict[str, 
                 else:
                     try:
                         num = float(val_str)
-                    except Exception:
+                    except ValueError:
                         # keep as pending-ish? no, not numeric; store null but mark ok with note
                         num = None
                         status = "pending"

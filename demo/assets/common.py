@@ -23,7 +23,7 @@ def _git(args: list[str], cwd: Path) -> str:
     try:
         out = subprocess.check_output(["git", *args], cwd=str(cwd), stderr=subprocess.DEVNULL, text=True)
         return out.strip()
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         return ""
 
 
@@ -125,7 +125,7 @@ def enrich_phase0_rows(rows: list[dict[str, str]], manifest_csv: Path) -> tuple[
         frame = str(row.get("frame") or "").strip()
         try:
             frame_norm = str(int(frame)) if frame != "" else ""
-        except Exception:
+        except (TypeError, ValueError):
             frame_norm = frame
         mr = by_route_frame.get((route, frame_norm))
         match_kind = None
@@ -177,8 +177,8 @@ def relative_static_path(path: Path, static_root: Path) -> str:
     """
     try:
         return path.resolve().relative_to(static_root.resolve()).as_posix()
-    except Exception:
+    except ValueError:
         try:
             return path.resolve().relative_to(repo_root().resolve()).as_posix()
-        except Exception:
+        except ValueError:
             return path.as_posix()

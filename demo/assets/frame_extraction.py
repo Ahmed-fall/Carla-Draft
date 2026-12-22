@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import shutil
 import tarfile
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Dict, Iterable
 
 
 def normalize_rgb_member_path(rgb_path: str, *, source_shard: str | None = None) -> str:
@@ -39,7 +39,7 @@ def normalize_rgb_member_path(rgb_path: str, *, source_shard: str | None = None)
     return "/".join(parts)
 
 
-def member_paths_for(rgb_path: str, *, source_shard: str | None = None) -> Dict[str, str]:
+def member_paths_for(rgb_path: str, *, source_shard: str | None = None) -> dict[str, str]:
     """Archive member names (rgb, measurements, commentary) for one frame's rgb path."""
     rgb = normalize_rgb_member_path(rgb_path, source_shard=source_shard)
     parts = rgb.split("/")
@@ -61,7 +61,7 @@ def extract_members(
     include_rgb: bool = True,
     include_measurements: bool = False,
     include_commentary: bool = False,
-) -> Dict[str, object]:
+) -> dict[str, object]:
     """Extract selected members for the given rgb_paths from read-only SimLingo archives.
 
     Archives are opened in streaming mode; nothing is written next to them.

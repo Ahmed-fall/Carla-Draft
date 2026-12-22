@@ -10,8 +10,22 @@ if __package__ in {None, ""}:
     if str(_repo_root) not in sys.path:
         sys.path.insert(0, str(_repo_root))
 
-from demo.assets.common import enrich_phase0_rows, git_commit, read_csv_rows, repo_root, utc_now_iso, write_csv_atomic, write_json_atomic
-from demo.assets.selection_rules import SelectionConfig, select_curated_frames, validate_selection
+from demo.assets.common import (
+    enrich_phase0_rows,
+    git_commit,
+    read_csv_rows,
+    repo_root,
+    utc_now_iso,
+    write_csv_atomic,
+    write_json_atomic,
+)
+from demo.assets.selection_rules import (
+    DEFAULT_REQUIRED_COMMANDS,
+    SelectionConfig,
+    select_curated_frames,
+    validate_selection,
+)
+from demo.assets.selection_rules import _as_int as _sel_as_int
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -69,7 +83,6 @@ def main(argv: list[str] | None = None) -> int:
 
     # Data-driven command requirements: require commands that exist in the combined pool.
     # Missing commands that do not exist anywhere in available data are reported explicitly.
-    from demo.assets.selection_rules import DEFAULT_REQUIRED_COMMANDS, _as_int as _sel_as_int
     available_commands = set()
     for r in phase0_rows + m6_rows + (m6_extra_rows or []):
         c = _sel_as_int(r.get("command") or r.get("command_near") or r.get("cmd"), -1)

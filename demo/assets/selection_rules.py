@@ -38,7 +38,7 @@ def _as_int(value: Any, default: int = -1) -> int:
         if value is None or value == "":
             return default
         return int(float(value))
-    except Exception:
+    except (TypeError, ValueError):
         return default
 
 
@@ -47,7 +47,7 @@ def _as_float(value: Any, default: float = 0.0) -> float:
         if value is None or value == "":
             return default
         return float(value)
-    except Exception:
+    except (TypeError, ValueError):
         return default
 
 
