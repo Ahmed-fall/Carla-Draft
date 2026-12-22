@@ -151,3 +151,16 @@ test("the camera and the map play one drive", async ({ page }) => {
   await expect.poll(() => map.getAttribute("transform")).toBe(parked);
   await expect(page.getByTestId("drive-path")).toHaveCount(0);
 });
+
+test("the architecture drawing explains each part and follows the budget", async ({ page }) => {
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "How the whole system fits together" });
+  await section.getByRole("button", { name: /^Baselines, M4/ }).click();
+  await expect(section.getByTestId("part")).toContainText("Noureldin Atef Ragab");
+  await section.getByRole("button", { name: /^Vision encoder/ }).press("Enter");
+  await expect(section.getByTestId("part")).toContainText("InternViT-300M");
+  await section.getByRole("button", { name: "35%" }).click();
+  await expect(section.getByTestId("patches")).toContainText("358");
+  await expect(section.getByRole("button", { name: /^Patch splitter/ })).toContainText("358 patches a tile");
+  expectQuiet();
+});
