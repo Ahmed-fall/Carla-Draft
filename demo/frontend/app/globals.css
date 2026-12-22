@@ -105,6 +105,19 @@
   .skeleton { border-radius: var(--r-control); background: color-mix(in oklab, var(--c-ink) 8%, transparent); animation: breathe 1.6s ease-in-out infinite; }
 }
 
+/* The architecture drawing. */
+.arch-part { cursor: pointer; outline: none; }
+.arch-part:focus-visible > rect { stroke: var(--c-accent-text); stroke-width: 3; stroke-opacity: 1; }
+.arch-fade { transition: opacity 150ms ease; }
+.arch-bar { transition: transform 300ms var(--e-in-out); }
+.arch-flow { animation: arch-flow 1s linear infinite paused; }
+.arch[data-live="true"] .arch-flow { animation-play-state: running; }
+@keyframes arch-flow { to { stroke-dashoffset: calc(-1 * var(--period)); } }
+@media (prefers-reduced-motion: reduce) {
+  .arch-flow { animation: none; }
+  .arch-bar { transition: none; }
+}
+
 @keyframes breathe { 50% { opacity: 0.5; } }
 
 /* Presentation mode (P): larger type for a projector, chrome and cursor out of the way. */
