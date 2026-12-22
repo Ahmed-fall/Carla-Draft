@@ -143,7 +143,7 @@ skipped; `drivesplit` turns `available: true` and the app shows it with no UI ch
 cd demo
 docker compose up --build                     # API on :8000, reads ./data/demo.db
 DEMO_SEED_FAKE=1 docker compose up            # no demo.db yet: start on the fake database
-docker compose --profile app up               # + the Next.js app on :3000 once #20 adds demo/frontend/
+docker compose up --build                     # the app on :3000 reads this API; rebuild after code changes
 ```
 
 ### ⚙️ Environment
@@ -232,7 +232,7 @@ ruff check demo/backend
 
 ```
 demo/
-├── docker-compose.yml        backend (+ frontend under the "app" profile)
+├── docker-compose.yml        backend and frontend
 ├── data/                     gitignored: demo.db, static/ (release asset)
 └── backend/
     ├── app/

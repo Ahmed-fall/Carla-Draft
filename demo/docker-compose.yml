@@ -4,8 +4,8 @@
 # demo/data/ (gitignored, shared as a release asset) holds demo.db and static/. Without it, set
 # DEMO_SEED_FAKE=1 to start on the deterministic fake database.
 #
-# The frontend service (issue #20, demo/frontend/) is behind the "app" profile until its Dockerfile
-# is merged: `docker compose --profile app up`. Remove the `profiles` line then.
+# The app's API address is compiled into its browser bundle, so it is a build argument: after changing it, run
+# `docker compose up --build`.
 name: drivesplit-demo
 
 services:
@@ -23,13 +23,13 @@ services:
     restart: unless-stopped
 
   frontend:
-    profiles: ["app"]
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
     image: drivesplit-demo-app
     ports:
       - "3000:3000"
-    environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
     depends_on:
       backend:
         condition: service_healthy
