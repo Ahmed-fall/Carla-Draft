@@ -225,12 +225,29 @@ def create_app(settings: Optional[Settings] = None, *,
                           total_ms=p.total_ms, source_run=p.source_run)
 
     @app.get("/api/overlays", response_model=List[OverlayOut], tags=["results"])
-    def overlays(rho: Optional[float] = Query(None, gt=0.0, le=1.0), s: Session = Depends(session)) -> List[OverlayOut]:
+    def overlays(
+        rho: Optional[float] = Query(None, gt=0.0, le=1.0),
+        frame_id: Optional[str] = None,
+        s: Session = Depends(session),
+    ) -> List[OverlayOut]:
         stmt = select(Overlay)
+        if frame_id is not None:
+            stmt = stmt.where(Overlay.frame_id == frame_id)
         if rho is not None:
             stmt = stmt.where(Overlay.rho == norm_rho(rho))
-        rows = s.exec(stmt.order_by(Overlay.rho.desc(), Overlay.tile, Overlay.id)).all()
-        return [OverlayOut(rho=o.rho, tile=o.tile, svg_url=o.svg_url, source_run=o.source_run) for o in rows]
+        rows = s.exec(
+            stmt.order_by(Overlay.frame_id, Overlay.rho.desc(), Overlay.tile, Overlay.id)
+        ).all()
+        return [
+            OverlayOut(
+                frame_id=o.frame_id,
+                rho=o.rho,
+                tile=o.tile,
+                svg_url=o.svg_url,
+                source_run=o.source_run,
+            )
+            for o in rows
+        ]
 
     # ------------------------------------------------------------------ live mode
     def require_live() -> LiveQueue:

@@ -46,7 +46,7 @@ function Baselines() {
         title={time ? "A third of the tokens takes about 40% off the frame" : "Halving the tokens moves the path by 5 to 12 cm"}
         sub={time
           ? "Wall-clock time per frame when image tokens are dropped after the vision encoder."
-          : "Mean distance between each method’s path and vanilla’s. APT does no better than merging at random here; LoFi and ToMe do."}
+          : "Mean distance between each method’s path and vanilla's. APT does no better than merging at random here; LoFi and ToMe do."}
         source="M4, SimLingo, 20 junction frames, bf16, 24 GB workstation. Random is the mean of 3 seeds; its band is the seed range. Twenty frames is a pilot, so small gaps may not hold."
         controls={
           <div role="group" aria-label="Metric" className="seg">
@@ -153,7 +153,7 @@ function AuditCharts() {
         <Figure
           title="A wrong speed counts for as much as a missing camera"
           sub="Each row is a shift divided by the blank-camera shift, except the command’s share, which divides by all three inputs."
-          source="The 95% interval for speed runs from 0.86 to 1.34, so it matches the camera; it isn’t proven to beat it. M5 phase 1, vanilla SimLingo, 100 red-light frames, seed 42, bf16. Whiskers are 95% bootstrap intervals. Red lights only, so these may not carry over to junctions."
+          source="The 95% interval for speed runs from 0.86 to 1.34, so it matches the camera; it isn't proven to beat it. M5 phase 1, vanilla SimLingo, 100 red-light frames, seed 42, bf16. Whiskers are 95% bootstrap intervals. Red lights only, so these may not carry over to junctions."
           table={{ head: ["Ratio", "Path [95% CI]", "Speed plan [95% CI]"], rows: ratios }}
         >
           <div className="grid gap-12 lg:grid-cols-2 lg:gap-20">

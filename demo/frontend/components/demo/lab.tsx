@@ -46,7 +46,14 @@ export function Lab({ id }: { id: string }) {
     return (
       <>
         <DataNotice />
-        <div className="wrap-app py-12"><ErrorNote error={failure} retry={retry} /></div>
+        <div className="wrap-app pb-20">
+          <FrameHead id={id} tab="lab" frame={frame.data} />
+          <div className="mt-6 panel max-w-2xl p-6">
+            <h2 className="text-title font-semibold">Intervention data unavailable for this replay frame</h2>
+            <p className="mt-2 text-ui text-ink-2">This real frame is available, but no precomputed intervention/prediction records exist for this selection. The demo still supports real frame browsing and M2 overlay inspection on the Frame page.</p>
+            <div className="mt-4"><ErrorNote error={failure} retry={retry} /></div>
+          </div>
+        </div>
       </>
     );
   }

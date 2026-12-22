@@ -37,7 +37,7 @@ export function Audit() {
   return (
     <section className="bg-sunken py-24 md:py-32" aria-labelledby="audit">
       <div className="wrap">
-        <h2 id="audit" className="max-w-[19ch] text-headline font-bold">Does it look at the road, or repeat what it’s told?</h2>
+        <h2 id="audit" className="max-w-[19ch] text-headline font-bold">Does it look at the road, or repeat what it&apos;s told?</h2>
         <p className="mt-4 max-w-[60ch] text-ink-2">
           Average error can’t tell you. So we change one input, leave the rest alone, and measure how far the plan moves. Try one.
         </p>

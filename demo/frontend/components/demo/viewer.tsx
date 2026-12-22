@@ -8,6 +8,7 @@ import { LABELS, METHODS, methodColor } from "@/lib/content";
 import { fit, impliedSpeed, promptText, TOTAL_TOKENS, WP_DT } from "@/lib/frame-view";
 import { curvatureOf, type Pt } from "@/lib/geometry";
 import { useCollection, useFrame, usePrediction, useSimulated } from "@/lib/queries";
+import { RealAssets } from "./real-assets";
 import { useDrive, usePlaying, type Drive } from "@/lib/use-drive";
 import { parseRho, useQueryState } from "@/lib/use-query-state";
 import { Legend } from "../charts/figure";
@@ -18,8 +19,13 @@ import { DrivePath, Overlay, Picture, Stage } from "./camera-view";
 import { BudgetSlider, MethodPicker } from "./controls";
 import { FrameHead } from "./frame-head";
 import { DataNotice, ErrorNote, Fact } from "./states";
+import { ApiError } from "@/lib/api";
 
 const inTime = (v: number[]) => v.map((s, i) => [(i + 1) * WP_DT, s] as Pt);
+
+function isMissing(error: unknown) {
+  return error instanceof ApiError && error.status === 404;
+}
 
 export function Viewer({ id }: { id: string }) {
   const [params, set] = useQueryState();
@@ -66,6 +72,7 @@ export function Viewer({ id }: { id: string }) {
   const p = pred.data;
   const b = base.data;
   const speeds = p && b ? { now: impliedSpeed(p.speed_wps), base: impliedSpeed(b.speed_wps) } : null;
+  const predMissing = isMissing(pred.error) || isMissing(base.error);
   const layers: { label: string; on: boolean; toggle: Record<string, string | null> }[] = [
     { label: "Token blocks", on: on.blocks, toggle: { blocks: on.blocks ? "0" : null } },
     { label: "Planned path", on: on.path, toggle: { path: on.path ? null : "1" } },
@@ -77,11 +84,17 @@ export function Viewer({ id }: { id: string }) {
       <DataNotice />
       <div className="wrap-app pb-20">
         <FrameHead id={id} tab="frame" frame={f} />
+        {predMissing && (
+          <div className="panel mt-4 p-5" role="status">
+            <p className="text-ui font-semibold">Prediction and intervention outputs are unavailable for this replay frame.</p>
+            <p className="mt-1 text-ui text-ink-2">This integration includes the real 40-frame assets and M2 overlays, but no matching precomputed model predictions/interventions for this frame selection. The original image, both 448x448 tiles, and M2 SVG overlays remain available below.</p>
+          </div>
+        )}
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8">
           <div>
             <div ref={stage} className="scroll-mt-20 scroll-mb-4" data-testid="stage" data-playing={playing}>
               <Stage>
-                {f && <Picture frame={{ ...f, k: curvatureOf(f.route_points) }} src={f.image_url} simulated={simulated} play={play} alt={`Camera frame: ${f.gt_commentary}`} />}
+                {f && <Picture frame={{ ...f, k: curvatureOf(f.route_points) }} src={f.image_url} simulated={simulated} play={play} alt={`Camera frame: ${f.gt_commentary || f.scenario || f.id}`} />}
                 {p && (
                   // The blocks belong to the first frame, so they step aside while the car moves.
                   <div className={`transition-opacity duration-200 ${playing ? "opacity-0" : ""}`}>
@@ -98,19 +111,32 @@ export function Viewer({ id }: { id: string }) {
               </Stage>
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <button type="button" className="btn btn-primary min-w-[7.5rem]" disabled={!p} onClick={() => (playing ? drive.stop() : start())}>
-                  {playing ? <Square className="mb-0.5 size-4" aria-hidden /> : <Play className="mb-0.5 size-4" aria-hidden />}
-                  {playing ? "Stop" : "Drive it"}
-                </button>
-                <div role="group" aria-label="Layers" className="seg">
-                  {layers.map((l) => <button key={l.label} type="button" aria-pressed={l.on} onClick={() => set(l.toggle)}>{l.label}</button>)}
+              {!predMissing ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <button type="button" className="btn btn-primary min-w-[7.5rem]" disabled={!p} onClick={() => (playing ? drive.stop() : start())}>
+                    {playing ? <Square className="mb-0.5 size-4" aria-hidden /> : <Play className="mb-0.5 size-4" aria-hidden />}
+                    {playing ? "Stop" : "Drive it"}
+                  </button>
+                  <div role="group" aria-label="Layers" className="seg">
+                    {layers.map((l) => <button key={l.label} type="button" aria-pressed={l.on} onClick={() => set(l.toggle)}>{l.label}</button>)}
+                  </div>
                 </div>
-              </div>
-              <div className="text-ui text-ink-2">{playing ? <p>{simulated ? "An illustration of the plan, in real time" : "The plan on the first frame, in real time"}</p> : p && on.blocks && <MaskKey mask={p.merged_mask} hover={hover} how={METHODS[method]?.how} />}</div>
+              ) : (
+                <p className="text-ui text-ink-2">Path/token overlay layers are unavailable because no prediction data exists for this frame.</p>
+              )}
+              <div className="text-ui text-ink-2">{!predMissing && (playing ? <p>{simulated ? "An illustration of the plan, in real time" : "The plan on the first frame, in real time"}</p> : p && on.blocks && <MaskKey mask={p.merged_mask} hover={hover} how={METHODS[method]?.how} />)}</div>
             </div>
-            {pred.error ? (
+            {pred.error && !predMissing ? (
               <ErrorNote error={pred.error} retry={pred.refetch} />
+            ) : predMissing ? (
+              <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-line pt-5 sm:grid-cols-3 xl:grid-cols-6" data-testid="numbers">
+                <Fact label="Path drift, mean"><span className="text-ui text-ink-2">Unavailable</span></Fact>
+                <Fact label="Path drift, end"><span className="text-ui text-ink-2">Unavailable</span></Fact>
+                <Fact label="Speed drift, mean"><span className="text-ui text-ink-2">Unavailable</span></Fact>
+                <Fact label="Speed drift, end"><span className="text-ui text-ink-2">Unavailable</span></Fact>
+                <Fact label="Time per frame"><span className="text-ui text-ink-2">Unavailable</span></Fact>
+                <Fact label="Realised rho">{p ? <NumberRoll value={p.rho_realized} digits={3} /> : <span className="text-ui text-ink-2">Unavailable</span>}</Fact>
+              </dl>
             ) : (
               <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-line pt-5 sm:grid-cols-3 xl:grid-cols-6" data-testid="numbers">
                 <Fact label="Path drift, mean">{p && <NumberRoll value={p.drift_vs_vanilla.ade_p} digits={2} unit="m" />}</Fact>
@@ -118,7 +144,7 @@ export function Viewer({ id }: { id: string }) {
                 <Fact label="Speed drift, mean">{p && <NumberRoll value={p.drift_vs_vanilla.ade_w} digits={2} unit="m" />}</Fact>
                 <Fact label="Speed drift, end">{p && <NumberRoll value={p.drift_vs_vanilla.fde_w} digits={2} unit="m" />}</Fact>
                 <Fact label="Time per frame">{p && <NumberRoll value={p.ms_per_frame} unit="ms" />}</Fact>
-                <Fact label="Realised ρ">{p && <NumberRoll value={p.rho_realized} digits={3} />}</Fact>
+                <Fact label="Realised rho">{p && <NumberRoll value={p.rho_realized} digits={3} />}</Fact>
               </dl>
             )}
           </div>
@@ -127,14 +153,15 @@ export function Viewer({ id }: { id: string }) {
             <div>
               <p className="text-ui text-ink-2">Image tokens the language model reads</p>
               <p className="mt-1 flex items-baseline gap-2" data-testid="tokens">
-                {p ? <NumberRoll value={p.n_tokens_llm} className="text-headline font-bold" /> : <span className="skeleton h-10 w-24" />}
+                {p ? <NumberRoll value={p.n_tokens_llm} className="text-headline font-bold" /> : predMissing ? <span className="text-ui text-ink-2">Unavailable</span> : <span className="skeleton h-10 w-24" />}
                 <span className="num text-ink-2">of {TOTAL_TOKENS}</span>
               </p>
             </div>
-            <MethodPicker methods={methods.data} value={method} onChange={(m) => set({ method: m })} />
+            <MethodPicker methods={methods.data} value={method} onChange={(m) => set({ method: m })} disabled={predMissing} />
             <div>
-              <p className="text-ui font-semibold">Budget ρ{vanilla && <span className="font-normal text-ink-2">: vanilla keeps everything</span>}</p>
-              <BudgetSlider rho={rho} onChange={(r) => set({ rho: String(r) })} disabled={vanilla} />
+              <p className="text-ui font-semibold">Budget rho{vanilla && <span className="font-normal text-ink-2">: vanilla keeps everything</span>}</p>
+              <BudgetSlider rho={rho} onChange={(r) => set({ rho: String(r) })} disabled={vanilla || predMissing} />
+              {predMissing && <p className="mt-2 text-ui text-ink-2">No precomputed prediction exists for this frame selection, so method/budget do not produce path/commentary outputs here.</p>}
             </div>
           </aside>
         </div>
@@ -142,7 +169,9 @@ export function Viewer({ id }: { id: string }) {
         <div className="mt-12 grid gap-10 md:grid-cols-2 xl:grid-cols-[20rem_minmax(0,1fr)_minmax(0,1fr)]">
           <section aria-labelledby="above">
             <h2 id="above" className="mb-3 text-title font-semibold">The plan from above</h2>
-            {f && p && extent ? (
+            {predMissing ? (
+              <div className="panel p-5 text-ui text-ink-2">No precomputed path/waypoint prediction is available for this frame. Use the real camera image and M2 overlays above.</div>
+            ) : f && p && extent ? (
               <>
                 <Bev extent={extent} plan={p} color={color} name={name} base={vanilla ? null : b} route={f.route_points} targets={f.target_points} playable drive={drive} onPlay={start} />
                 <div className="mt-3"><BevLegend color={color} name={name} baseName={vanilla ? undefined : "Vanilla"} route /></div>
@@ -154,7 +183,9 @@ export function Viewer({ id }: { id: string }) {
 
           <section aria-labelledby="speed">
             <h2 id="speed" className="mb-3 text-title font-semibold">How fast it plans to go</h2>
-            {speeds ? (
+            {predMissing ? (
+              <div className="panel p-5 text-ui text-ink-2">No precomputed speed plan is available for this frame.</div>
+            ) : speeds ? (
               <>
                 <LineChart
                   label={`Planned speed over the next 2.5 seconds, ${name}${vanilla ? "" : " and vanilla"}`}
@@ -182,7 +213,7 @@ export function Viewer({ id }: { id: string }) {
           </section>
 
           <section aria-labelledby="words" className="md:col-span-2 xl:col-span-1">
-            <h2 id="words" className="mb-3 text-title font-semibold">What it’s asked and what it says</h2>
+            <h2 id="words" className="mb-3 text-title font-semibold">What it&apos;s asked and what it says</h2>
             <div role="group" aria-label="Navigation in the prompt" className="seg">
               <button type="button" aria-pressed={prompt === "target"} onClick={() => setPrompt("target")}>Target points</button>
               <button type="button" aria-pressed={prompt === "command"} onClick={() => setPrompt("command")}>Command</button>
@@ -195,22 +226,23 @@ export function Viewer({ id }: { id: string }) {
               <div>
                 <dt className="text-ui text-ink-2">{name} says</dt>
                 <dd className="mt-1 grid min-h-12 font-semibold">
-                  <AnimatePresence initial={false}>
+                  {predMissing ? <span className="text-ui font-normal text-ink-2">No precomputed commentary is available for this frame.</span> : <AnimatePresence initial={false}>
                     {p && (
                       <motion.span key={p.commentary} className="col-start-1 row-start-1" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
                         {p.commentary}
                       </motion.span>
                     )}
-                  </AnimatePresence>
+                  </AnimatePresence>}
                 </dd>
               </div>
               <div>
                 <dt className="text-ui text-ink-2">Reference answer</dt>
-                <dd className="mt-1">{f && <>{f.gt_commentary} <span className="text-ink-2">({(LABELS[f.label] ?? f.label).toLowerCase()})</span></>}</dd>
+                <dd className="mt-1">{f && <>{f.gt_commentary || <span className="text-ink-2">Not available in this manifest.</span>} {f.label ? <span className="text-ink-2">({(LABELS[f.label] ?? f.label).toLowerCase()})</span> : null}</>}</dd>
               </div>
             </dl>
           </section>
         </div>
+        {f && <RealAssets frame={f} />}
       </div>
     </>
   );

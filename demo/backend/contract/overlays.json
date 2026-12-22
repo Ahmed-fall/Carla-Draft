@@ -1,11 +1,13 @@
 [
   {
+    "frame_id": "Accident--Town12_Rep0_1000_route0--0000",
     "rho": 0.5,
     "tile": 0,
     "svg_url": "/static/overlays/adaptive-0.50-tile0.svg",
     "source_run": "seed_fake"
   },
   {
+    "frame_id": "Accident--Town12_Rep0_1000_route0--0000",
     "rho": 0.5,
     "tile": 1,
     "svg_url": "/static/overlays/adaptive-0.50-tile1.svg",

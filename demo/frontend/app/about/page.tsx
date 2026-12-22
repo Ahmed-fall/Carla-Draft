@@ -28,7 +28,7 @@ export default function About() {
   return (
     <div className="wrap pb-24">
       <div className="grid gap-8 pt-12 pb-16 md:grid-cols-[1.2fr_1fr] md:gap-16 md:pt-20">
-        <h1 className="text-headline font-bold">A driving model should look where it’s going, and prove it.</h1>
+        <h1 className="text-headline font-bold">A driving model should look where it&apos;s going, and prove it.</h1>
         <div className="grid gap-4 text-ink-2">
           <p>SimLingo drives from one camera and explains itself in words. It treats every part of the image alike, and that makes it slow.</p>
           <p>DriveSPLIT asks two questions. Can it look harder at less? And when it does, does it still use the camera and the command, or does it guess from its own speed?</p>
@@ -52,7 +52,7 @@ export default function About() {
         <h2 id="limits" className="text-headline font-bold">What we can’t claim yet</h2>
         <ul className="grid gap-6">
           {[
-            ["DriveSPLIT isn’t trained on SimLingo.", "The policy works on synthetic scenes. The full model needs a trained adapter, so it shows as “Not trained yet” in the demo."],
+            ["DriveSPLIT isn't trained on SimLingo.", "The policy works on synthetic scenes. The full model needs a trained adapter, so it shows as “Not trained yet” in the demo."],
             ["The demo’s numbers are simulated.", "They come from a generator that follows the API’s contract. Real ones replace them once the precompute has run on a GPU."],
             ["The samples are small.", "The baselines use 20 junction frames and the audit uses 100 red lights. The command audit can’t rank methods at that size."],
             ["Nobody has driven it.", "The closed-loop CARLA setup is ready, but no driving scores are logged."],

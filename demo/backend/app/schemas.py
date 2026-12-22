@@ -46,7 +46,7 @@ class FrameDetail(_Model):
     speed: float
     command: int
     next_command: Optional[int]
-    target_points: List[Point] = Field(max_length=2)  # [] when the source run did not record them
+    target_points: List[Point] = Field(default_factory=list, max_length=2)  # [] when the source run did not record them
     route_points: List[Point] = Field(max_length=40)
     gt_commentary: str
     label: str
@@ -110,15 +110,16 @@ class MetricOut(_Model):
 
 
 class ProfileOut(_Model):
-    vit_ms: float
-    prefill_ms: float
-    decode_ms: float
-    action_ms: float
-    total_ms: float
+    vit_ms: Optional[float] = None
+    prefill_ms: Optional[float] = None
+    decode_ms: Optional[float] = None
+    action_ms: Optional[float] = None
+    total_ms: Optional[float] = None
     source_run: str
 
 
 class OverlayOut(_Model):
+    frame_id: Optional[str] = None
     rho: float
     tile: int
     svg_url: str

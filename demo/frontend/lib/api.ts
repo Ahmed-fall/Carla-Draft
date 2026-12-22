@@ -26,8 +26,8 @@ export type Metric = {
   rho_negate: number | null; flagged: boolean; n_frames: number; ci95: Record<string, [number, number]> | null;
   status: "done" | "pending"; source_run: string | null;
 };
-export type Profile = { vit_ms: number; prefill_ms: number; decode_ms: number; action_ms: number; total_ms: number; source_run: string };
-export type Overlay = { rho: number; tile: number; svg_url: string; source_run: string };
+export type Profile = { vit_ms: number | null; prefill_ms: number | null; decode_ms: number | null; action_ms: number | null; total_ms: number | null; source_run: string };
+export type Overlay = { frame_id?: string | null; rho: number; tile: number; svg_url: string; source_run: string };
 
 /** bundled: no backend configured. offline: configured, but not answering. */
 export type Source = "api" | "bundled" | "offline";

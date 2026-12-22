@@ -82,12 +82,21 @@ const PHRASE: Record<number, string> = {
 };
 export type PromptInput = { speed: number; command: number; next_command: number | null; target_points: readonly Pt[] };
 export function promptText(f: PromptInput, mode: "target" | "command") {
-  let nav = "Target waypoint: <TARGET_POINT><TARGET_POINT>.";
+  const hasTarget = Array.isArray(f.target_points) && f.target_points.length > 0;
+  let nav = hasTarget
+    ? `Target waypoint: (${f.target_points[0][0].toFixed(2)}, ${f.target_points[0][1].toFixed(2)}).`
+    : "Target waypoint: unavailable in this manifest.";
   if (mode === "command") {
     const cmd = PHRASE[f.command] ?? PHRASE[4];
     const next = PHRASE[f.next_command ?? f.command] ?? cmd;
-    const [x, y] = f.target_points[0] ?? [0, 0];
-    nav = `Command: ${cmd}${f.command === 4 ? "" : ` in ${Math.trunc(Math.hypot(x, y))} meter`}${next === cmd ? "" : ` then ${next}`}.`;
+    if (f.command === 4) {
+      nav = `Command: ${cmd}${next === cmd ? "" : ` then ${next}`}.`;
+    } else if (hasTarget) {
+      const [x, y] = f.target_points[0];
+      nav = `Command: ${cmd} in ${Math.trunc(Math.hypot(x, y))} meter${next === cmd ? "" : ` then ${next}`}.`;
+    } else {
+      nav = `Command: ${cmd}${next === cmd ? "" : " then " + next}. (distance unavailable: no target point in manifest)`;
+    }
   }
   return `Current speed: ${f.speed.toFixed(1)} m/s. ${nav} What should the ego do next?`;
 }

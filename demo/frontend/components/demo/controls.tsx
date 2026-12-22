@@ -26,24 +26,27 @@ export function Swatch({ id }: { id: string }) {
   return <span className="size-3 shrink-0 rounded-patch" style={{ background: methodColor(id) }} aria-hidden />;
 }
 
-export function MethodPicker({ methods, value, onChange }: { methods?: MethodInfo[]; value: string; onChange: (id: string) => void }) {
+export function MethodPicker({ methods, value, onChange, disabled }: { methods?: MethodInfo[]; value: string; onChange: (id: string) => void; disabled?: boolean }) {
   if (!methods) return <div className="skeleton h-[17rem]" />;
   return (
     <div role="group" aria-label="Method">
-      {methods.map((m) => (
+      {methods.map((m) => {
+        const isDisabled = disabled || !m.available;
+        return (
         <button
           key={m.id}
           type="button"
           aria-pressed={m.id === value}
-          disabled={!m.available}
+          disabled={isDisabled}
           onClick={() => onChange(m.id)}
-          className={`flex min-h-11 w-full items-center gap-3 rounded-control px-3 pt-0.5 text-left text-body font-medium ${m.id === value ? "bg-fill-2" : m.available ? "hover:bg-fill" : "text-ink-2"}`}
+          className={`flex min-h-11 w-full items-center gap-3 rounded-control px-3 pt-0.5 text-left text-body font-medium ${m.id === value ? "bg-fill-2" : !isDisabled ? "hover:bg-fill" : "text-ink-2"}`}
         >
           <span className="mb-0.5 flex"><Swatch id={m.id} /></span>
           {METHODS[m.id]?.short ?? m.name}
           {!m.available && <span className="ml-auto text-caption font-normal text-ink-2">Not trained yet</span>}
+          {disabled && m.available && <span className="ml-auto text-caption font-normal text-ink-2">No prediction</span>}
         </button>
-      ))}
+      );})}
     </div>
   );
 }
