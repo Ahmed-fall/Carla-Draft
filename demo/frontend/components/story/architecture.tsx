@@ -125,12 +125,14 @@ function Drawing({ layout: l, className, row, over, pinned, live, onOver, onPin 
           <g
             key={p} role="button" tabIndex={0} aria-pressed={pinned === p} aria-label={[part.name, ...lines(p)].join(", ")}
             className="arch-part arch-fade" opacity={!lit || lit.has(p) ? 1 : 0.35}
-            onPointerEnter={(e) => e.pointerType === "mouse" && onOver(p)}
+            // Only a mouse that really moves: scrolling slides parts under a resting one, which must not undo the keyboard.
+            onPointerMove={(e) => e.pointerType === "mouse" && (e.movementX || e.movementY) && onOver(p)}
             onPointerLeave={() => onOver(null)}
             onClick={() => onPin(p)}
             onKeyDown={(e) => {
               if (e.key !== "Enter" && e.key !== " ") return;
               e.preventDefault();
+              onOver(null);
               onPin(p);
             }}
           >
