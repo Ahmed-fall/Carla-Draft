@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import math
 import sqlite3
 
 import pytest
@@ -51,6 +53,25 @@ def test_frames_cover_the_demo_requirements(fake_db):
         n = c.execute("SELECT COUNT(DISTINCT id) FROM frames").fetchone()[0]
         settings = c.execute("SELECT COUNT(DISTINCT method || rho) FROM predictions").fetchone()[0]
     assert cmds == {1, 2, 3, 4, 5, 6} and stopped >= 3 and n == 40 and settings == 13
+
+
+def test_plans_do_what_the_frame_says(fake_db):
+    """Slow frames brake, accelerating ones speed up, and nobody passes an accident or a pedestrian at full speed."""
+    with sqlite3.connect(fake_db) as c:
+        rows = c.execute("SELECT f.scenario, f.label, f.speed, p.speed_wps FROM predictions p JOIN frames f "
+                         "ON f.id = p.frame_id WHERE p.method = 'vanilla'").fetchall()
+    assert len(rows) == 40
+    for scenario, label, speed, wps in rows:
+        pts = [[0.0, 0.0], *json.loads(wps)]
+        v = [math.dist(a, b) / 0.25 for a, b in zip(pts, pts[1:], strict=False)]
+        assert abs(v[0] - speed) < 0.5  # the plan starts at the speed the car has
+        assert all(abs(b - a) / 0.25 < 4.0 for a, b in zip(v, v[1:], strict=False))  # comfortable, m/s2
+        if scenario in ("Accident", "PedestrianCrossing"):
+            assert label in ("slow", "stop")
+        if label == "slow":
+            assert v[-1] < 0.7 * speed and v == sorted(v, reverse=True)
+        elif label == "accel":
+            assert v[-1] > 1.2 * speed
 
 
 def test_placeholder_images(tmp_path):
