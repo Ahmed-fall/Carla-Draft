@@ -98,3 +98,14 @@ desktop.ini
 # Personal agent settings and work log
 .claude/settings.local.json
 AGENT_LOG.md
+
+# M5 local reports (code review report, LaTeX sources, poster, drafts): kept local
+docs/m5/report/
+# LaTeX build files and log files
+*.log
+*.aux
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.out
+*.toc
