@@ -5,6 +5,13 @@ import { useState } from "react";
 import { API_URL, type FrameDetail, type Overlay } from "@/lib/api";
 
 export function RealAssets({ frame }: { frame: FrameDetail }) {
+  // Real-asset panel is for the live replay API (Issue #21). In bundled/mock mode
+  // there is no backend/static asset server, so skip to avoid broken requests.
+  if (!API_URL) return null;
+  return <RealAssetsInner frame={frame} />;
+}
+
+function RealAssetsInner({ frame }: { frame: FrameDetail }) {
   const [tile, setTile] = useState<0 | 1>(0);
   const [showOverlay, setShowOverlay] = useState(true);
   const overlays = useQuery({

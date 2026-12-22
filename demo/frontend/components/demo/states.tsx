@@ -30,7 +30,7 @@ export function ErrorNote({ error, retry, children }: { error: unknown; retry?: 
   const missing = known && error.status === 404;
   return (
     <div role="status" className="panel max-w-[42rem] p-6">
-      <h2 className="text-title font-semibold">{missing ? "Not available for this replay frame" : "This didn't load"}</h2>
+      <h2 className="text-title font-semibold">{missing ? "Not in the demo set" : "This didn't load"}</h2>
       <p className="mt-2 text-ink-2">
         {missing
           ? "This real frame is available, but no precomputed prediction/intervention record exists for this selection. The real camera image, tiles, and M2 overlays are still available below."
