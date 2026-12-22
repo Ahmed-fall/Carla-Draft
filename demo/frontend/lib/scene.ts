@@ -8,7 +8,7 @@ import { project, roadPoint, type Camera, type Pt } from "./geometry.ts";
 
 export type Box = { x: number; y: number; w: number; h: number; weight: number };
 export type Actor =
-  | { kind: "car"; s: number; lat: number; color: string; oncoming?: boolean; leads?: boolean }
+  | { kind: "car"; s: number; lat: number; color: string; oncoming?: boolean; /** Drives ahead, at this share of our first speed. */ leads?: number }
   | { kind: "person"; s: number; lat: number; stride: number }
   | { kind: "light"; s: number; lat: number; state: "red" | "green" }
   | { kind: "cones"; s: number; lat: number }
@@ -442,14 +442,18 @@ export function worldForFrame(f: { id: string; label: string; scenario: string; 
   const cars = ["#b8bfc6", "#2f5d8c", "#a63a32", "#d9d4c7"];
   const color = cars[Math.floor(r() * cars.length)];
   if (f.label === "stop") actors.push({ kind: "car", s: 7.5, lat: 0, color });
+  const speed = f.speed ?? 0;
+  const slow = f.label === "slow";
   // The crossing sits past the end of the 2.5 s plan, so playing the plan never reaches the person on it.
-  const crossing = f.label === "slow" || f.scenario === "PedestrianCrossing";
-  if (crossing) actors.push({ kind: "person", s: Math.max(14, (f.speed ?? 0) * 2.7 + 5), lat: -1.5 + r() * 3, stride: 1 });
-  if (f.label === "keep" && !crossing) actors.push({ kind: "car", s: 26, lat: 0, color, leads: true });
+  const crossing = /Pedestrian/.test(f.scenario);
+  if (crossing) actors.push({ kind: "person", s: Math.max(14, speed * (slow ? 1.9 : 2.7) + 5), lat: -1.5 + r() * 3, stride: 1 });
+  if (f.label === "keep" && !crossing) actors.push({ kind: "car", s: 26, lat: 0, color, leads: 1 });
+  // Nothing else in these scenes explains the braking: a slower car ahead does.
+  if (slow && /NonSignalized|Emergency/.test(f.scenario)) actors.push({ kind: "car", s: 17, lat: 0, color, leads: 0.5 });
   if (/Obstacle/.test(f.scenario)) actors.push({ kind: "cones", s: 11, lat: 4.6 });
   if (/Accident/.test(f.scenario)) {
-    // On the right shoulder, clear of the lane, and near enough that the 2.5 s drive goes past it.
-    const s = Math.min(16, Math.max(11, (f.speed ?? 0) * 1.6));
+    // On the right shoulder, clear of the lane, and near enough that a braking car draws level with it in 2.5 s.
+    const s = Math.min(13, Math.max(8.5, speed * 1.1));
     actors.push(
       { kind: "cones", s: s - 5.5, lat: 4.7 },
       { kind: "wreck", role: "crashed", s: s + 2, lat: 4.3, yaw: 0.42, color: "#b3382e", t: 0 },
@@ -458,7 +462,7 @@ export function worldForFrame(f: { id: string; label: string; scenario: string; 
     );
   }
   if (/Parked|Hazard/.test(f.scenario)) actors.push({ kind: "car", s: 15, lat: 4.4, color: cars[(seed >> 3) % 4] });
-  if (/Junction|Emergency/.test(f.scenario)) actors.push({ kind: "light", s: 24, lat: 6.4, state: f.label === "accel" ? "green" : "red" });
+  if (/^Signalized/.test(f.scenario)) actors.push({ kind: "light", s: 24, lat: 6.4, state: slow || f.label === "stop" ? "red" : "green" });
   // No oncoming traffic in the lane a "change lane left" frame moves into.
   if (r() > 0.45 && f.command !== 5) actors.push({ kind: "car", s: 18 + r() * 20, lat: -3.5, color: cars[(seed >> 5) % 4], oncoming: true });
   return { k: f.k, travelled: r() * LOOP, props: makeProps(seed), actors, horizonShift: r() * 6 };

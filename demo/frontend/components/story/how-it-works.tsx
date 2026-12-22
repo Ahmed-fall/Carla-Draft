@@ -33,7 +33,7 @@ export function HowItWorks() {
     const make = (w: number, h: number) => Object.assign(document.createElement("canvas"), { width: w, height: h });
     const cam = SIMLINGO_CAMERA;
     const k = 0.018;
-    const world = worldForFrame({ id: "how-it-works-3", label: "slow", scenario: "ParkedObstacle", k });
+    const world = worldForFrame({ id: "how-it-works-3", label: "slow", scenario: "PedestrianCrossing, ParkedObstacle", k });
     const scene = make(IMAGE.w, IMAGE.h);
     drawScene(scene.getContext("2d")!, cam, world, dark);
     drawBonnet(scene.getContext("2d")!, IMAGE.w, IMAGE.h, dark);

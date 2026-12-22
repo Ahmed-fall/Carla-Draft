@@ -65,8 +65,9 @@ test("an accident frame shows the crash beside the lane, not in it", () => {
 
 test("nobody is driven into: the crossing lies beyond the drive and traffic ahead pulls away", () => {
   for (const speed of [0, 4, 9, 13]) {
-    const wps = Array.from({ length: 10 }, (_, i): Pt => [(i + 1) * 0.25 * speed, 0]);
-    for (const [label, scenario] of [["slow", "Accident"], ["keep", "PedestrianCrossing"], ["keep", "Accident"]]) {
+    for (const [label, scenario] of [["slow", "PedestrianCrossing"], ["slow", "YieldToEmergencyVehicle"], ["keep", "PedestrianCrossing"], ["keep", "ParkedObstacle"]]) {
+      // A slow plan covers about two thirds of the distance the first speed would.
+      const wps = Array.from({ length: 10 }, (_, i): Pt => [(i + 1) * 0.25 * speed * (label === "slow" ? 0.7 : 1), 0]);
       const world = worldForFrame({ id: "a", label, scenario, k: 0, speed });
       const end = worldAt(world, poseAt(wps, 2.5), 2.5, speed);
       for (const a of end.actors) if (Math.abs(world.actors[end.actors.indexOf(a)].lat) < 2) assert.ok(a.s > 3, `${a.kind} at ${a.s}`);
