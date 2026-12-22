@@ -63,7 +63,7 @@ export function TwoCuts() {
   return (
     <section className="wrap py-24 md:py-32" aria-labelledby="cuts">
       <div className="flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
-        <h2 id="cuts" className="max-w-[17ch] text-headline font-bold">Fewer patches alone don’t make it faster.</h2>
+        <h2 id="cuts" className="max-w-[17ch] text-headline font-bold">Fewer patches alone don't make it faster.</h2>
         <div>
           <p id="keep" className="mb-2 text-ui font-semibold">Keep</p>
           <div role="group" aria-labelledby="keep" className="seg">

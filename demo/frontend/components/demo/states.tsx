@@ -17,8 +17,8 @@ export function DataNotice() {
       <p className="wrap-app flex items-start gap-2 py-2 text-ui">
         <Icon className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden />
         <span>
-          <strong className="font-semibold">{src === "offline" ? "The demo API isn’t answering. Showing the bundled copy." : "Simulated data."}</strong>{" "}
-          <span className="text-ink-2">These frames and numbers are generated to exercise the demo. They aren’t model results; measured ones are on the Results page.</span>
+          <strong className="font-semibold">{src === "offline" ? "The demo API isn't answering. Showing the bundled copy." : "Simulated data."}</strong>{" "}
+          <span className="text-ink-2">These frames and numbers are generated to exercise the demo. They aren't model results; measured ones are on the Results page.</span>
         </span>
       </p>
     </div>
@@ -27,12 +27,17 @@ export function DataNotice() {
 
 export function ErrorNote({ error, retry, children }: { error: unknown; retry?: () => void; children?: ReactNode }) {
   const known = error instanceof ApiError;
+  const missing = known && error.status === 404;
   return (
-    <div role="alert" className="panel max-w-[34rem] p-6">
-      <h2 className="text-title font-semibold">{known && error.status === 404 ? "Not in the demo set" : "This didn’t load"}</h2>
-      <p className="mt-2 text-ink-2">{known ? error.message : "Something went wrong while reading the data."}</p>
+    <div role="status" className="panel max-w-[42rem] p-6">
+      <h2 className="text-title font-semibold">{missing ? "Not available for this replay frame" : "This didn't load"}</h2>
+      <p className="mt-2 text-ink-2">
+        {missing
+          ? "This real frame is available, but no precomputed prediction/intervention record exists for this selection. The real camera image, tiles, and M2 overlays are still available below."
+          : known ? error.message : "Something went wrong while reading the data."}
+      </p>
       <div className="mt-5 flex flex-wrap gap-3">
-        {retry && <button type="button" className="btn btn-primary" onClick={retry}><RotateCw className="mb-0.5 size-4" aria-hidden />Try again</button>}
+        {!missing && retry && <button type="button" className="btn btn-primary" onClick={retry}><RotateCw className="mb-0.5 size-4" aria-hidden />Try again</button>}
         {children}
       </div>
     </div>

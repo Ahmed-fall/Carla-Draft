@@ -171,11 +171,11 @@ class Profile(SQLModel, table=True):
     __tablename__ = "profile"
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    vit_ms: float
-    prefill_ms: float
-    decode_ms: float
-    action_ms: float
-    total_ms: float
+    vit_ms: Optional[float] = None
+    prefill_ms: Optional[float] = None
+    decode_ms: Optional[float] = None
+    action_ms: Optional[float] = None
+    total_ms: Optional[float] = None
     source_run: str = Field(foreign_key="runs.run_id")
 
 
@@ -183,6 +183,7 @@ class Overlay(SQLModel, table=True):
     __tablename__ = "overlays"
 
     id: Optional[int] = Field(default=None, primary_key=True)
+    frame_id: Optional[str] = Field(default=None, foreign_key="frames.id", index=True)
     rho: float = Field(index=True)
     tile: int  # 0 = left half of the cropped image
     svg_url: str
