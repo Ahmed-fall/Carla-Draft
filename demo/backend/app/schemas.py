@@ -46,7 +46,7 @@ class FrameDetail(_Model):
     speed: float
     command: int
     next_command: Optional[int]
-    target_points: List[Point] = Field(min_length=2, max_length=2)
+    target_points: List[Point] = Field(max_length=2)  # [] when the source run did not record them
     route_points: List[Point] = Field(max_length=40)
     gt_commentary: str
     label: str
