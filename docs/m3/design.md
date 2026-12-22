@@ -136,7 +136,7 @@ frame's advantage (as per-token PPO), with a per-region KL early stop (`target_k
 Advantages: `R - V(s)`, normalised per rollout. Only the decision head and the critic train; the
 region encoder, ViT and LLM are frozen (plan item 3; tested).
 
-### D.8 Small-hazard ground truth from SimLingo's boxes [Verified layout; Needs Check on real frames]
+### D.8 Small-hazard ground truth from SimLingo's boxes [Lights corrected on real frames; walkers Need Check]
 
 `team_code/data_agent.py` writes `boxes/NNNN.json.gz` per frame. Classes used: `walker`,
 `traffic_light_vqa` (the light actor; `traffic_light` entries are trigger volumes on the road),
@@ -144,8 +144,19 @@ region encoder, ViT and LLM are frozen (plan item 3; tested).
 walkers, whose CARLA origin is the box centre. Walkers with zero LiDAR hits are dropped as occluded.
 A hazard is small when its projected box covers at most 56 x 56 canvas pixels (what one merge can
 erase). Recall: a hazard counts when >= 50 % of its box area stays in kept regions; the mean share is
-reported too. Light-actor boxes are approximate (CARLA's box offset is not saved);
-`scripts/m3_visualize_prior.py` overlays boxes on real frames to check this before numbers are used.
+reported too.
+
+**First workstation check (2026-12-22, `m3_geometry_check.png`, 8 frames of
+OppositeVehicleRunningRedLight, commit 81b3ff2).** Grid and crop line up with the image and the prior's
+road band lies on the road. Every traffic-light box (SimLingo's bottom-anchored convention) covered
+the pole from the ground up and the light head sat directly above it: the data agent saves the actor
+origin (pole foot) and `bounding_box.extent`, not `bounding_box.location`. Measured on the four
+unoccluded lights, the housing spans about `z in [2.05, 3.15] * extent_z`. Light boxes are now placed
+on that band, `hazards.light_head_ez = [2.0, 3.2]` (null restores SimLingo's box), so recall counts the
+head the model has to see instead of the pole. The overlay now draws SimLingo's box too (thin) and by
+default picks frames with pedestrians and small lights across scenarios: the first sheet had no
+pedestrian, so the walker anchoring is still unchecked, and no stop sign either (the phase-0 sample has
+only signalized-junction scenarios; stop signs keep SimLingo's convention until checked).
 
 ### D.9 Synthetic scenes are a mechanics check only [Verified]
 

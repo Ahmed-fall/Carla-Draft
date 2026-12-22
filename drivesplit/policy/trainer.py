@@ -44,6 +44,7 @@ class Rollout:
     task_reward: np.ndarray
     penalty: np.ndarray
     reward: torch.Tensor  # [B]
+    seconds: float = 0.0  # wall time of collect()
 
 
 @dataclass
@@ -63,7 +64,9 @@ class UpdateStats:
     lambda_mean: float
     lambda_min: float
     lambda_max: float
-    seconds: float
+    seconds: float  # wall time of the whole update: rollout (SimLingo rewards) + PPO step
+    rollout_seconds: float = 0.0  # collect(): region tokens, policy sample, task rewards
+    update_seconds: float = 0.0  # PPO epochs + dual update
 
     def to_dict(self) -> Dict[str, float]:
         return asdict(self)
@@ -101,6 +104,12 @@ class PPOLagrangianTrainer:
 
     @torch.no_grad()
     def collect(self) -> Rollout:
+        t0 = time.perf_counter()
+        roll = self._collect()
+        roll.seconds = time.perf_counter() - t0
+        return roll
+
+    def _collect(self) -> Rollout:
         cfg = self.cfg
         n = min(cfg.rollout_frames, self.train_indices.size)
         idx = self.rng.choice(self.train_indices, size=n, replace=self.train_indices.size < cfg.rollout_frames)
@@ -167,12 +176,14 @@ class PPOLagrangianTrainer:
         self.updates_done += 1
         err = roll.rho_real - roll.rho.numpy()
         lam = self.duals.lam
+        dt = time.perf_counter() - t0
         out = UpdateStats(update=self.updates_done, frames=n, task_reward=float(roll.task_reward.mean()),
                           reward=float(roll.reward.mean()), mean_abs_budget_err=float(np.abs(err).mean()),
                           mean_signed_budget_err=float(err.mean()),
                           **{k: float(np.mean(v)) if v else float("nan") for k, v in stats.items()},
                           epochs_run=epochs_run, lambda_mean=float(lam.mean()), lambda_min=float(lam.min()),
-                          lambda_max=float(lam.max()), seconds=time.perf_counter() - t0)
+                          lambda_max=float(lam.max()), seconds=roll.seconds + dt,
+                          rollout_seconds=roll.seconds, update_seconds=dt)
         self.history.append(out.to_dict())
         return out
 

@@ -170,10 +170,11 @@ def main(argv: Optional[Sequence[str]] = None, *,
         st = trainer.update(trainer.collect())
         with hist_path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(st.to_dict()) + "\n")
-        if st.update % 10 == 0 or st.update == total:
+        if st.update % 10 == 0 or st.update == total or st.update <= 2:
             print(f"[{run_id}] u{st.update:4d} task_r={st.task_reward:.4f} |rho_err|={st.mean_abs_budget_err:.4f} "
                   f"signed={st.mean_signed_budget_err:+.4f} lam={st.lambda_mean:.3f} kl={st.approx_kl:.4f} "
-                  f"ep={st.epochs_run} {st.seconds:.1f}s", flush=True)
+                  f"ep={st.epochs_run} {st.seconds:.1f}s (rollout {st.rollout_seconds:.1f}s, "
+                  f"{st.rollout_seconds / max(st.frames, 1):.2f}s/frame)", flush=True)
         if args.ckpt_every and st.update % args.ckpt_every == 0:
             save(f"u{st.update:04d}")
     save()
