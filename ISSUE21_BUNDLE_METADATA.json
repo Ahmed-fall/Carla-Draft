@@ -1,0 +1,15 @@
+{
+  "issue": 21,
+  "purpose": "Generated 40-frame M2 demo assets",
+  "mode": "adaptive",
+  "rho": 0.7,
+  "frames": 40,
+  "tile_selections": 80,
+  "svg_overlays": 80,
+  "patch_decisions": 57440,
+  "checkpoint_sha256": "ec8943723d266ee9f5f56f45d153a163b22616960bfccb741965ea5daa700d28",
+  "checkpoint_revision": "26c7c89e797d4e25bbf640013317af8da26a5454",
+  "simlingo_source_revision": "743b243afd6cf5ff51b9fa1f8cac86f22d569684",
+  "source_git_commit": null,
+  "note": "Generated in Kaggle. Overlay manifest source_git_commit is empty; do not attribute generation to an unverified commit."
+}

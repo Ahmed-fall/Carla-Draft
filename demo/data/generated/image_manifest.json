@@ -1,0 +1,2171 @@
+{
+  "schema_version": 1,
+  "issue": "21",
+  "generated_at_utc": "2026-12-22T15:48:03+00:00",
+  "source_git_commit": "992583f137a29f3519e855a84a0ceebd6c470453",
+  "selection_manifest": "/content/Carla-Draft/demo/data/selected_frames.json",
+  "static_root": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static",
+  "count": 40,
+  "images": [
+    {
+      "frame_id": "m6/d6c69afdc3ddf3f1b3aaf4bd",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_OppositeVehicleRunningRedLight_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_11_route0_01_11_21_14_51/rgb/0026.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_11_route0_01_11_21_14_51/rgb/0026.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__d6c69afdc3ddf3f1b3aaf4bd.jpg",
+      "original_relpath": "original/m6__d6c69afdc3ddf3f1b3aaf4bd.jpg",
+      "original_sha256": "d8185689def7f56cc61a6a7c1e0950df841743f965c9e7aadd674a4ab35ce29b",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__d6c69afdc3ddf3f1b3aaf4bd_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__d6c69afdc3ddf3f1b3aaf4bd_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__d6c69afdc3ddf3f1b3aaf4bd_tile_0.png",
+        "tiles/m6__d6c69afdc3ddf3f1b3aaf4bd_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__d6c69afdc3ddf3f1b3aaf4bd.jpg",
+      "thumbnail_relpath": "thumbnails/m6__d6c69afdc3ddf3f1b3aaf4bd.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/4a0a90572571bf13ab46c267",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_OppositeVehicleRunningRedLight_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_12_route0_01_12_01_22_47/rgb/0026.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_12_route0_01_12_01_22_47/rgb/0026.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__4a0a90572571bf13ab46c267.jpg",
+      "original_relpath": "original/m6__4a0a90572571bf13ab46c267.jpg",
+      "original_sha256": "a10cb047585db0776810327ebbc240851b4af8a6ffa31ab86c4350b9f026ba4d",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__4a0a90572571bf13ab46c267_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__4a0a90572571bf13ab46c267_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__4a0a90572571bf13ab46c267_tile_0.png",
+        "tiles/m6__4a0a90572571bf13ab46c267_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__4a0a90572571bf13ab46c267.jpg",
+      "thumbnail_relpath": "thumbnails/m6__4a0a90572571bf13ab46c267.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/656c87f805aafbf7f2d866d5",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_OppositeVehicleRunningRedLight_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_12_route0_01_12_01_22_47/rgb/0030.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_12_route0_01_12_01_22_47/rgb/0030.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__656c87f805aafbf7f2d866d5.jpg",
+      "original_relpath": "original/m6__656c87f805aafbf7f2d866d5.jpg",
+      "original_sha256": "03439f8ea10a09e517f6be1adf6dd5294fdc9fe31cb4be12537f08487afd94f7",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__656c87f805aafbf7f2d866d5_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__656c87f805aafbf7f2d866d5_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__656c87f805aafbf7f2d866d5_tile_0.png",
+        "tiles/m6__656c87f805aafbf7f2d866d5_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__656c87f805aafbf7f2d866d5.jpg",
+      "thumbnail_relpath": "thumbnails/m6__656c87f805aafbf7f2d866d5.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/c3081928f27ac0c66be9402d",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_OppositeVehicleRunningRedLight_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_12_route0_01_12_01_22_47/rgb/0031.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_12_route0_01_12_01_22_47/rgb/0031.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__c3081928f27ac0c66be9402d.jpg",
+      "original_relpath": "original/m6__c3081928f27ac0c66be9402d.jpg",
+      "original_sha256": "d04ee8eb0b1feea4c1e26f429694a967aa79948159bae0b21b5739ec421787b9",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__c3081928f27ac0c66be9402d_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__c3081928f27ac0c66be9402d_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__c3081928f27ac0c66be9402d_tile_0.png",
+        "tiles/m6__c3081928f27ac0c66be9402d_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__c3081928f27ac0c66be9402d.jpg",
+      "thumbnail_relpath": "thumbnails/m6__c3081928f27ac0c66be9402d.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/4a1b6de394d27e038626096b",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_OppositeVehicleRunningRedLight_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_1_route0_01_12_02_21_06/rgb/0027.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_1_route0_01_12_02_21_06/rgb/0027.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__4a1b6de394d27e038626096b.jpg",
+      "original_relpath": "original/m6__4a1b6de394d27e038626096b.jpg",
+      "original_sha256": "fb01c17d841c1c431214ff26ac24ad169fe2c145563c0e0dfe0b5f6a285081e3",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__4a1b6de394d27e038626096b_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__4a1b6de394d27e038626096b_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__4a1b6de394d27e038626096b_tile_0.png",
+        "tiles/m6__4a1b6de394d27e038626096b_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__4a1b6de394d27e038626096b.jpg",
+      "thumbnail_relpath": "thumbnails/m6__4a1b6de394d27e038626096b.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/924e3866881996ed451f35fc",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_OppositeVehicleRunningRedLight_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_1_route0_01_12_02_21_06/rgb/0028.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_1_route0_01_12_02_21_06/rgb/0028.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__924e3866881996ed451f35fc.jpg",
+      "original_relpath": "original/m6__924e3866881996ed451f35fc.jpg",
+      "original_sha256": "709939a83118b9f32a602abe88c315bdf3da851146f398238427962870fed2e0",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__924e3866881996ed451f35fc_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__924e3866881996ed451f35fc_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__924e3866881996ed451f35fc_tile_0.png",
+        "tiles/m6__924e3866881996ed451f35fc_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__924e3866881996ed451f35fc.jpg",
+      "thumbnail_relpath": "thumbnails/m6__924e3866881996ed451f35fc.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/314c864b374773bfbce070b6",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_OppositeVehicleRunningRedLight_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_1_route0_01_12_02_21_06/rgb/0030.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_1_route0_01_12_02_21_06/rgb/0030.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__314c864b374773bfbce070b6.jpg",
+      "original_relpath": "original/m6__314c864b374773bfbce070b6.jpg",
+      "original_sha256": "1101114b6108e5f6bfc0a121fa99cdd6e5ff77eafaf93ab5f40f38a847538e20",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__314c864b374773bfbce070b6_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__314c864b374773bfbce070b6_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__314c864b374773bfbce070b6_tile_0.png",
+        "tiles/m6__314c864b374773bfbce070b6_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__314c864b374773bfbce070b6.jpg",
+      "thumbnail_relpath": "thumbnails/m6__314c864b374773bfbce070b6.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/d753458a0836f8a1b109b40f",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_OppositeVehicleRunningRedLight_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_1_route0_01_12_02_21_06/rgb/0031.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_1_route0_01_12_02_21_06/rgb/0031.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__d753458a0836f8a1b109b40f.jpg",
+      "original_relpath": "original/m6__d753458a0836f8a1b109b40f.jpg",
+      "original_sha256": "0a7e12785365d4f7afb5ab120c81d3f748ba845f886f67d0636ec265053983aa",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__d753458a0836f8a1b109b40f_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__d753458a0836f8a1b109b40f_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__d753458a0836f8a1b109b40f_tile_0.png",
+        "tiles/m6__d753458a0836f8a1b109b40f_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__d753458a0836f8a1b109b40f.jpg",
+      "thumbnail_relpath": "thumbnails/m6__d753458a0836f8a1b109b40f.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/2a1363a8ca28c32ddc19acb6",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_OppositeVehicleRunningRedLight_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town05_Rep0_Town05_Scenario8_13_route0_01_11_18_35_37/rgb/0031.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town05_Rep0_Town05_Scenario8_13_route0_01_11_18_35_37/rgb/0031.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__2a1363a8ca28c32ddc19acb6.jpg",
+      "original_relpath": "original/m6__2a1363a8ca28c32ddc19acb6.jpg",
+      "original_sha256": "ab834124ad66402d70fb14ec179e57ef6c1bcdd45a9a7f9a5e5e176b7b13c0ea",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__2a1363a8ca28c32ddc19acb6_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__2a1363a8ca28c32ddc19acb6_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__2a1363a8ca28c32ddc19acb6_tile_0.png",
+        "tiles/m6__2a1363a8ca28c32ddc19acb6_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__2a1363a8ca28c32ddc19acb6.jpg",
+      "thumbnail_relpath": "thumbnails/m6__2a1363a8ca28c32ddc19acb6.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/a298b28344cbc45baa678956",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_SignalizedJunctionLeftTurn_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town02_Rep0_Town02_Scenario7_22_route0_01_11_06_42_20/rgb/0173.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town02_Rep0_Town02_Scenario7_22_route0_01_11_06_42_20/rgb/0173.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__a298b28344cbc45baa678956.jpg",
+      "original_relpath": "original/m6__a298b28344cbc45baa678956.jpg",
+      "original_sha256": "57247a4590697179a4e94d925d4dae318686cdeb10b2331ceab8d7cb6ab6a43b",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__a298b28344cbc45baa678956_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__a298b28344cbc45baa678956_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__a298b28344cbc45baa678956_tile_0.png",
+        "tiles/m6__a298b28344cbc45baa678956_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__a298b28344cbc45baa678956.jpg",
+      "thumbnail_relpath": "thumbnails/m6__a298b28344cbc45baa678956.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/7b0b8c7aa2efa352a2b5fee9",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_SignalizedJunctionLeftTurn_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town03_Rep0_Town03_Scenario7_94_route0_01_10_18_21_53/rgb/0030.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town03_Rep0_Town03_Scenario7_94_route0_01_10_18_21_53/rgb/0030.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__7b0b8c7aa2efa352a2b5fee9.jpg",
+      "original_relpath": "original/m6__7b0b8c7aa2efa352a2b5fee9.jpg",
+      "original_sha256": "14ff71e2d51b6af20f26b1390cb67e73c0de0b9cfca45636c8c1959f1fef5e9f",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__7b0b8c7aa2efa352a2b5fee9_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__7b0b8c7aa2efa352a2b5fee9_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__7b0b8c7aa2efa352a2b5fee9_tile_0.png",
+        "tiles/m6__7b0b8c7aa2efa352a2b5fee9_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__7b0b8c7aa2efa352a2b5fee9.jpg",
+      "thumbnail_relpath": "thumbnails/m6__7b0b8c7aa2efa352a2b5fee9.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/7496888587cf5589558f44ba",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_SignalizedJunctionLeftTurn_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town04_Rep0_Town04_Scenario7_116_route0_01_10_10_41_22/rgb/0007.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town04_Rep0_Town04_Scenario7_116_route0_01_10_10_41_22/rgb/0007.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__7496888587cf5589558f44ba.jpg",
+      "original_relpath": "original/m6__7496888587cf5589558f44ba.jpg",
+      "original_sha256": "55320c5d17a89fbb3a2c9a926d65f5e4516e84d3f9707618e2a1eba97c1ce590",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__7496888587cf5589558f44ba_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__7496888587cf5589558f44ba_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__7496888587cf5589558f44ba_tile_0.png",
+        "tiles/m6__7496888587cf5589558f44ba_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__7496888587cf5589558f44ba.jpg",
+      "thumbnail_relpath": "thumbnails/m6__7496888587cf5589558f44ba.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/e1dcad2c26c063c318ab0d10",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_SignalizedJunctionLeftTurn_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town04_Rep0_Town04_Scenario7_4_route0_01_10_11_02_08/rgb/0028.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town04_Rep0_Town04_Scenario7_4_route0_01_10_11_02_08/rgb/0028.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__e1dcad2c26c063c318ab0d10.jpg",
+      "original_relpath": "original/m6__e1dcad2c26c063c318ab0d10.jpg",
+      "original_sha256": "1110d6a4bb860d2efcc492eeefa89b7c079b24c750b725e3484b7c6386a38bd0",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__e1dcad2c26c063c318ab0d10_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__e1dcad2c26c063c318ab0d10_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__e1dcad2c26c063c318ab0d10_tile_0.png",
+        "tiles/m6__e1dcad2c26c063c318ab0d10_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__e1dcad2c26c063c318ab0d10.jpg",
+      "thumbnail_relpath": "thumbnails/m6__e1dcad2c26c063c318ab0d10.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/1b637ca2ba907e49e26520ba",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_SignalizedJunctionLeftTurn_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town04_Rep0_Town04_Scenario7_68_route0_01_11_08_46_23/rgb/0060.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town04_Rep0_Town04_Scenario7_68_route0_01_11_08_46_23/rgb/0060.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__1b637ca2ba907e49e26520ba.jpg",
+      "original_relpath": "original/m6__1b637ca2ba907e49e26520ba.jpg",
+      "original_sha256": "43ebc3b7158a217c53597caf75d0edcbd102e846caa7abc4b138a2bc25726e46",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__1b637ca2ba907e49e26520ba_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__1b637ca2ba907e49e26520ba_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__1b637ca2ba907e49e26520ba_tile_0.png",
+        "tiles/m6__1b637ca2ba907e49e26520ba_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__1b637ca2ba907e49e26520ba.jpg",
+      "thumbnail_relpath": "thumbnails/m6__1b637ca2ba907e49e26520ba.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/792dbcc2fc80bf3c0179a21c",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_SignalizedJunctionRightTurn_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town04_Rep0_Town04_Scenario9_66_route0_01_11_08_48_24/rgb/0143.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town04_Rep0_Town04_Scenario9_66_route0_01_11_08_48_24/rgb/0143.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__792dbcc2fc80bf3c0179a21c.jpg",
+      "original_relpath": "original/m6__792dbcc2fc80bf3c0179a21c.jpg",
+      "original_sha256": "063dd6500ff52ee171433401f0ca127b24ebe2e89a354f017bae775dcf21d5e5",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__792dbcc2fc80bf3c0179a21c_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__792dbcc2fc80bf3c0179a21c_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__792dbcc2fc80bf3c0179a21c_tile_0.png",
+        "tiles/m6__792dbcc2fc80bf3c0179a21c_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__792dbcc2fc80bf3c0179a21c.jpg",
+      "thumbnail_relpath": "thumbnails/m6__792dbcc2fc80bf3c0179a21c.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/f119bf424a4818b080cc80ef",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_SignalizedJunctionRightTurn_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town04_Rep0_Town04_Scenario9_76_route0_01_11_18_02_32/rgb/0117.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town04_Rep0_Town04_Scenario9_76_route0_01_11_18_02_32/rgb/0117.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__f119bf424a4818b080cc80ef.jpg",
+      "original_relpath": "original/m6__f119bf424a4818b080cc80ef.jpg",
+      "original_sha256": "b07855020c9e83dc2b3056edbac0c157ff4ac39786be93c0aef39dc9c8f39826",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__f119bf424a4818b080cc80ef_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__f119bf424a4818b080cc80ef_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__f119bf424a4818b080cc80ef_tile_0.png",
+        "tiles/m6__f119bf424a4818b080cc80ef_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__f119bf424a4818b080cc80ef.jpg",
+      "thumbnail_relpath": "thumbnails/m6__f119bf424a4818b080cc80ef.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/93c83194991f18505807ce2f",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_SignalizedJunctionRightTurn_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town04_Rep0_Town04_Scenario9_94_route0_01_11_15_26_55/rgb/0040.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town04_Rep0_Town04_Scenario9_94_route0_01_11_15_26_55/rgb/0040.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__93c83194991f18505807ce2f.jpg",
+      "original_relpath": "original/m6__93c83194991f18505807ce2f.jpg",
+      "original_sha256": "fa789d72b9cd5ee0afcdb94a4b9c81fc15ca34ea166b66287b1827605518cce9",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__93c83194991f18505807ce2f_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__93c83194991f18505807ce2f_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__93c83194991f18505807ce2f_tile_0.png",
+        "tiles/m6__93c83194991f18505807ce2f_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__93c83194991f18505807ce2f.jpg",
+      "thumbnail_relpath": "thumbnails/m6__93c83194991f18505807ce2f.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/b6de3168132b79db352c6035",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_SignalizedJunctionRightTurn_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town05_Rep0_Town05_Scenario9_178_route0_01_10_19_20_12/rgb/0158.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town05_Rep0_Town05_Scenario9_178_route0_01_10_19_20_12/rgb/0158.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__b6de3168132b79db352c6035.jpg",
+      "original_relpath": "original/m6__b6de3168132b79db352c6035.jpg",
+      "original_sha256": "cc5d7fc12f7313d2485e253bf7ce79d1cb4bb55226407b99b97d0332e6a93880",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__b6de3168132b79db352c6035_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__b6de3168132b79db352c6035_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__b6de3168132b79db352c6035_tile_0.png",
+        "tiles/m6__b6de3168132b79db352c6035_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__b6de3168132b79db352c6035.jpg",
+      "thumbnail_relpath": "thumbnails/m6__b6de3168132b79db352c6035.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/0dcf65984ac1468f272bf92f",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_SignalizedJunctionRightTurn_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town05_Rep0_Town05_Scenario9_30_route0_01_10_14_54_41/rgb/0037.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town05_Rep0_Town05_Scenario9_30_route0_01_10_14_54_41/rgb/0037.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__0dcf65984ac1468f272bf92f.jpg",
+      "original_relpath": "original/m6__0dcf65984ac1468f272bf92f.jpg",
+      "original_sha256": "57c3ef297ece72440987fcb59aa923cf573b123f6abcf0a0dd6120be6130d540",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__0dcf65984ac1468f272bf92f_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__0dcf65984ac1468f272bf92f_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__0dcf65984ac1468f272bf92f_tile_0.png",
+        "tiles/m6__0dcf65984ac1468f272bf92f_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__0dcf65984ac1468f272bf92f.jpg",
+      "thumbnail_relpath": "thumbnails/m6__0dcf65984ac1468f272bf92f.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "m6/97d5ec3600274df64265e2aa",
+      "source_rgb_path": "data_simlingo_lb1_split_routes_training_SignalizedJunctionRightTurn_chunk_001.tar.gz/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town05_Rep0_Town05_Scenario9_74_route0_01_11_20_12_09/rgb/0069.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town05_Rep0_Town05_Scenario9_74_route0_01_11_20_12_09/rgb/0069.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/m6__97d5ec3600274df64265e2aa.jpg",
+      "original_relpath": "original/m6__97d5ec3600274df64265e2aa.jpg",
+      "original_sha256": "9b1c8b6a9205cc92eeaaaa971a43183ea0260de78ec5f02db7cb374d061c8c4d",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__97d5ec3600274df64265e2aa_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/m6__97d5ec3600274df64265e2aa_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/m6__97d5ec3600274df64265e2aa_tile_0.png",
+        "tiles/m6__97d5ec3600274df64265e2aa_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/m6__97d5ec3600274df64265e2aa.jpg",
+      "thumbnail_relpath": "thumbnails/m6__97d5ec3600274df64265e2aa.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/f6a0bff7688e8d02647eb8d7",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town03_Rep0_Town03_Scenario8_101_route0_01_10_23_03_32/rgb/0017.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town03_Rep0_Town03_Scenario8_101_route0_01_10_23_03_32/rgb/0017.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__f6a0bff7688e8d02647eb8d7.jpg",
+      "original_relpath": "original/phase0__f6a0bff7688e8d02647eb8d7.jpg",
+      "original_sha256": "9fc88e0b96a27d2ea212a74ef25dcf005908d3e910565dcba502a5cc5a547129",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__f6a0bff7688e8d02647eb8d7_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__f6a0bff7688e8d02647eb8d7_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__f6a0bff7688e8d02647eb8d7_tile_0.png",
+        "tiles/phase0__f6a0bff7688e8d02647eb8d7_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__f6a0bff7688e8d02647eb8d7.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__f6a0bff7688e8d02647eb8d7.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/98dedf5cf639fe6d460b8324",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_22_route0_01_11_16_17_29/rgb/0123.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_22_route0_01_11_16_17_29/rgb/0123.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__98dedf5cf639fe6d460b8324.jpg",
+      "original_relpath": "original/phase0__98dedf5cf639fe6d460b8324.jpg",
+      "original_sha256": "acf3660e9486c5b5a45dce9f81b473c29daa0f1106b6da3e95b72f77cfdd5a08",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__98dedf5cf639fe6d460b8324_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__98dedf5cf639fe6d460b8324_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__98dedf5cf639fe6d460b8324_tile_0.png",
+        "tiles/phase0__98dedf5cf639fe6d460b8324_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__98dedf5cf639fe6d460b8324.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__98dedf5cf639fe6d460b8324.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/c5a982c3c1a7c70e72e93e01",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_55_route0_01_11_15_31_26/rgb/0024.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_55_route0_01_11_15_31_26/rgb/0024.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__c5a982c3c1a7c70e72e93e01.jpg",
+      "original_relpath": "original/phase0__c5a982c3c1a7c70e72e93e01.jpg",
+      "original_sha256": "c1bf4727fb7f2443852aa17ee9efa56152493b6941d391698638d02f02c93f57",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__c5a982c3c1a7c70e72e93e01_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__c5a982c3c1a7c70e72e93e01_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__c5a982c3c1a7c70e72e93e01_tile_0.png",
+        "tiles/phase0__c5a982c3c1a7c70e72e93e01_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__c5a982c3c1a7c70e72e93e01.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__c5a982c3c1a7c70e72e93e01.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/1e8c75608ec9518555e84d28",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_58_route0_01_11_02_32_51/rgb/0021.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_58_route0_01_11_02_32_51/rgb/0021.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__1e8c75608ec9518555e84d28.jpg",
+      "original_relpath": "original/phase0__1e8c75608ec9518555e84d28.jpg",
+      "original_sha256": "650f964475ac3ccb91878188908a77137c04039831ee584c421c5208c2a1edab",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__1e8c75608ec9518555e84d28_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__1e8c75608ec9518555e84d28_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__1e8c75608ec9518555e84d28_tile_0.png",
+        "tiles/phase0__1e8c75608ec9518555e84d28_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__1e8c75608ec9518555e84d28.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__1e8c75608ec9518555e84d28.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/a2ac7ebdf5037b628ddffb78",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_75_route0_01_11_06_51_26/rgb/0016.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_75_route0_01_11_06_51_26/rgb/0016.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__a2ac7ebdf5037b628ddffb78.jpg",
+      "original_relpath": "original/phase0__a2ac7ebdf5037b628ddffb78.jpg",
+      "original_sha256": "5352e593816c7758dfedb91bd070a5dab1f12391e97dc59a775c6a6864ef6e7b",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__a2ac7ebdf5037b628ddffb78_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__a2ac7ebdf5037b628ddffb78_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__a2ac7ebdf5037b628ddffb78_tile_0.png",
+        "tiles/phase0__a2ac7ebdf5037b628ddffb78_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__a2ac7ebdf5037b628ddffb78.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__a2ac7ebdf5037b628ddffb78.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/4fb54f8491cd87ce5a15f73c",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_83_route0_01_12_03_26_00/rgb/0017.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town04_Rep0_Town04_Scenario8_83_route0_01_12_03_26_00/rgb/0017.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__4fb54f8491cd87ce5a15f73c.jpg",
+      "original_relpath": "original/phase0__4fb54f8491cd87ce5a15f73c.jpg",
+      "original_sha256": "7a82075967fb7aae9d9e1f021e98806ae94915366780f1071260a20bdc037214",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__4fb54f8491cd87ce5a15f73c_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__4fb54f8491cd87ce5a15f73c_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__4fb54f8491cd87ce5a15f73c_tile_0.png",
+        "tiles/phase0__4fb54f8491cd87ce5a15f73c_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__4fb54f8491cd87ce5a15f73c.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__4fb54f8491cd87ce5a15f73c.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/dbd2b15c07ac7694e949408b",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town05_Rep0_Town05_Scenario8_168_route0_01_11_15_35_26/rgb/0016.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/OppositeVehicleRunningRedLight/Town05_Rep0_Town05_Scenario8_168_route0_01_11_15_35_26/rgb/0016.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__dbd2b15c07ac7694e949408b.jpg",
+      "original_relpath": "original/phase0__dbd2b15c07ac7694e949408b.jpg",
+      "original_sha256": "97b9b45895a96fb0b5642cb62129e60e2c368700a07189ee982df9895f2781f5",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__dbd2b15c07ac7694e949408b_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__dbd2b15c07ac7694e949408b_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__dbd2b15c07ac7694e949408b_tile_0.png",
+        "tiles/phase0__dbd2b15c07ac7694e949408b_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__dbd2b15c07ac7694e949408b.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__dbd2b15c07ac7694e949408b.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/c073a4d59c439d5c00cd8290",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town03_Rep0_Town03_Scenario7_32_route0_01_11_13_18_06/rgb/0081.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town03_Rep0_Town03_Scenario7_32_route0_01_11_13_18_06/rgb/0081.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__c073a4d59c439d5c00cd8290.jpg",
+      "original_relpath": "original/phase0__c073a4d59c439d5c00cd8290.jpg",
+      "original_sha256": "be139589d4d37ebf63b2fb0b0f6dd56668938a7beff1cd4a2ececa1f11a75b7f",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__c073a4d59c439d5c00cd8290_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__c073a4d59c439d5c00cd8290_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__c073a4d59c439d5c00cd8290_tile_0.png",
+        "tiles/phase0__c073a4d59c439d5c00cd8290_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__c073a4d59c439d5c00cd8290.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__c073a4d59c439d5c00cd8290.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/cf90d2a601a4b079857ca0b9",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town03_Rep0_Town03_Scenario7_56_route0_01_11_20_48_49/rgb/0013.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town03_Rep0_Town03_Scenario7_56_route0_01_11_20_48_49/rgb/0013.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__cf90d2a601a4b079857ca0b9.jpg",
+      "original_relpath": "original/phase0__cf90d2a601a4b079857ca0b9.jpg",
+      "original_sha256": "25df3b22c3759a7f37f98fb67b31736af9cf6b630ac0872e518f202448316108",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__cf90d2a601a4b079857ca0b9_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__cf90d2a601a4b079857ca0b9_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__cf90d2a601a4b079857ca0b9_tile_0.png",
+        "tiles/phase0__cf90d2a601a4b079857ca0b9_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__cf90d2a601a4b079857ca0b9.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__cf90d2a601a4b079857ca0b9.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/cd83c96bfec8095a195b3d38",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town04_Rep0_Town04_Scenario7_13_route0_01_11_05_38_41/rgb/0010.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town04_Rep0_Town04_Scenario7_13_route0_01_11_05_38_41/rgb/0010.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__cd83c96bfec8095a195b3d38.jpg",
+      "original_relpath": "original/phase0__cd83c96bfec8095a195b3d38.jpg",
+      "original_sha256": "063d66079c5cfc93aa6c204a64149d49c43805dd31c5936810dec8013196bf8b",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__cd83c96bfec8095a195b3d38_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__cd83c96bfec8095a195b3d38_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__cd83c96bfec8095a195b3d38_tile_0.png",
+        "tiles/phase0__cd83c96bfec8095a195b3d38_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__cd83c96bfec8095a195b3d38.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__cd83c96bfec8095a195b3d38.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/421aefd4a3dd6cfbc2bc63c1",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town04_Rep0_Town04_Scenario7_14_route0_01_11_17_55_29/rgb/0036.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town04_Rep0_Town04_Scenario7_14_route0_01_11_17_55_29/rgb/0036.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__421aefd4a3dd6cfbc2bc63c1.jpg",
+      "original_relpath": "original/phase0__421aefd4a3dd6cfbc2bc63c1.jpg",
+      "original_sha256": "bcfd77ced108d65e9ef039b76041e28576d43385d548a5ddc976da7c4eaa14eb",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__421aefd4a3dd6cfbc2bc63c1_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__421aefd4a3dd6cfbc2bc63c1_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__421aefd4a3dd6cfbc2bc63c1_tile_0.png",
+        "tiles/phase0__421aefd4a3dd6cfbc2bc63c1_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__421aefd4a3dd6cfbc2bc63c1.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__421aefd4a3dd6cfbc2bc63c1.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/71db2b889f07984cb50cfee2",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town04_Rep0_Town04_Scenario7_7_route0_01_11_05_53_27/rgb/0016.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town04_Rep0_Town04_Scenario7_7_route0_01_11_05_53_27/rgb/0016.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__71db2b889f07984cb50cfee2.jpg",
+      "original_relpath": "original/phase0__71db2b889f07984cb50cfee2.jpg",
+      "original_sha256": "100396440591d56cba65f3bb7e733ea62c7a4cb05831e08780d058ca3d0a5707",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__71db2b889f07984cb50cfee2_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__71db2b889f07984cb50cfee2_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__71db2b889f07984cb50cfee2_tile_0.png",
+        "tiles/phase0__71db2b889f07984cb50cfee2_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__71db2b889f07984cb50cfee2.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__71db2b889f07984cb50cfee2.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/54b6c8e40bda619fccc9e166",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town04_Rep0_Town04_Scenario7_9_route0_01_11_12_41_34/rgb/0033.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town04_Rep0_Town04_Scenario7_9_route0_01_11_12_41_34/rgb/0033.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__54b6c8e40bda619fccc9e166.jpg",
+      "original_relpath": "original/phase0__54b6c8e40bda619fccc9e166.jpg",
+      "original_sha256": "98c7d780516ce8605926f5e3d4e1732572e76ce7dbcacc550ed19d52db73c8d8",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__54b6c8e40bda619fccc9e166_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__54b6c8e40bda619fccc9e166_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__54b6c8e40bda619fccc9e166_tile_0.png",
+        "tiles/phase0__54b6c8e40bda619fccc9e166_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__54b6c8e40bda619fccc9e166.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__54b6c8e40bda619fccc9e166.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/f42e3f52b8fa4d3e3288d8e5",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town05_Rep0_Town05_Scenario7_77_route0_01_11_13_38_25/rgb/0010.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionLeftTurn/Town05_Rep0_Town05_Scenario7_77_route0_01_11_13_38_25/rgb/0010.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__f42e3f52b8fa4d3e3288d8e5.jpg",
+      "original_relpath": "original/phase0__f42e3f52b8fa4d3e3288d8e5.jpg",
+      "original_sha256": "0457553e261b401093a0c386368622896bac381a9ec1c3d49da9696493ebeb07",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__f42e3f52b8fa4d3e3288d8e5_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__f42e3f52b8fa4d3e3288d8e5_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__f42e3f52b8fa4d3e3288d8e5_tile_0.png",
+        "tiles/phase0__f42e3f52b8fa4d3e3288d8e5_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__f42e3f52b8fa4d3e3288d8e5.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__f42e3f52b8fa4d3e3288d8e5.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/cdca41b0dc38e1000e3469cf",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town03_Rep0_Town03_Scenario9_106_route0_01_10_23_28_22/rgb/0013.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town03_Rep0_Town03_Scenario9_106_route0_01_10_23_28_22/rgb/0013.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__cdca41b0dc38e1000e3469cf.jpg",
+      "original_relpath": "original/phase0__cdca41b0dc38e1000e3469cf.jpg",
+      "original_sha256": "79f1a07d9461aff841a7e99f683ae88cbcab0986ed1b494c526d125f279380ad",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__cdca41b0dc38e1000e3469cf_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__cdca41b0dc38e1000e3469cf_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__cdca41b0dc38e1000e3469cf_tile_0.png",
+        "tiles/phase0__cdca41b0dc38e1000e3469cf_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__cdca41b0dc38e1000e3469cf.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__cdca41b0dc38e1000e3469cf.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/9c15eb9f0d6f760b960d1c25",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town04_Rep0_Town04_Scenario9_114_route0_01_12_01_32_26/rgb/0074.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town04_Rep0_Town04_Scenario9_114_route0_01_12_01_32_26/rgb/0074.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__9c15eb9f0d6f760b960d1c25.jpg",
+      "original_relpath": "original/phase0__9c15eb9f0d6f760b960d1c25.jpg",
+      "original_sha256": "a07fe8b9a1a5e2dcc8b9df1861cb3e88b3f5f6b9790c1003ce384b92895bffe9",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__9c15eb9f0d6f760b960d1c25_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__9c15eb9f0d6f760b960d1c25_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__9c15eb9f0d6f760b960d1c25_tile_0.png",
+        "tiles/phase0__9c15eb9f0d6f760b960d1c25_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__9c15eb9f0d6f760b960d1c25.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__9c15eb9f0d6f760b960d1c25.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/31235b3f6c3e23cc17927044",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town04_Rep0_Town04_Scenario9_118_route0_01_11_13_08_53/rgb/0067.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town04_Rep0_Town04_Scenario9_118_route0_01_11_13_08_53/rgb/0067.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__31235b3f6c3e23cc17927044.jpg",
+      "original_relpath": "original/phase0__31235b3f6c3e23cc17927044.jpg",
+      "original_sha256": "1450cc3ff61c3e7ce9df64d00678d787146f2d2f6dc7d62ae54e9ab153c43564",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__31235b3f6c3e23cc17927044_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__31235b3f6c3e23cc17927044_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__31235b3f6c3e23cc17927044_tile_0.png",
+        "tiles/phase0__31235b3f6c3e23cc17927044_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__31235b3f6c3e23cc17927044.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__31235b3f6c3e23cc17927044.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/5578af2c8b31651a94a60126",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town04_Rep0_Town04_Scenario9_15_route0_01_11_16_31_25/rgb/0017.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town04_Rep0_Town04_Scenario9_15_route0_01_11_16_31_25/rgb/0017.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__5578af2c8b31651a94a60126.jpg",
+      "original_relpath": "original/phase0__5578af2c8b31651a94a60126.jpg",
+      "original_sha256": "f6dc44c15ac9171304b44defc85142de26cfd915c3c49400f20e88d98e2b4419",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__5578af2c8b31651a94a60126_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__5578af2c8b31651a94a60126_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__5578af2c8b31651a94a60126_tile_0.png",
+        "tiles/phase0__5578af2c8b31651a94a60126_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__5578af2c8b31651a94a60126.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__5578af2c8b31651a94a60126.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/76d34120555d5aa493a1eca4",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town05_Rep0_Town05_Scenario9_82_route0_01_11_16_13_21/rgb/0150.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town05_Rep0_Town05_Scenario9_82_route0_01_11_16_13_21/rgb/0150.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__76d34120555d5aa493a1eca4.jpg",
+      "original_relpath": "original/phase0__76d34120555d5aa493a1eca4.jpg",
+      "original_sha256": "27b9fbcf33710f03f03b8fce62e5f57b6fa2a68a534ad6ec52a31497a1c88e1a",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__76d34120555d5aa493a1eca4_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__76d34120555d5aa493a1eca4_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__76d34120555d5aa493a1eca4_tile_0.png",
+        "tiles/phase0__76d34120555d5aa493a1eca4_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__76d34120555d5aa493a1eca4.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__76d34120555d5aa493a1eca4.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    },
+    {
+      "frame_id": "phase0/de8803d4fe121479740c0edd",
+      "source_rgb_path": "data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town10_Rep0_Town10HD_Scenario9_44_route0_01_10_22_21_36/rgb/0121.jpg",
+      "source_file": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/extracted/data/simlingo/lb1_split/routes_training/SignalizedJunctionRightTurn/Town10_Rep0_Town10HD_Scenario9_44_route0_01_10_22_21_36/rgb/0121.jpg",
+      "original_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/original/phase0__de8803d4fe121479740c0edd.jpg",
+      "original_relpath": "original/phase0__de8803d4fe121479740c0edd.jpg",
+      "original_sha256": "4f027c3d9f11084257d9022abef798250489180ba9bdcca941cd7bd3d547dd5b",
+      "original_width": 1024,
+      "original_height": 512,
+      "cropped_width": 1024,
+      "cropped_height": 359,
+      "tile_paths": [
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__de8803d4fe121479740c0edd_tile_0.png",
+        "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/tiles/phase0__de8803d4fe121479740c0edd_tile_1.png"
+      ],
+      "tile_relpaths": [
+        "tiles/phase0__de8803d4fe121479740c0edd_tile_0.png",
+        "tiles/phase0__de8803d4fe121479740c0edd_tile_1.png"
+      ],
+      "tile_width": 448,
+      "tile_height": 448,
+      "tile_count": 2,
+      "thumbnail_path": "/content/drive/MyDrive/Carla-Draft-Data/issue21_assets/static/thumbnails/phase0__de8803d4fe121479740c0edd.jpg",
+      "thumbnail_relpath": "thumbnails/phase0__de8803d4fe121479740c0edd.jpg",
+      "thumbnail_width": 320,
+      "thumbnail_height": 160,
+      "preprocess_source": "/content/Carla-Draft/third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+      "crop_source": "/content/Carla-Draft/drivesplit/causal/adapters/simlingo_adapter.py",
+      "preprocess_call_params": {
+        "input_size": 448,
+        "max_num": 2,
+        "use_thumbnail": false,
+        "crop_bottom": "canonical adapter crop_bottom (remove bottom 4.8/16)",
+        "note": "Canonical SimLingo adapter crop_bottom + dynamic_preprocess/build_transform spatial pipeline; see simlingo_preprocess.py"
+      },
+      "preprocess_target_size": [
+        896,
+        448
+      ],
+      "preprocess_tile_boxes": [
+        [
+          0,
+          0,
+          448,
+          448
+        ],
+        [
+          448,
+          0,
+          896,
+          448
+        ]
+      ]
+    }
+  ]
+}
