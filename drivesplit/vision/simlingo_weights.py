@@ -162,7 +162,19 @@ def load_simlingo_vision_weights_into_internvl(
         raise FileNotFoundError(f"SimLingo checkpoint not found: {ckpt_path}")
 
     ckpt_sha256 = compute_file_sha256(ckpt_path)
-    payload = torch.load(ckpt_path, map_location=map_location)
+    try:
+        payload = torch.load(ckpt_path, map_location=map_location)
+    except TypeError:
+        # Older PyTorch without weights_only kwarg.
+        payload = torch.load(ckpt_path, map_location=map_location)
+    except Exception as e:
+        # PyTorch 2.6+ defaults weights_only=True for safety; Lightning/SimLingo ckpts may
+        # require full pickle loading. Retry explicitly only for this trusted local file.
+        msg = str(e)
+        if "weights_only" in msg or "WeightsUnpickler" in msg or "UnpicklingError" in type(e).__name__:
+            payload = torch.load(ckpt_path, map_location=map_location, weights_only=False)
+        else:
+            raise
     state_dict = _extract_state_dict(payload)
     vision_sd, mlp1_sd = _select_and_strip(state_dict)
     _validate_tensor_counts(vision_sd, mlp1_sd, strict_counts=strict_counts)

@@ -1,0 +1,1370 @@
+{
+  "schema_version": 1,
+  "issue": "21",
+  "generated_at_utc": "2026-12-22T19:35:51+00:00",
+  "source_git_commit": "",
+  "source_comparison": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+  "count": 80,
+  "overlays": [
+    {
+      "overlay_id": "adaptive-0.7-m6__d6c69afdc3ddf3f1b3aaf4bd-tile0",
+      "frame_or_sample_id": "m6/d6c69afdc3ddf3f1b3aaf4bd",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__d6c69afdc3ddf3f1b3aaf4bd-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__d6c69afdc3ddf3f1b3aaf4bd-tile1",
+      "frame_or_sample_id": "m6/d6c69afdc3ddf3f1b3aaf4bd",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__d6c69afdc3ddf3f1b3aaf4bd-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__4a0a90572571bf13ab46c267-tile0",
+      "frame_or_sample_id": "m6/4a0a90572571bf13ab46c267",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__4a0a90572571bf13ab46c267-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__4a0a90572571bf13ab46c267-tile1",
+      "frame_or_sample_id": "m6/4a0a90572571bf13ab46c267",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__4a0a90572571bf13ab46c267-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__656c87f805aafbf7f2d866d5-tile0",
+      "frame_or_sample_id": "m6/656c87f805aafbf7f2d866d5",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__656c87f805aafbf7f2d866d5-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__656c87f805aafbf7f2d866d5-tile1",
+      "frame_or_sample_id": "m6/656c87f805aafbf7f2d866d5",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__656c87f805aafbf7f2d866d5-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__c3081928f27ac0c66be9402d-tile0",
+      "frame_or_sample_id": "m6/c3081928f27ac0c66be9402d",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__c3081928f27ac0c66be9402d-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__c3081928f27ac0c66be9402d-tile1",
+      "frame_or_sample_id": "m6/c3081928f27ac0c66be9402d",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__c3081928f27ac0c66be9402d-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__4a1b6de394d27e038626096b-tile0",
+      "frame_or_sample_id": "m6/4a1b6de394d27e038626096b",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__4a1b6de394d27e038626096b-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__4a1b6de394d27e038626096b-tile1",
+      "frame_or_sample_id": "m6/4a1b6de394d27e038626096b",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__4a1b6de394d27e038626096b-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__924e3866881996ed451f35fc-tile0",
+      "frame_or_sample_id": "m6/924e3866881996ed451f35fc",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__924e3866881996ed451f35fc-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__924e3866881996ed451f35fc-tile1",
+      "frame_or_sample_id": "m6/924e3866881996ed451f35fc",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__924e3866881996ed451f35fc-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__314c864b374773bfbce070b6-tile0",
+      "frame_or_sample_id": "m6/314c864b374773bfbce070b6",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__314c864b374773bfbce070b6-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__314c864b374773bfbce070b6-tile1",
+      "frame_or_sample_id": "m6/314c864b374773bfbce070b6",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__314c864b374773bfbce070b6-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__d753458a0836f8a1b109b40f-tile0",
+      "frame_or_sample_id": "m6/d753458a0836f8a1b109b40f",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__d753458a0836f8a1b109b40f-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__d753458a0836f8a1b109b40f-tile1",
+      "frame_or_sample_id": "m6/d753458a0836f8a1b109b40f",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__d753458a0836f8a1b109b40f-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__2a1363a8ca28c32ddc19acb6-tile0",
+      "frame_or_sample_id": "m6/2a1363a8ca28c32ddc19acb6",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__2a1363a8ca28c32ddc19acb6-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__2a1363a8ca28c32ddc19acb6-tile1",
+      "frame_or_sample_id": "m6/2a1363a8ca28c32ddc19acb6",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__2a1363a8ca28c32ddc19acb6-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__a298b28344cbc45baa678956-tile0",
+      "frame_or_sample_id": "m6/a298b28344cbc45baa678956",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__a298b28344cbc45baa678956-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__a298b28344cbc45baa678956-tile1",
+      "frame_or_sample_id": "m6/a298b28344cbc45baa678956",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__a298b28344cbc45baa678956-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__7b0b8c7aa2efa352a2b5fee9-tile0",
+      "frame_or_sample_id": "m6/7b0b8c7aa2efa352a2b5fee9",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__7b0b8c7aa2efa352a2b5fee9-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__7b0b8c7aa2efa352a2b5fee9-tile1",
+      "frame_or_sample_id": "m6/7b0b8c7aa2efa352a2b5fee9",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__7b0b8c7aa2efa352a2b5fee9-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__7496888587cf5589558f44ba-tile0",
+      "frame_or_sample_id": "m6/7496888587cf5589558f44ba",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__7496888587cf5589558f44ba-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__7496888587cf5589558f44ba-tile1",
+      "frame_or_sample_id": "m6/7496888587cf5589558f44ba",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__7496888587cf5589558f44ba-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__e1dcad2c26c063c318ab0d10-tile0",
+      "frame_or_sample_id": "m6/e1dcad2c26c063c318ab0d10",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__e1dcad2c26c063c318ab0d10-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__e1dcad2c26c063c318ab0d10-tile1",
+      "frame_or_sample_id": "m6/e1dcad2c26c063c318ab0d10",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__e1dcad2c26c063c318ab0d10-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__1b637ca2ba907e49e26520ba-tile0",
+      "frame_or_sample_id": "m6/1b637ca2ba907e49e26520ba",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__1b637ca2ba907e49e26520ba-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__1b637ca2ba907e49e26520ba-tile1",
+      "frame_or_sample_id": "m6/1b637ca2ba907e49e26520ba",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__1b637ca2ba907e49e26520ba-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__792dbcc2fc80bf3c0179a21c-tile0",
+      "frame_or_sample_id": "m6/792dbcc2fc80bf3c0179a21c",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__792dbcc2fc80bf3c0179a21c-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__792dbcc2fc80bf3c0179a21c-tile1",
+      "frame_or_sample_id": "m6/792dbcc2fc80bf3c0179a21c",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__792dbcc2fc80bf3c0179a21c-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__f119bf424a4818b080cc80ef-tile0",
+      "frame_or_sample_id": "m6/f119bf424a4818b080cc80ef",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__f119bf424a4818b080cc80ef-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__f119bf424a4818b080cc80ef-tile1",
+      "frame_or_sample_id": "m6/f119bf424a4818b080cc80ef",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__f119bf424a4818b080cc80ef-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__93c83194991f18505807ce2f-tile0",
+      "frame_or_sample_id": "m6/93c83194991f18505807ce2f",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__93c83194991f18505807ce2f-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__93c83194991f18505807ce2f-tile1",
+      "frame_or_sample_id": "m6/93c83194991f18505807ce2f",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__93c83194991f18505807ce2f-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__b6de3168132b79db352c6035-tile0",
+      "frame_or_sample_id": "m6/b6de3168132b79db352c6035",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__b6de3168132b79db352c6035-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__b6de3168132b79db352c6035-tile1",
+      "frame_or_sample_id": "m6/b6de3168132b79db352c6035",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__b6de3168132b79db352c6035-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__0dcf65984ac1468f272bf92f-tile0",
+      "frame_or_sample_id": "m6/0dcf65984ac1468f272bf92f",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__0dcf65984ac1468f272bf92f-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__0dcf65984ac1468f272bf92f-tile1",
+      "frame_or_sample_id": "m6/0dcf65984ac1468f272bf92f",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__0dcf65984ac1468f272bf92f-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__97d5ec3600274df64265e2aa-tile0",
+      "frame_or_sample_id": "m6/97d5ec3600274df64265e2aa",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__97d5ec3600274df64265e2aa-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-m6__97d5ec3600274df64265e2aa-tile1",
+      "frame_or_sample_id": "m6/97d5ec3600274df64265e2aa",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-m6__97d5ec3600274df64265e2aa-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__f6a0bff7688e8d02647eb8d7-tile0",
+      "frame_or_sample_id": "phase0/f6a0bff7688e8d02647eb8d7",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__f6a0bff7688e8d02647eb8d7-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__f6a0bff7688e8d02647eb8d7-tile1",
+      "frame_or_sample_id": "phase0/f6a0bff7688e8d02647eb8d7",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__f6a0bff7688e8d02647eb8d7-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__98dedf5cf639fe6d460b8324-tile0",
+      "frame_or_sample_id": "phase0/98dedf5cf639fe6d460b8324",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__98dedf5cf639fe6d460b8324-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__98dedf5cf639fe6d460b8324-tile1",
+      "frame_or_sample_id": "phase0/98dedf5cf639fe6d460b8324",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__98dedf5cf639fe6d460b8324-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__c5a982c3c1a7c70e72e93e01-tile0",
+      "frame_or_sample_id": "phase0/c5a982c3c1a7c70e72e93e01",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__c5a982c3c1a7c70e72e93e01-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__c5a982c3c1a7c70e72e93e01-tile1",
+      "frame_or_sample_id": "phase0/c5a982c3c1a7c70e72e93e01",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__c5a982c3c1a7c70e72e93e01-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__1e8c75608ec9518555e84d28-tile0",
+      "frame_or_sample_id": "phase0/1e8c75608ec9518555e84d28",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__1e8c75608ec9518555e84d28-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__1e8c75608ec9518555e84d28-tile1",
+      "frame_or_sample_id": "phase0/1e8c75608ec9518555e84d28",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__1e8c75608ec9518555e84d28-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__a2ac7ebdf5037b628ddffb78-tile0",
+      "frame_or_sample_id": "phase0/a2ac7ebdf5037b628ddffb78",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__a2ac7ebdf5037b628ddffb78-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__a2ac7ebdf5037b628ddffb78-tile1",
+      "frame_or_sample_id": "phase0/a2ac7ebdf5037b628ddffb78",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__a2ac7ebdf5037b628ddffb78-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__4fb54f8491cd87ce5a15f73c-tile0",
+      "frame_or_sample_id": "phase0/4fb54f8491cd87ce5a15f73c",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__4fb54f8491cd87ce5a15f73c-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__4fb54f8491cd87ce5a15f73c-tile1",
+      "frame_or_sample_id": "phase0/4fb54f8491cd87ce5a15f73c",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__4fb54f8491cd87ce5a15f73c-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__dbd2b15c07ac7694e949408b-tile0",
+      "frame_or_sample_id": "phase0/dbd2b15c07ac7694e949408b",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__dbd2b15c07ac7694e949408b-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__dbd2b15c07ac7694e949408b-tile1",
+      "frame_or_sample_id": "phase0/dbd2b15c07ac7694e949408b",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__dbd2b15c07ac7694e949408b-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__c073a4d59c439d5c00cd8290-tile0",
+      "frame_or_sample_id": "phase0/c073a4d59c439d5c00cd8290",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__c073a4d59c439d5c00cd8290-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__c073a4d59c439d5c00cd8290-tile1",
+      "frame_or_sample_id": "phase0/c073a4d59c439d5c00cd8290",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__c073a4d59c439d5c00cd8290-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__cf90d2a601a4b079857ca0b9-tile0",
+      "frame_or_sample_id": "phase0/cf90d2a601a4b079857ca0b9",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__cf90d2a601a4b079857ca0b9-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__cf90d2a601a4b079857ca0b9-tile1",
+      "frame_or_sample_id": "phase0/cf90d2a601a4b079857ca0b9",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__cf90d2a601a4b079857ca0b9-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__cd83c96bfec8095a195b3d38-tile0",
+      "frame_or_sample_id": "phase0/cd83c96bfec8095a195b3d38",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__cd83c96bfec8095a195b3d38-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__cd83c96bfec8095a195b3d38-tile1",
+      "frame_or_sample_id": "phase0/cd83c96bfec8095a195b3d38",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__cd83c96bfec8095a195b3d38-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__421aefd4a3dd6cfbc2bc63c1-tile0",
+      "frame_or_sample_id": "phase0/421aefd4a3dd6cfbc2bc63c1",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__421aefd4a3dd6cfbc2bc63c1-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__421aefd4a3dd6cfbc2bc63c1-tile1",
+      "frame_or_sample_id": "phase0/421aefd4a3dd6cfbc2bc63c1",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__421aefd4a3dd6cfbc2bc63c1-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__71db2b889f07984cb50cfee2-tile0",
+      "frame_or_sample_id": "phase0/71db2b889f07984cb50cfee2",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__71db2b889f07984cb50cfee2-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__71db2b889f07984cb50cfee2-tile1",
+      "frame_or_sample_id": "phase0/71db2b889f07984cb50cfee2",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__71db2b889f07984cb50cfee2-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__54b6c8e40bda619fccc9e166-tile0",
+      "frame_or_sample_id": "phase0/54b6c8e40bda619fccc9e166",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__54b6c8e40bda619fccc9e166-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__54b6c8e40bda619fccc9e166-tile1",
+      "frame_or_sample_id": "phase0/54b6c8e40bda619fccc9e166",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__54b6c8e40bda619fccc9e166-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__f42e3f52b8fa4d3e3288d8e5-tile0",
+      "frame_or_sample_id": "phase0/f42e3f52b8fa4d3e3288d8e5",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__f42e3f52b8fa4d3e3288d8e5-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__f42e3f52b8fa4d3e3288d8e5-tile1",
+      "frame_or_sample_id": "phase0/f42e3f52b8fa4d3e3288d8e5",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__f42e3f52b8fa4d3e3288d8e5-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__cdca41b0dc38e1000e3469cf-tile0",
+      "frame_or_sample_id": "phase0/cdca41b0dc38e1000e3469cf",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__cdca41b0dc38e1000e3469cf-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__cdca41b0dc38e1000e3469cf-tile1",
+      "frame_or_sample_id": "phase0/cdca41b0dc38e1000e3469cf",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__cdca41b0dc38e1000e3469cf-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__9c15eb9f0d6f760b960d1c25-tile0",
+      "frame_or_sample_id": "phase0/9c15eb9f0d6f760b960d1c25",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__9c15eb9f0d6f760b960d1c25-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__9c15eb9f0d6f760b960d1c25-tile1",
+      "frame_or_sample_id": "phase0/9c15eb9f0d6f760b960d1c25",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__9c15eb9f0d6f760b960d1c25-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__31235b3f6c3e23cc17927044-tile0",
+      "frame_or_sample_id": "phase0/31235b3f6c3e23cc17927044",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__31235b3f6c3e23cc17927044-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__31235b3f6c3e23cc17927044-tile1",
+      "frame_or_sample_id": "phase0/31235b3f6c3e23cc17927044",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__31235b3f6c3e23cc17927044-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__5578af2c8b31651a94a60126-tile0",
+      "frame_or_sample_id": "phase0/5578af2c8b31651a94a60126",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__5578af2c8b31651a94a60126-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__5578af2c8b31651a94a60126-tile1",
+      "frame_or_sample_id": "phase0/5578af2c8b31651a94a60126",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__5578af2c8b31651a94a60126-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__76d34120555d5aa493a1eca4-tile0",
+      "frame_or_sample_id": "phase0/76d34120555d5aa493a1eca4",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__76d34120555d5aa493a1eca4-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__76d34120555d5aa493a1eca4-tile1",
+      "frame_or_sample_id": "phase0/76d34120555d5aa493a1eca4",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__76d34120555d5aa493a1eca4-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__de8803d4fe121479740c0edd-tile0",
+      "frame_or_sample_id": "phase0/de8803d4fe121479740c0edd",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__de8803d4fe121479740c0edd-tile0.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    },
+    {
+      "overlay_id": "adaptive-0.7-phase0__de8803d4fe121479740c0edd-tile1",
+      "frame_or_sample_id": "phase0/de8803d4fe121479740c0edd",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_overlays_40_rho_0.7/adaptive-0.7-phase0__de8803d4fe121479740c0edd-tile1.svg",
+      "source_record_path": "/kaggle/working/Carla-Draft/demo/data/generated/m2_selection_records_40.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-22T19:35:51+00:00",
+      "source_git_commit": ""
+    }
+  ]
+}

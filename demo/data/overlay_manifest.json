@@ -1,0 +1,514 @@
+{
+  "schema_version": 1,
+  "issue": "21",
+  "generated_at_utc": "2026-12-21T18:00:16+00:00",
+  "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11",
+  "source_comparison": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+  "count": 30,
+  "overlays": [
+    {
+      "overlay_id": "adaptive-1.0-fa34bf48985cff968aa27203-tile0",
+      "frame_or_sample_id": "fa34bf48985cff968aa27203",
+      "rho": 1.0,
+      "tile_index": 0,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-1.0-fa34bf48985cff968aa27203-tile0.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 1024,
+        "patch_sizes_present": [
+          14
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:14+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-1.0-fa34bf48985cff968aa27203-tile1",
+      "frame_or_sample_id": "fa34bf48985cff968aa27203",
+      "rho": 1.0,
+      "tile_index": 1,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-1.0-fa34bf48985cff968aa27203-tile1.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 1024,
+        "patch_sizes_present": [
+          14
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:14+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-1.0-8a498278cd7b1f7d0d06e3de-tile0",
+      "frame_or_sample_id": "8a498278cd7b1f7d0d06e3de",
+      "rho": 1.0,
+      "tile_index": 0,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-1.0-8a498278cd7b1f7d0d06e3de-tile0.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 1024,
+        "patch_sizes_present": [
+          14
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:14+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-1.0-8a498278cd7b1f7d0d06e3de-tile1",
+      "frame_or_sample_id": "8a498278cd7b1f7d0d06e3de",
+      "rho": 1.0,
+      "tile_index": 1,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-1.0-8a498278cd7b1f7d0d06e3de-tile1.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 1024,
+        "patch_sizes_present": [
+          14
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:14+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-1.0-1908110a8f5a7f026fc92312-tile0",
+      "frame_or_sample_id": "1908110a8f5a7f026fc92312",
+      "rho": 1.0,
+      "tile_index": 0,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-1.0-1908110a8f5a7f026fc92312-tile0.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 1024,
+        "patch_sizes_present": [
+          14
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:14+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-1.0-1908110a8f5a7f026fc92312-tile1",
+      "frame_or_sample_id": "1908110a8f5a7f026fc92312",
+      "rho": 1.0,
+      "tile_index": 1,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-1.0-1908110a8f5a7f026fc92312-tile1.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 1024,
+        "patch_sizes_present": [
+          14
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:14+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.85-fa34bf48985cff968aa27203-tile0",
+      "frame_or_sample_id": "fa34bf48985cff968aa27203",
+      "rho": 0.85,
+      "tile_index": 0,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.85-fa34bf48985cff968aa27203-tile0.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 871,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:14+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.85-fa34bf48985cff968aa27203-tile1",
+      "frame_or_sample_id": "fa34bf48985cff968aa27203",
+      "rho": 0.85,
+      "tile_index": 1,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.85-fa34bf48985cff968aa27203-tile1.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 871,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:14+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.85-8a498278cd7b1f7d0d06e3de-tile0",
+      "frame_or_sample_id": "8a498278cd7b1f7d0d06e3de",
+      "rho": 0.85,
+      "tile_index": 0,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.85-8a498278cd7b1f7d0d06e3de-tile0.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 871,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:14+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.85-8a498278cd7b1f7d0d06e3de-tile1",
+      "frame_or_sample_id": "8a498278cd7b1f7d0d06e3de",
+      "rho": 0.85,
+      "tile_index": 1,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.85-8a498278cd7b1f7d0d06e3de-tile1.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 871,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.85-1908110a8f5a7f026fc92312-tile0",
+      "frame_or_sample_id": "1908110a8f5a7f026fc92312",
+      "rho": 0.85,
+      "tile_index": 0,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.85-1908110a8f5a7f026fc92312-tile0.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 871,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.85-1908110a8f5a7f026fc92312-tile1",
+      "frame_or_sample_id": "1908110a8f5a7f026fc92312",
+      "rho": 0.85,
+      "tile_index": 1,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.85-1908110a8f5a7f026fc92312-tile1.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 871,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.7-fa34bf48985cff968aa27203-tile0",
+      "frame_or_sample_id": "fa34bf48985cff968aa27203",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.7-fa34bf48985cff968aa27203-tile0.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.7-fa34bf48985cff968aa27203-tile1",
+      "frame_or_sample_id": "fa34bf48985cff968aa27203",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.7-fa34bf48985cff968aa27203-tile1.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.7-8a498278cd7b1f7d0d06e3de-tile0",
+      "frame_or_sample_id": "8a498278cd7b1f7d0d06e3de",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.7-8a498278cd7b1f7d0d06e3de-tile0.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.7-8a498278cd7b1f7d0d06e3de-tile1",
+      "frame_or_sample_id": "8a498278cd7b1f7d0d06e3de",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.7-8a498278cd7b1f7d0d06e3de-tile1.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.7-1908110a8f5a7f026fc92312-tile0",
+      "frame_or_sample_id": "1908110a8f5a7f026fc92312",
+      "rho": 0.7,
+      "tile_index": 0,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.7-1908110a8f5a7f026fc92312-tile0.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.7-1908110a8f5a7f026fc92312-tile1",
+      "frame_or_sample_id": "1908110a8f5a7f026fc92312",
+      "rho": 0.7,
+      "tile_index": 1,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.7-1908110a8f5a7f026fc92312-tile1.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 718,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.5-fa34bf48985cff968aa27203-tile0",
+      "frame_or_sample_id": "fa34bf48985cff968aa27203",
+      "rho": 0.5,
+      "tile_index": 0,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.5-fa34bf48985cff968aa27203-tile0.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 511,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.5-fa34bf48985cff968aa27203-tile1",
+      "frame_or_sample_id": "fa34bf48985cff968aa27203",
+      "rho": 0.5,
+      "tile_index": 1,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.5-fa34bf48985cff968aa27203-tile1.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 511,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.5-8a498278cd7b1f7d0d06e3de-tile0",
+      "frame_or_sample_id": "8a498278cd7b1f7d0d06e3de",
+      "rho": 0.5,
+      "tile_index": 0,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.5-8a498278cd7b1f7d0d06e3de-tile0.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 511,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.5-8a498278cd7b1f7d0d06e3de-tile1",
+      "frame_or_sample_id": "8a498278cd7b1f7d0d06e3de",
+      "rho": 0.5,
+      "tile_index": 1,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.5-8a498278cd7b1f7d0d06e3de-tile1.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 511,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.5-1908110a8f5a7f026fc92312-tile0",
+      "frame_or_sample_id": "1908110a8f5a7f026fc92312",
+      "rho": 0.5,
+      "tile_index": 0,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.5-1908110a8f5a7f026fc92312-tile0.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 511,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.5-1908110a8f5a7f026fc92312-tile1",
+      "frame_or_sample_id": "1908110a8f5a7f026fc92312",
+      "rho": 0.5,
+      "tile_index": 1,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.5-1908110a8f5a7f026fc92312-tile1.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 511,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.35-fa34bf48985cff968aa27203-tile0",
+      "frame_or_sample_id": "fa34bf48985cff968aa27203",
+      "rho": 0.35,
+      "tile_index": 0,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.35-fa34bf48985cff968aa27203-tile0.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 358,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.35-fa34bf48985cff968aa27203-tile1",
+      "frame_or_sample_id": "fa34bf48985cff968aa27203",
+      "rho": 0.35,
+      "tile_index": 1,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.35-fa34bf48985cff968aa27203-tile1.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 358,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.35-8a498278cd7b1f7d0d06e3de-tile0",
+      "frame_or_sample_id": "8a498278cd7b1f7d0d06e3de",
+      "rho": 0.35,
+      "tile_index": 0,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.35-8a498278cd7b1f7d0d06e3de-tile0.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 358,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.35-8a498278cd7b1f7d0d06e3de-tile1",
+      "frame_or_sample_id": "8a498278cd7b1f7d0d06e3de",
+      "rho": 0.35,
+      "tile_index": 1,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.35-8a498278cd7b1f7d0d06e3de-tile1.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 358,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.35-1908110a8f5a7f026fc92312-tile0",
+      "frame_or_sample_id": "1908110a8f5a7f026fc92312",
+      "rho": 0.35,
+      "tile_index": 0,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.35-1908110a8f5a7f026fc92312-tile0.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 358,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    },
+    {
+      "overlay_id": "adaptive-0.35-1908110a8f5a7f026fc92312-tile1",
+      "frame_or_sample_id": "1908110a8f5a7f026fc92312",
+      "rho": 0.35,
+      "tile_index": 1,
+      "svg_path": "demo\\data\\static\\overlays\\adaptive-0.35-1908110a8f5a7f026fc92312-tile1.svg",
+      "source_record_path": "dist/DriveSPLIT-M2-optimized-v3-results.zip!results/m2_comparison/comparison_100.json",
+      "selection_summary": {
+        "num_tokens": 358,
+        "patch_sizes_present": [
+          14,
+          28
+        ]
+      },
+      "generated_at_utc": "2026-12-21T18:00:15+00:00",
+      "source_git_commit": "81b3ff25536cfcc61653682e24e23abab0ebbf11"
+    }
+  ]
+}
