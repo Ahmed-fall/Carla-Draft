@@ -7,7 +7,7 @@ the road and still follows the command instead of leaning on easy cues such as i
 Built on **SimLingo** (InternVL2-1B: InternViT-300M + Qwen2-0.5B) and the SimLingo dataset (CARLA 0.9.15). CSE 429
 Computer Vision and Pattern Recognition, E-JUST, Fall 2026.
 
-![The DriveSPLIT demo site: the landing page](docs/assets/readme/screenshots/home.png)
+![The DriveSPLIT demo site: the landing page, with the token budget and the command changing](docs/assets/readme/screenshots/home.gif)
 
 **Contents:** [How it works](#1-how-it-works) · [Results](#2-results) · [Demo site](#3-demo-site) ·
 [Repository layout](#4-repository-layout) · [Getting started](#5-getting-started) · [Integration rules](#6-integration-rules) ·
