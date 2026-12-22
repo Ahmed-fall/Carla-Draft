@@ -176,15 +176,20 @@ def tile_major_to_canvas(mask: np.ndarray, grid: RegionGrid = SIMLINGO_GRID) -> 
 
 
 def box_corners(position: Sequence[float], extent: Sequence[float], yaw: float, *,
-                anchor: str = "bottom") -> np.ndarray:
+                anchor: str = "bottom", z_range: Optional[Tuple[float, float]] = None) -> np.ndarray:
     """8 corners ``[8, 3]`` of a SimLingo box in the ego frame.
 
     ``anchor="bottom"`` is SimLingo's own convention (``project_all_corners``): the box spans
     ``z in [pos_z, pos_z + 2 * extent_z]``. ``anchor="center"`` spans ``pos_z +- extent_z``; CARLA
-    puts a walker's origin at its box centre, so walkers use it (design.md D.6).
+    puts a walker's origin at its box centre, so walkers use it (design.md D.6). ``z_range=(z0, z1)``
+    (metres above ``pos_z``) overrides the anchor; traffic-light heads use it (design.md D.8).
     """
     ex, ey, ez = (float(e) for e in extent)
-    if anchor == "bottom":
+    if z_range is not None:
+        z0, z1 = (float(z) for z in z_range)
+        if not z1 > z0:
+            raise ValueError(f"z_range must be increasing, got {z_range}")
+    elif anchor == "bottom":
         z0, z1 = 0.0, 2.0 * ez
     elif anchor == "center":
         z0, z1 = -ez, ez
