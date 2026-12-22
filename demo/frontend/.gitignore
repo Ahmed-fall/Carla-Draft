@@ -1,0 +1,25 @@
+# Dependencies and builds
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Written by `next dev` on every start
+AGENTS.md
+CLAUDE.md
+
+# Test and audit reports
+playwright-report/
+test-results/
+blob-report/
+coverage/
+.lighthouseci/
+lh*.json
+
+# Logs and local settings
+*.log
+.env*
+!.env.example
+.eslintcache
+.vercel/
