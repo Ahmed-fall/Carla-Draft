@@ -1,4 +1,5 @@
-# Demo CI (issue #19): lint + tests for demo/backend (and demo/assets once #21 lands), and the API image.
+# Demo CI (issues #19, #20): lint + tests for demo/backend (and demo/assets once #21 lands) and demo/frontend, and
+# both images.
 # The precompute end-to-end test needs the full model stack; it is skipped here and runs in the
 # repository's test environment (pytest demo/backend/tests).
 name: demo
@@ -50,3 +51,50 @@ jobs:
           curl -fsS "http://127.0.0.1:8000/api/metrics?group_by=method,rho" > /dev/null
           docker logs api
           docker rm -f api
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: demo/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: demo/frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: demo/backend/requirements-dev.txt
+      - run: npm ci
+      - run: npm run lint
+      - run: npx next typegen && npm run typecheck
+      - run: npm test
+      - name: Tokens are up to date
+        run: npm run tokens && git diff --exit-code ..
+      - run: npx playwright install --with-deps chromium-headless-shell
+      - name: End to end, bundled data
+        run: npm run e2e
+      - name: End to end, live API on the fake database
+        run: |
+          pip install -r ../backend/requirements-dev.txt
+          cd ../backend
+          python seed_fake.py --out "$RUNNER_TEMP/demo.db"
+          DEMO_DB="$RUNNER_TEMP/demo.db" DEMO_STATIC_DIR="$RUNNER_TEMP/static" uvicorn app.main:create_app --factory --port 8000 &
+          for i in $(seq 1 30); do curl -fsS http://localhost:8000/api/health && break; sleep 1; done
+          cd ../frontend && E2E_API_URL=http://localhost:8000 npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright
+          path: demo/frontend/test-results
+      - name: Build and smoke test the app image
+        run: |
+          docker build -t drivesplit-demo-app --build-arg NEXT_PUBLIC_API_URL=http://localhost:8000 .
+          docker run -d --name app -p 3100:3000 drivesplit-demo-app
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3100/explore > /dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:3100/mock/frames.json > /dev/null
+          docker rm -f app
