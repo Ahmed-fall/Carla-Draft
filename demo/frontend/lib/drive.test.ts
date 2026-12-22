@@ -55,6 +55,14 @@ test("points on the plan pass under the car", () => {
   assert.ok(fromCar([bend[9]], pose)[0][0] > 0);
 });
 
+test("an accident frame shows the crash beside the lane, not in it", () => {
+  const world = worldForFrame({ id: "a", label: "slow", scenario: "Accident", k: 0, speed: 9 });
+  const cars = world.actors.filter((a) => a.kind === "wreck");
+  assert.deepEqual(cars.map((a) => a.role).sort(), ["crashed", "police", "struck"]);
+  // Half the length and width of a car, turned: how far it reaches towards the lane. The passing car is 1 m wide each side.
+  for (const a of cars) assert.ok(a.lat - 2.15 * Math.abs(Math.sin(a.yaw)) - 0.95 * Math.cos(a.yaw) > 1.75, a.role);
+});
+
 test("nobody is driven into: the crossing lies beyond the drive and traffic ahead pulls away", () => {
   for (const speed of [0, 4, 9, 13]) {
     const wps = Array.from({ length: 10 }, (_, i): Pt => [(i + 1) * 0.25 * speed, 0]);

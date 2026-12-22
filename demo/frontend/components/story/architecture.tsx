@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { NARROW, NOTE, ORDER, PARTS, WIDE, type Layout, type PartId } from "@/lib/architecture";
-import { PRE_VIT, TEAM } from "@/lib/content";
+import { PRE_VIT } from "@/lib/content";
 import selections from "@/lib/data/selections.json";
 import { NumberRoll } from "../number-roll";
 
@@ -48,10 +48,7 @@ export function Architecture() {
 
       <div className="mt-8 grid gap-x-12 gap-y-6 border-t border-line pt-6 lg:grid-cols-[1fr_auto]">
         <div className="min-h-[9.5rem] sm:min-h-[7rem]" aria-live="polite" data-testid="part">
-          <h3 className="flex flex-wrap items-baseline gap-x-3 text-title font-semibold">
-            {shown.name}
-            <span className="text-ui font-normal text-ink-2">{shown.owner ? names(shown.owner) : "Part of SimLingo"}</span>
-          </h3>
+          <h3 className="text-title font-semibold">{shown.name}</h3>
           <p className="mt-2 max-w-[68ch] text-ink-2">{shown.text}</p>
         </div>
         <dl className="flex gap-10">
@@ -65,12 +62,10 @@ export function Architecture() {
           </div>
         </dl>
       </div>
-      <p className="mt-6 text-caption text-ink-2">M2, 100 frames, Tesla T4, FP16. These cuts come before the encoder, and the language model still reads 512 tokens.</p>
+      <p className="mt-6 text-caption text-ink-2">Measured on 100 frames, Tesla T4, FP16. These cuts come before the encoder, and the language model still reads 512 tokens.</p>
     </section>
   );
 }
-
-const names = (owner: string) => owner.split(", ").map((id) => TEAM.find((t) => t.id === id)!.name).join(" and ");
 
 type DrawingProps = {
   layout: Layout;
@@ -128,14 +123,16 @@ function Drawing({ layout: l, className, row, over, pinned, live, onOver, onPin 
         const on = (over ?? pinned) === p;
         return (
           <g
-            key={p} role="button" tabIndex={0} aria-pressed={pinned === p} aria-label={[part.name, part.owner, ...lines(p)].filter(Boolean).join(", ")}
+            key={p} role="button" tabIndex={0} aria-pressed={pinned === p} aria-label={[part.name, ...lines(p)].join(", ")}
             className="arch-part arch-fade" opacity={!lit || lit.has(p) ? 1 : 0.35}
-            onPointerEnter={(e) => e.pointerType === "mouse" && onOver(p)}
+            // Only a mouse that really moves: scrolling slides parts under a resting one, which must not undo the keyboard.
+            onPointerMove={(e) => e.pointerType === "mouse" && (e.movementX || e.movementY) && onOver(p)}
             onPointerLeave={() => onOver(null)}
             onClick={() => onPin(p)}
             onKeyDown={(e) => {
               if (e.key !== "Enter" && e.key !== " ") return;
               e.preventDefault();
+              onOver(null);
               onPin(p);
             }}
           >
@@ -150,7 +147,6 @@ function Drawing({ layout: l, className, row, over, pinned, live, onOver, onPin 
               </svg>
             )}
             <text x={tx} y={ty} fontSize={l.name} fontWeight="600" fill="var(--c-ink)">{part.name}</text>
-            {part.owner && <text x={x + w - (tx - x)} y={ty} fontSize={l.line} textAnchor="end" fill="var(--c-ink-2)">{part.owner}</text>}
             {lines(p).map((t, i) => <text key={i} x={tx} y={ty + (i + 1) * (l.line * 1.4)} fontSize={l.line} fill="var(--c-ink-2)">{t}</text>)}
           </g>
         );

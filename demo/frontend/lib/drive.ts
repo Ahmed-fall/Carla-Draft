@@ -96,7 +96,7 @@ export function fromCar(pts: readonly Pt[], { p, heading }: Pick<Pose, "p" | "he
 }
 
 const ONCOMING = 8; // m/s
-const WALK = 1.3;
+const WALK = 0.7;
 
 /** The drawn street `t` seconds later, from the car's new pose. `cruise` is the speed traffic ahead keeps. */
 export function worldAt(world: World, pose: Pose, t: number, cruise: number): World {
@@ -106,7 +106,8 @@ export function worldAt(world: World, pose: Pose, t: number, cruise: number): Wo
     travelled: world.travelled + s,
     ego: { lat, yaw, heading: pose.heading },
     actors: world.actors.map((a) => {
-      if (a.kind === "person") return { ...a, s: a.s - s, lat: a.lat + WALK * t, stride: a.stride + t * 7 };
+      if (a.kind === "person") return { ...a, s: a.s - s, lat: a.lat + WALK * t, stride: a.stride + t * 4 };
+      if (a.kind === "wreck") return { ...a, s: a.s - s, t };
       const moved = a.kind !== "car" ? 0 : a.oncoming ? -ONCOMING * t : a.leads ? cruise * t : 0;
       return { ...a, s: a.s - s + moved };
     }),

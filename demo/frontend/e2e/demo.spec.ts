@@ -155,8 +155,8 @@ test("the camera and the map play one drive", async ({ page }) => {
 test("the architecture drawing explains each part and follows the budget", async ({ page }) => {
   await page.goto("/");
   const section = page.getByRole("region", { name: "How the whole system fits together" });
-  await section.getByRole("button", { name: /^Baselines, M4/ }).click();
-  await expect(section.getByTestId("part")).toContainText("Noureldin Atef Ragab");
+  await section.getByRole("button", { name: /^Baselines/ }).click();
+  await expect(section.getByTestId("part")).toContainText("LoFi");
   await section.getByRole("button", { name: /^Vision encoder/ }).press("Enter");
   await expect(section.getByTestId("part")).toContainText("InternViT-300M");
   await section.getByRole("button", { name: "35%" }).click();
