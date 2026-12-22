@@ -1,0 +1,308 @@
+{
+ "baselines": {
+  "source": "m4_smoke/* in results/experiment_log.csv",
+  "n_frames": 20,
+  "hardware": "24 GB workstation, bf16, wall clock",
+  "rows": [
+   {
+    "method": "vanilla",
+    "rho": 1.0,
+    "tokens": 512,
+    "seeds": 1,
+    "path_drift_m": 0.0,
+    "path_drift_range": [
+     0.0,
+     0.0
+    ],
+    "s_per_frame": 5.08,
+    "csi": 0.288
+   },
+   {
+    "method": "random_split",
+    "rho": 0.7,
+    "tokens": 359,
+    "seeds": 3,
+    "path_drift_m": 0.0696,
+    "path_drift_range": [
+     0.0601,
+     0.077
+    ],
+    "s_per_frame": 4.461,
+    "csi": 0.17
+   },
+   {
+    "method": "random_split",
+    "rho": 0.5,
+    "tokens": 257,
+    "seeds": 3,
+    "path_drift_m": 0.1062,
+    "path_drift_range": [
+     0.0933,
+     0.1296
+    ],
+    "s_per_frame": 3.456,
+    "csi": 0.179
+   },
+   {
+    "method": "random_split",
+    "rho": 0.35,
+    "tokens": 179,
+    "seeds": 3,
+    "path_drift_m": 0.1798,
+    "path_drift_range": [
+     0.1639,
+     0.2039
+    ],
+    "s_per_frame": 3.108,
+    "csi": 0.219
+   },
+   {
+    "method": "apt",
+    "rho": 0.7,
+    "tokens": 359,
+    "seeds": 1,
+    "path_drift_m": 0.0676,
+    "path_drift_range": [
+     0.0676,
+     0.0676
+    ],
+    "s_per_frame": 4.487,
+    "csi": 0.107
+   },
+   {
+    "method": "apt",
+    "rho": 0.5,
+    "tokens": 257,
+    "seeds": 1,
+    "path_drift_m": 0.121,
+    "path_drift_range": [
+     0.121,
+     0.121
+    ],
+    "s_per_frame": 3.52,
+    "csi": 0.087
+   },
+   {
+    "method": "apt",
+    "rho": 0.35,
+    "tokens": 179,
+    "seeds": 1,
+    "path_drift_m": 0.1995,
+    "path_drift_range": [
+     0.1995,
+     0.1995
+    ],
+    "s_per_frame": 3.151,
+    "csi": 0.09
+   },
+   {
+    "method": "lofi",
+    "rho": 0.7,
+    "tokens": 359,
+    "seeds": 1,
+    "path_drift_m": 0.0342,
+    "path_drift_range": [
+     0.0342,
+     0.0342
+    ],
+    "s_per_frame": 4.469,
+    "csi": 0.222
+   },
+   {
+    "method": "lofi",
+    "rho": 0.5,
+    "tokens": 257,
+    "seeds": 1,
+    "path_drift_m": 0.0681,
+    "path_drift_range": [
+     0.0681,
+     0.0681
+    ],
+    "s_per_frame": 3.657,
+    "csi": 0.241
+   },
+   {
+    "method": "lofi",
+    "rho": 0.35,
+    "tokens": 179,
+    "seeds": 1,
+    "path_drift_m": 0.0985,
+    "path_drift_range": [
+     0.0985,
+     0.0985
+    ],
+    "s_per_frame": 3.034,
+    "csi": 0.232
+   },
+   {
+    "method": "tome",
+    "rho": 0.7,
+    "tokens": 359,
+    "seeds": 1,
+    "path_drift_m": 0.0571,
+    "path_drift_range": [
+     0.0571,
+     0.0571
+    ],
+    "s_per_frame": 4.319,
+    "csi": 0.128
+   },
+   {
+    "method": "tome",
+    "rho": 0.5,
+    "tokens": 257,
+    "seeds": 1,
+    "path_drift_m": 0.0548,
+    "path_drift_range": [
+     0.0548,
+     0.0548
+    ],
+    "s_per_frame": 3.536,
+    "csi": 0.216
+   },
+   {
+    "method": "tome",
+    "rho": 0.35,
+    "tokens": 179,
+    "seeds": 1,
+    "path_drift_m": 0.1143,
+    "path_drift_range": [
+     0.1143,
+     0.1143
+    ],
+    "s_per_frame": 3.165,
+    "csi": 0.246
+   },
+   {
+    "method": "apt+logbias",
+    "rho": 0.7,
+    "tokens": 359,
+    "seeds": 1,
+    "path_drift_m": 0.0693,
+    "path_drift_range": [
+     0.0693,
+     0.0693
+    ],
+    "s_per_frame": 4.492,
+    "csi": 0.092
+   },
+   {
+    "method": "apt+logbias",
+    "rho": 0.5,
+    "tokens": 257,
+    "seeds": 1,
+    "path_drift_m": 0.1188,
+    "path_drift_range": [
+     0.1188,
+     0.1188
+    ],
+    "s_per_frame": 3.589,
+    "csi": 0.134
+   },
+   {
+    "method": "apt+logbias",
+    "rho": 0.35,
+    "tokens": 179,
+    "seeds": 1,
+    "path_drift_m": 0.1697,
+    "path_drift_range": [
+     0.1697,
+     0.1697
+    ],
+    "s_per_frame": 3.063,
+    "csi": 0.265
+   },
+   {
+    "method": "tome+logbias",
+    "rho": 0.7,
+    "tokens": 359,
+    "seeds": 1,
+    "path_drift_m": 0.0506,
+    "path_drift_range": [
+     0.0506,
+     0.0506
+    ],
+    "s_per_frame": 4.397,
+    "csi": 0.156
+   },
+   {
+    "method": "tome+logbias",
+    "rho": 0.5,
+    "tokens": 257,
+    "seeds": 1,
+    "path_drift_m": 0.0492,
+    "path_drift_range": [
+     0.0492,
+     0.0492
+    ],
+    "s_per_frame": 3.539,
+    "csi": 0.188
+   },
+   {
+    "method": "tome+logbias",
+    "rho": 0.35,
+    "tokens": 179,
+    "seeds": 1,
+    "path_drift_m": 0.1092,
+    "path_drift_range": [
+     0.1092,
+     0.1092
+    ],
+    "s_per_frame": 3.139,
+    "csi": 0.189
+   },
+   {
+    "method": "random_split+logbias",
+    "rho": 0.7,
+    "tokens": 359,
+    "seeds": 3,
+    "path_drift_m": 0.0658,
+    "path_drift_range": [
+     0.0631,
+     0.0691
+    ],
+    "s_per_frame": 4.334,
+    "csi": 0.14
+   },
+   {
+    "method": "random_split+logbias",
+    "rho": 0.5,
+    "tokens": 257,
+    "seeds": 3,
+    "path_drift_m": 0.1173,
+    "path_drift_range": [
+     0.1107,
+     0.1235
+    ],
+    "s_per_frame": 3.489,
+    "csi": 0.167
+   },
+   {
+    "method": "random_split+logbias",
+    "rho": 0.35,
+    "tokens": 179,
+    "seeds": 3,
+    "path_drift_m": 0.1679,
+    "path_drift_range": [
+     0.1531,
+     0.1911
+    ],
+    "s_per_frame": 3.01,
+    "csi": 0.196
+   }
+  ]
+ },
+ "profile": {
+  "source": "aefd3794eff84fd691876be91e36a90e",
+  "n_frames": 10000,
+  "hardware": "Tesla T4, FP16, GPU time",
+  "vit": 179.9,
+  "prefill": 92.3,
+  "decode": 1875.3
+ },
+ "audit": {
+  "source": "m5_phase1_vanilla_bf16_s42_20261222_155900",
+  "n_frames": 100,
+  "shortcut_ratio_path": 0.07
+ }
+}
