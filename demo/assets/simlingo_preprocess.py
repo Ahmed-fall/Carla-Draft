@@ -28,16 +28,22 @@ class PreprocessResult:
 def _candidate_internvl2_utils_paths() -> list[Path]:
     root = repo_root()
     # Known local locations (third_party is gitignored in this repo; may exist only in some worktrees).
+    # Also check sibling worktrees by repo name (no machine-specific absolute paths).
+    sibling_main = root.parent / "Carla-Draft"
     return [
         root / "third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
         root / "simlingo/simlingo_training/utils/internvl2_utils.py",
+        sibling_main / "third_party/simlingo/simlingo_training/utils/internvl2_utils.py",
+        sibling_main / "simlingo/simlingo_training/utils/internvl2_utils.py",
     ]
 
 
 def _candidate_simlingo_adapter_paths() -> list[Path]:
     root = repo_root()
+    sibling_main = root.parent / "Carla-Draft"
     return [
         root / "drivesplit/causal/adapters/simlingo_adapter.py",
+        sibling_main / "drivesplit/causal/adapters/simlingo_adapter.py",
     ]
 
 

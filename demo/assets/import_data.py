@@ -20,12 +20,13 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     root = repo_root()
     p = argparse.ArgumentParser(description="Idempotent demo data import for Issue #21.")
     p.add_argument("--frame-manifest", type=Path, default=root / "demo/data/selected_frames.json")
-    p.add_argument("--image-manifest", type=Path, default=root / "demo/data/image_manifest.json")
-    p.add_argument("--overlay-manifest", type=Path, default=root / "demo/data/overlay_manifest.json")
+    p.add_argument("--image-manifest", type=Path, default=root / "demo/data/generated/image_manifest.json")
+    p.add_argument("--overlay-manifest", type=Path, default=root / "demo/data/generated/m2_overlay_manifest_40.json")
     p.add_argument("--metrics", type=Path, default=root / "results/experiment_log.csv")
     p.add_argument("--m6-profiling", type=Path, default=root / "docs/m6/phase0_10000_profiling.md")
     p.add_argument("--db", type=Path, default=root / "demo/data/demo.sqlite")
     p.add_argument("--schema-mode", choices=["local", "moamen"], default="local")
+    p.add_argument("--static-root", type=Path, default=None, help="Static asset root for resolving image manifest relpaths (e.g. demo/data/generated/static). When provided, *relpath fields are preferred and local file existence is validated.")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--allow-missing-frame-manifest", action="store_true", help="Allow partial import when frame manifest is unavailable (records missing_source).")
     return p.parse_args(argv)
@@ -35,6 +36,132 @@ def _load_optional_json(path: Path) -> dict[str, Any] | None:
     if not path.exists():
         return None
     return load_json(path)
+
+
+def _normalize_relpath(value: str) -> Path:
+    # Manifest relpaths may use forward slashes; normalize deterministically across OSes.
+    return Path(str(value).replace("\\", "/"))
+
+
+def _resolve_manifest_path(
+    *,
+    abs_value: Any,
+    rel_value: Any,
+    static_root: Path | None,
+    field: str,
+    frame_id: str,
+    validate_exists: bool = True,
+) -> str | None:
+    """Resolve an image manifest path.
+
+    Preference when static_root is explicitly supplied: use relpath joined to static_root.
+    Fallback: use absolute/path value from manifest (existing behavior).
+    No machine-specific hardcoding; no manifest mutation.
+    """
+    rel = str(rel_value).strip() if rel_value is not None else ""
+    abs_ = str(abs_value).strip() if abs_value is not None else ""
+
+    if static_root is not None and rel:
+        candidate = static_root / _normalize_relpath(rel)
+        if validate_exists and not candidate.exists():
+            raise FileNotFoundError(
+                f"Image manifest path missing for frame {frame_id} field {field}: {candidate} (resolved from relpath {rel!r} under static_root {static_root})"
+            )
+        return str(candidate)
+
+    if abs_:
+        candidate = Path(abs_)
+        # Preserve existing absolute-path fallback behavior; only enforce existence
+        # checks in the explicit static-root/relpath mode.
+        if validate_exists and static_root is not None and not candidate.exists():
+            raise FileNotFoundError(
+                f"Image manifest path missing for frame {frame_id} field {field}: {candidate} (from manifest absolute/path field)"
+            )
+        return str(candidate)
+
+    return None
+
+
+def _resolve_manifest_paths(
+    *,
+    abs_values: Any,
+    rel_values: Any,
+    static_root: Path | None,
+    field: str,
+    frame_id: str,
+    validate_exists: bool = True,
+) -> list[str]:
+    rel_list = list(rel_values) if isinstance(rel_values, (list, tuple)) else []
+    abs_list = list(abs_values) if isinstance(abs_values, (list, tuple)) else []
+
+    if static_root is not None and rel_list:
+        return [
+            p for p in (
+                _resolve_manifest_path(abs_value=None, rel_value=v, static_root=static_root, field=f"{field}[{i}]", frame_id=frame_id, validate_exists=validate_exists)
+                for i, v in enumerate(rel_list)
+            ) if p is not None
+        ]
+
+    return [
+        p for p in (
+            _resolve_manifest_path(abs_value=v, rel_value=None, static_root=None, field=f"{field}[{i}]", frame_id=frame_id, validate_exists=validate_exists)
+            for i, v in enumerate(abs_list)
+        ) if p is not None
+    ]
+
+
+def _resolve_overlay_svg_path(item: dict[str, Any], *, overlay_manifest_path: Path, static_root: Path | None) -> str:
+    """Resolve overlay SVG to an existing local path without fabricating records.
+
+    Preference: explicit relative path (svg_relpath) resolved against manifest dir/static-root parent.
+    Fallbacks: existing svg_path; or basename lookup in known local generated dirs when svg_path is an
+    absolute non-local path (e.g. Kaggle /kaggle/working/...).
+    """
+    frame_id = str(item.get("frame_or_sample_id") or item.get("overlay_id") or "unknown")
+    manifest_dir = overlay_manifest_path.parent
+    candidates: list[Path] = []
+
+    rel = str(item.get("svg_relpath") or "").strip()
+    if rel:
+        rel_norm = _normalize_relpath(rel)
+        candidates.append(manifest_dir / rel_norm)
+        if static_root is not None:
+            candidates.append(static_root / rel_norm)
+            candidates.append(static_root.parent / rel_norm)
+
+    raw = str(item.get("svg_path") or "").strip()
+    if raw:
+        p = Path(raw)
+        candidates.append(p)
+        # Kaggle/remote absolute path: map by basename into local generated overlay dir.
+        if not p.exists():
+            name = p.name
+            candidates.append(manifest_dir / name)
+            candidates.append(manifest_dir / "m2_overlays_40_rho_0.7" / name)
+            candidates.append(manifest_dir / "static" / "overlays" / name)
+            if static_root is not None:
+                candidates.append(static_root.parent / "m2_overlays_40_rho_0.7" / name)
+                candidates.append(static_root / "overlays" / name)
+
+    # de-dupe while preserving order
+    seen = set()
+    uniq: list[Path] = []
+    for c in candidates:
+        k = str(c)
+        if k in seen:
+            continue
+        seen.add(k)
+        uniq.append(c)
+
+    for c in uniq:
+        if c.exists():
+            return str(c)
+
+    tried = "\n".join(str(c) for c in uniq[:8])
+    raise FileNotFoundError(
+        f"Overlay SVG missing for frame {frame_id} (overlay_id={item.get('overlay_id')} tile={item.get('tile_index')}): "
+        f"raw={raw!r} rel={rel!r}. Tried:\n{tried}"
+    )
 
 
 def _metric_rows_from_csv(path: Path, source_git_commit: str) -> list[dict[str, Any]]:
@@ -106,6 +233,7 @@ def main(argv: list[str] | None = None) -> int:
             "overlay_manifest": str(args.overlay_manifest) if args.overlay_manifest.exists() else None,
             "metrics": str(args.metrics) if args.metrics.exists() else None,
             "m6_profiling": str(args.m6_profiling) if args.m6_profiling.exists() else None,
+            "static_root": str(args.static_root) if args.static_root else None,
         },
         "counts": {},
         "warnings": [],
@@ -123,6 +251,20 @@ def main(argv: list[str] | None = None) -> int:
     overlay_items = overlay_manifest.get("overlays", []) if overlay_manifest else []
     if overlay_manifest is None:
         report["warnings"].append("overlay manifest missing; no overlays imported (real overlay generation may be blocked)")
+
+    # Pre-validate before DB writes (so failures don't partially corrupt DB).
+    manifest_frames = frame_manifest.get("frames", [])
+    if image_manifest is not None and manifest_frames:
+        missing_img = [f["frame_id"] for f in manifest_frames if f["frame_id"] not in image_by_frame]
+        if missing_img:
+            raise FileNotFoundError(
+                f"Image manifest missing {len(missing_img)}/{len(manifest_frames)} selected frame(s). "
+                f"First missing: {missing_img[:5]}"
+            )
+    if overlay_manifest is not None and overlay_items:
+        # Ensure each overlay path resolves and exists.
+        for item in overlay_items:
+            _resolve_overlay_svg_path(item, overlay_manifest_path=args.overlay_manifest, static_root=args.static_root)
 
     metric_rows: list[dict[str, Any]] = []
     if args.metrics.exists():
@@ -182,7 +324,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         report["counts"] = {
             "frames": len(frame_manifest.get("frames", [])),
-            "images_joined": len(image_by_frame),
+            "images_joined": sum(1 for f in frame_manifest.get("frames", []) if f["frame_id"] in image_by_frame) if image_manifest is not None else 0,
             "overlays": len(overlay_items),
             "metrics": len(metric_rows),
             "profiles": len(profile_rows),
@@ -204,9 +346,36 @@ def main(argv: list[str] | None = None) -> int:
                 for fid in stale:
                     conn.execute("DELETE FROM frames WHERE frame_id = ?", (fid,))
                 report["counts_pruned"] = {"frames": len(stale)}
+            static_root = args.static_root
+            images_joined = 0
             for frame in manifest_frames:
                 img = image_by_frame.get(frame["frame_id"], {})
-                tile_paths = img.get("tile_paths", [])
+                tile_paths = _resolve_manifest_paths(
+                    abs_values=img.get("tile_paths", []),
+                    rel_values=img.get("tile_relpaths", []),
+                    static_root=static_root,
+                    field="tile_paths",
+                    frame_id=frame["frame_id"],
+                    validate_exists=bool(img),
+                ) if img else []
+                original_image_path = _resolve_manifest_path(
+                    abs_value=img.get("original_path"),
+                    rel_value=img.get("original_relpath"),
+                    static_root=static_root,
+                    field="original_path",
+                    frame_id=frame["frame_id"],
+                    validate_exists=bool(img),
+                ) if img else None
+                thumbnail_path = _resolve_manifest_path(
+                    abs_value=img.get("thumbnail_path"),
+                    rel_value=img.get("thumbnail_relpath"),
+                    static_root=static_root,
+                    field="thumbnail_path",
+                    frame_id=frame["frame_id"],
+                    validate_exists=bool(img),
+                ) if img else None
+                if img and original_image_path and thumbnail_path and len(tile_paths) >= 2:
+                    images_joined += 1
                 row = {
                     "frame_id": frame["frame_id"],
                     "source_dataset": frame.get("source_dataset"),
@@ -223,8 +392,8 @@ def main(argv: list[str] | None = None) -> int:
                     "decision_lon": frame.get("decision_lon"),
                     "decision_lat": frame.get("decision_lat"),
                     "rgb_member_path": frame.get("rgb_path"),
-                    "original_image_path": img.get("original_path"),
-                    "thumbnail_path": img.get("thumbnail_path"),
+                    "original_image_path": original_image_path,
+                    "thumbnail_path": thumbnail_path,
                     "tile_0_path": tile_paths[0] if len(tile_paths) > 0 else None,
                     "tile_1_path": tile_paths[1] if len(tile_paths) > 1 else None,
                     "source_git_commit": frame_manifest.get("source_git_commit") or source_git,
@@ -233,15 +402,16 @@ def main(argv: list[str] | None = None) -> int:
                 adapter.upsert_frame(conn, row)
 
             for item in overlay_items:
+                resolved_svg = _resolve_overlay_svg_path(item, overlay_manifest_path=args.overlay_manifest, static_root=args.static_root)
                 row = {
                     "overlay_id": item.get("overlay_id"),
                     "frame_or_sample_id": item.get("frame_or_sample_id"),
                     "rho": item.get("rho"),
                     "tile_index": item.get("tile_index"),
-                    "svg_path": item.get("svg_path"),
+                    "svg_path": resolved_svg,
                     "source_record_path": item.get("source_record_path"),
                     "selection_summary_json": json.dumps(item.get("selection_summary", {}), ensure_ascii=False),
-                    "source_git_commit": item.get("source_git_commit") or source_git,
+                    "source_git_commit": (item.get("source_git_commit") if "source_git_commit" in item else (overlay_manifest.get("source_git_commit") if overlay_manifest and "source_git_commit" in overlay_manifest else source_git)),
                     "created_at_utc": item.get("generated_at_utc") or utc_now_iso(),
                 }
                 adapter.upsert_overlay(conn, row)
@@ -254,7 +424,7 @@ def main(argv: list[str] | None = None) -> int:
 
             report["counts"] = {
                 "frames": len(frame_manifest.get("frames", [])),
-                "images_joined": len(image_by_frame),
+                "images_joined": images_joined,
                 "overlays": len(overlay_items),
                 "metrics": len(metric_rows),
                 "profiles": len(profile_rows),

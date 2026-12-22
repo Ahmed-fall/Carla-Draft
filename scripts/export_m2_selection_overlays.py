@@ -138,7 +138,8 @@ def export_with_manifest(
                     continue
                 safe_name = name.replace(":", "-").replace("/", "_")
                 sample_id = row.get("sample_id", "unknown")
-                path = output_dir / f"{safe_name}-{sample_id}-tile{idx}.svg"
+                safe_sample_id = str(sample_id).replace("/", "__").replace("\\", "__")
+                path = output_dir / f"{safe_name}-{safe_sample_id}-tile{idx}.svg"
                 title = f"{name} sample={sample_id} tile={idx}"
                 path.write_text(_svg(record, title=title), encoding="utf-8")
                 items.append({
