@@ -72,3 +72,29 @@ download.txt
 
 # Demo (issue #19): demo.db, images, tiles, overlays; shared as a release asset
 demo/data/
+# seed_fake.py --images writes to demo/data/static relative to where it is run
+demo/backend/demo/
+
+# Node (demo/frontend has its own list)
+node_modules/
+npm-debug.log*
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+
+# Coverage, logs, OS and editor leftovers
+.coverage
+htmlcov/
+*.log
+*.tmp
+*.bak
+*~
+Thumbs.db
+desktop.ini
+.ipynb_checkpoints/
+
+# Personal agent settings and work log
+.claude/settings.local.json
+AGENT_LOG.md
